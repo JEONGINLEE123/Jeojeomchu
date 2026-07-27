@@ -182,6 +182,11 @@ let ui = {
   shoppingTrip: false,
   settingsSection: "",
   financeMonth: operationalDate().slice(0, 7),
+  financeView: "summary",
+  financeQuery: "",
+  financeCategory: "all",
+  financePayer: "all",
+  completedExpanded: false,
 };
 
 let channel = null;
@@ -223,7 +228,7 @@ function makeInitialState() {
   }));
 
   return {
-    version: 9,
+    version: 10,
     clientId: `client-${Math.random().toString(36).slice(2)}`,
     updatedAt: now,
     startedAt: new Date(now).toISOString(),
@@ -252,7 +257,7 @@ function makeInitialState() {
     shoppingHistory: [],
     expenses: [],
     recurringExpenses: [],
-    financeSettings: { monthlyBudget: 0 },
+    financeSettings: { monthlyBudget: 0, merchantCategories: {} },
     deletedEventIds: {},
     shoppingDeletedIds: {},
     expenseDeletedIds: {},
@@ -333,7 +338,11 @@ function migrateState(input = {}) {
     migrated.expenseDeletedIds ||= {};
     migrated.recurringExpenseDeletedIds ||= {};
   }
-  migrated.version = 9;
+  if (version < 10) {
+    migrated.financeSettings ||= {};
+    migrated.financeSettings.merchantCategories ||= {};
+  }
+  migrated.version = 10;
   return migrated;
 }
 
@@ -371,7 +380,7 @@ function normalizeState(input = {}, overrides = {}) {
     ...base,
     ...input,
     ...overrides,
-    version: 9,
+    version: 10,
     household: {
       ...base.household,
       ...household,
@@ -448,7 +457,7 @@ function saveState(message, options = {}) {
   try { previous = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { previous = null; }
   const now = Date.now();
   stampStateChanges(previous, now);
-  state.version = 9;
+  state.version = 10;
   state.updatedAt = now;
   state.notificationSummary = buildNotificationSummary();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -1043,6 +1052,7 @@ function navIcon(name) {
     finance: '<path d="M4 7h16v12H4z"/><path d="M16 11h4v4h-4a2 2 0 1 1 0-4ZM7 7V5h10v2"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1v.1h-4v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1-.4h-.1v-4H3a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1v-.1h4V3a1.7 1.7 0 0 0 1.1 1.6 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.16.37.37.7.6 1 .27.3.62.4 1 .4h.1v4H21a1.7 1.7 0 0 0-1.6.6Z"/>',
+    more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   };
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 }
@@ -1155,8 +1165,7 @@ function renderBottomNav() {
     ["all", "집안일"],
     ["shopping", "장보기"],
     ["finance", "가계부"],
-    ["history", "기록"],
-    ["settings", "설정"],
+    ["more", "더보기"],
   ];
   return `
     <nav class="bottom-nav" aria-label="주 메뉴">
@@ -1177,7 +1186,30 @@ function renderPage() {
   if (ui.page === "finance") return renderFinance();
   if (ui.page === "history") return renderHistory();
   if (ui.page === "settings") return renderSettings();
+  if (ui.page === "more") return renderMore();
   return renderToday();
+}
+
+function renderMore() {
+  return `
+    <div class="inner-page more-page">
+      <header class="inner-header">
+        <div><p class="eyebrow">필요할 때 차분히</p><h1>더보기</h1><p>기록 확인과 앱 관리를 한곳에 모았어요.</p></div>
+      </header>
+      <section class="more-grid">
+        <button class="more-card" data-page="history">
+          <span class="more-icon">${navIcon("history")}</span>
+          <span><strong>날짜별 기록</strong><small>누가 무엇을 했고 놓친 일은 무엇인지 확인해요.</small></span>
+          <b>›</b>
+        </button>
+        <button class="more-card" data-page="settings">
+          <span class="more-icon">${navIcon("settings")}</span>
+          <span><strong>설정과 데이터</strong><small>근무 일정, 알림, 백업과 로그인을 관리해요.</small></span>
+          <b>›</b>
+        </button>
+      </section>
+    </div>
+  `;
 }
 
 function renderShopping() {
@@ -1241,12 +1273,22 @@ function financeMemberLabel(member) {
   return `${escapeHtml(nameFor(member === "husband" ? "husband" : "wife"))} 결제`;
 }
 
+function renderFinanceMonthNav(month, currentMonth, tone = "") {
+  return `<div class="finance-month-nav ${tone}">
+    <button data-action="finance-prev-month" aria-label="이전 달">‹</button>
+    <strong>${formatHistoryMonth(month)}</strong>
+    <button data-action="finance-next-month" aria-label="다음 달" ${month >= currentMonth ? "disabled" : ""}>›</button>
+  </div>`;
+}
+
 function renderFinance() {
   const month = ui.financeMonth;
   const currentMonth = operationalDate().slice(0, 7);
-  const monthExpenses = (state.expenses || []).filter((item) => String(item.date || "").slice(0, 7) === month)
+  const allMonthExpenses = (state.expenses || []).filter((item) => String(item.date || "").slice(0, 7) === month)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
-  const previousExpenses = (state.expenses || []).filter((item) => String(item.date || "").slice(0, 7) === shiftMonthKey(month, -1));
+  const monthExpenses = allMonthExpenses.filter((item) => item.status !== "pending");
+  const pendingRecurring = allMonthExpenses.filter((item) => item.status === "pending");
+  const previousExpenses = (state.expenses || []).filter((item) => String(item.date || "").slice(0, 7) === shiftMonthKey(month, -1) && item.status !== "pending");
   const householdExpenses = monthExpenses.filter((item) => item.scope !== "personal");
   const total = householdExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const personalTotal = monthExpenses.filter((item) => item.scope === "personal").reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -1262,8 +1304,13 @@ function renderFinance() {
     amount: householdExpenses.filter((item) => (item.paidBy || "shared") === paidBy).reduce((sum, item) => sum + Number(item.amount || 0), 0),
   })).filter((item) => item.amount);
   const budgetPercent = budget ? Math.min(100, Math.round(total / budget * 100)) : 0;
+  const financeQuery = ui.financeQuery.trim().toLocaleLowerCase("ko-KR");
+  const filteredMonthExpenses = monthExpenses.filter((item) =>
+    (!financeQuery || `${item.merchant || ""} ${item.memo || ""} ${(item.items || []).map((entry) => entry.name).join(" ")}`.toLocaleLowerCase("ko-KR").includes(financeQuery))
+    && (ui.financeCategory === "all" || item.category === ui.financeCategory)
+    && (ui.financePayer === "all" || item.paidBy === ui.financePayer));
   const grouped = new Map();
-  for (const expense of monthExpenses) {
+  for (const expense of filteredMonthExpenses) {
     if (!grouped.has(expense.date)) grouped.set(expense.date, []);
     grouped.get(expense.date).push(expense);
   }
@@ -1278,25 +1325,46 @@ function renderFinance() {
           <input id="receipt-image-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
         </div>
       </header>
-      <p class="receipt-privacy">무료 글자 인식으로 처리해 별도 사용료가 없어요. 사진은 도란도란 서버 메모리에서만 읽고 앱과 백업에는 저장하지 않습니다.</p>
+      <details class="receipt-privacy">
+        <summary>영수증 사진은 어떻게 처리하나요?</summary>
+        <p>무료 글자 인식으로 처리해 별도 사용료가 없어요. 사진은 도란도란 서버 메모리에서만 읽고 앱과 백업에는 저장하지 않습니다.</p>
+      </details>
+      <nav class="finance-tabs" aria-label="가계부 보기">
+        ${[["summary", "요약"], ["history", "지출 내역"], ["recurring", `고정비${pendingRecurring.length ? ` ${pendingRecurring.length}` : ""}`]].map(([key, label]) => `<button class="${ui.financeView === key ? "active" : ""}" data-action="finance-view" data-finance-view="${key}">${label}</button>`).join("")}
+      </nav>
+      ${ui.financeView === "summary" ? `
       <section class="finance-summary-card">
-        <div class="finance-month-nav"><button data-action="finance-prev-month" aria-label="이전 달">‹</button><strong>${formatHistoryMonth(month)}</strong><button data-action="finance-next-month" aria-label="다음 달" ${month >= currentMonth ? "disabled" : ""}>›</button></div>
+        ${renderFinanceMonthNav(month, currentMonth)}
         <div class="finance-total"><span>생활비 지출</span><strong>${formatWon(total)}</strong><small>${previousTotal ? `지난달보다 ${difference === 0 ? "같아요" : `${formatWon(Math.abs(difference))} ${difference > 0 ? "더 썼어요" : "덜 썼어요"}`}` : "지난달 기록이 아직 없어요"}</small></div>
         ${budget ? `<div class="budget-track"><div style="width:${budgetPercent}%"></div></div><div class="budget-copy"><span>예산 ${formatWon(budget)}</span><strong class="${total > budget ? "over" : ""}">${total > budget ? `${formatWon(total - budget)} 초과` : `${formatWon(budget - total)} 남음`}</strong></div>` : `<button class="budget-empty" data-action="budget-edit">이번 달 예산을 정해보세요 →</button>`}
+        ${budget && budgetPercent >= 80 ? `<p class="budget-warning">${total > budget ? "이번 달 예산을 넘었어요. 남은 지출을 함께 확인해 보세요." : `예산의 ${budgetPercent}%를 사용했어요.`}</p>` : ""}
         ${budget ? `<button class="finance-inline-link" data-action="budget-edit">예산 수정</button>` : ""}
       </section>
       <section class="finance-grid">
         <article class="finance-breakdown"><h2>분류별 생활비</h2>${categoryTotals.length ? `<div class="category-bars">${categoryTotals.map((item) => `<div><span>${FINANCE_CATEGORIES[item.category]}</span><i><b style="width:${Math.max(5, Math.round(item.amount / Math.max(total, 1) * 100))}%"></b></i><strong>${formatWon(item.amount)}</strong></div>`).join("")}</div>` : `<p class="finance-empty-copy">이번 달 생활비 기록이 없어요.</p>`}</article>
         <article class="finance-breakdown"><h2>누가 결제했나요</h2>${payerTotals.length ? `<div class="payer-totals">${payerTotals.map((item) => `<div><span>${financeMemberLabel(item.paidBy)}</span><strong>${formatWon(item.amount)}</strong></div>`).join("")}</div>` : `<p class="finance-empty-copy">기록하면 두 사람의 결제 흐름을 볼 수 있어요.</p>`}${personalTotal ? `<p class="personal-total">개인 지출은 생활비 합계와 분리 · ${formatWon(personalTotal)}</p>` : ""}</article>
       </section>
+      ` : ""}
+      ${ui.financeView === "recurring" ? `
       <section class="recurring-panel">
-        <div class="section-heading"><div><p class="eyebrow">자동으로 빠짐없이</p><h2>매달 고정비</h2></div><button class="btn" data-action="recurring-add">고정비 추가</button></div>
+        <div class="section-heading"><div><p class="eyebrow">예정과 결제를 정확하게</p><h2>매달 고정비</h2></div><button class="btn" data-action="recurring-add">고정비 추가</button></div>
+        ${pendingRecurring.length ? `<div class="pending-recurring-list"><h3>결제 확인이 필요해요</h3>${pendingRecurring.map((expense) => `<article class="pending-recurring-row"><div><strong>${escapeHtml(expense.merchant)}</strong><span>${formatHistoryDate(expense.date).replace("오늘 · ", "")} 예정 · ${formatWon(expense.amount)}</span></div><div><button class="btn primary" data-action="recurring-confirm" data-expense-id="${expense.id}">결제 완료</button><button class="btn ghost" data-action="recurring-skip" data-expense-id="${expense.id}">이번 달 건너뜀</button></div></article>`).join("")}</div>` : `<p class="finance-gentle-note">지금 확인할 결제 예정 내역이 없어요.</p>`}
         ${recurring.length ? `<div class="recurring-list">${recurring.map((item) => `<article class="recurring-row ${item.active === false ? "inactive" : ""}"><div><strong>${escapeHtml(item.title)}</strong><span>매월 ${Number(item.dayOfMonth || 1)}일 · ${FINANCE_CATEGORIES[item.category] || FINANCE_CATEGORIES.other} · ${financeMemberLabel(item.paidBy)}</span></div><b>${formatWon(item.amount)}</b><button data-action="recurring-edit" data-recurring-id="${item.id}">수정</button></article>`).join("")}</div>` : `<p class="finance-empty-copy">월세, 통신비처럼 매달 반복되는 지출을 등록해 보세요.</p>`}
       </section>
+      ` : ""}
+      ${ui.financeView === "history" ? `
       <section class="expense-history-panel">
-        <div class="section-heading"><div><p class="eyebrow">상세 내역</p><h2>${formatHistoryMonth(month)} 지출</h2></div><button class="btn ghost" data-action="expenses-export" ${monthExpenses.length ? "" : "disabled"}>CSV 내려받기</button></div>
-        ${monthExpenses.length ? [...grouped.entries()].map(([date, expenses]) => `<section class="expense-day"><h3>${formatHistoryDate(date).replace("오늘 · ", "")}</h3>${expenses.map(renderExpenseRow).join("")}</section>`).join("") : `<div class="finance-empty"><span>₩</span><strong>아직 지출 기록이 없어요</strong><p>영수증을 찍거나 직접 기록해 첫 내역을 남겨보세요.</p></div>`}
+        <div class="expense-history-heading"><div><p class="eyebrow">상세 내역</p><h2>${formatHistoryMonth(month)} 지출</h2></div>${renderFinanceMonthNav(month, currentMonth, "plain")}<button class="btn ghost" data-action="expenses-export" ${monthExpenses.length ? "" : "disabled"}>CSV 내려받기</button></div>
+        <form id="finance-filter-form" class="finance-filters">
+          <input class="form-control" name="query" value="${escapeHtml(ui.financeQuery)}" placeholder="가게명·메모·품목 검색">
+          <select class="form-control" name="category"><option value="all">모든 분류</option>${financeOptions(FINANCE_CATEGORIES, ui.financeCategory)}</select>
+          <select class="form-control" name="payer"><option value="all">모든 결제자</option><option value="wife" ${ui.financePayer === "wife" ? "selected" : ""}>${escapeHtml(nameFor("wife"))}</option><option value="husband" ${ui.financePayer === "husband" ? "selected" : ""}>${escapeHtml(nameFor("husband"))}</option><option value="shared" ${ui.financePayer === "shared" ? "selected" : ""}>공동</option></select>
+          <button class="btn primary" type="submit">찾기</button>
+          ${(ui.financeQuery || ui.financeCategory !== "all" || ui.financePayer !== "all") ? `<button class="btn ghost" type="button" data-action="finance-filter-reset">초기화</button>` : ""}
+        </form>
+        ${filteredMonthExpenses.length ? [...grouped.entries()].map(([date, expenses]) => `<section class="expense-day"><h3>${formatHistoryDate(date).replace("오늘 · ", "")}</h3>${expenses.map(renderExpenseRow).join("")}</section>`).join("") : monthExpenses.length ? `<div class="finance-empty"><span>⌕</span><strong>조건에 맞는 지출이 없어요</strong><p>검색어나 분류를 바꿔보세요.</p></div>` : `<div class="finance-empty"><span>₩</span><strong>아직 지출 기록이 없어요</strong><p>영수증을 찍거나 직접 기록해 첫 내역을 남겨보세요.</p></div>`}
       </section>
+      ` : ""}
     </div>`;
 }
 
@@ -1394,24 +1462,27 @@ function renderTaskCard(task, status) {
         ` : ""}
       </div>
       <div class="task-actions">
-        <button class="btn ${ownClaim ? "ghost" : ""}" data-action="claim" data-task="${task.id}" aria-label="${escapeHtml(task.title)} ${ownClaim ? "맡기 취소" : otherClaim ? `${escapeHtml(nameFor(claim.memberId))} 맡음` : "내가 할게"}" ${otherClaim ? "disabled" : ""}>${ownClaim ? "맡기 취소" : otherClaim ? `${escapeHtml(nameFor(claim.memberId))} 맡음` : "내가 할게"}</button>
-        ${isCheck ? `<button class="btn" data-action="not-needed" data-task="${task.id}" aria-label="${escapeHtml(task.title)} 아직 괜찮음">아직 괜찮음</button>` : ""}
         <button class="btn tomorrow" data-action="postpone-tomorrow" data-task="${task.id}" aria-label="${escapeHtml(task.title)} 내일 하자">내일 하자</button>
-        <button class="btn ghost date-postpone" data-action="postpone-open" data-task="${task.id}" aria-label="${escapeHtml(task.title)} 다른 날">다른 날</button>
         <button class="btn primary" data-action="complete-quick" data-task="${task.id}" aria-label="${escapeHtml(task.title)} ${task.kind === "timer" ? `${task.timerMinutes}분 완료` : "완료"}" ${task.subtasks?.length && !allChecked ? "disabled title=\"세부 항목을 먼저 확인해 주세요\"" : ""}>${task.kind === "timer" ? `${task.timerMinutes}분 완료` : "완료"}</button>
+        <div class="task-secondary-actions">
+          <button class="task-text-action ${ownClaim ? "active" : ""}" data-action="claim" data-task="${task.id}" aria-label="${escapeHtml(task.title)} ${ownClaim ? "맡기 취소" : otherClaim ? `${escapeHtml(nameFor(claim.memberId))} 맡음` : "내가 할게"}" ${otherClaim ? "disabled" : ""}>${ownClaim ? "맡기 취소" : otherClaim ? `${escapeHtml(nameFor(claim.memberId))} 맡음` : "내가 할게"}</button>
+          ${isCheck ? `<button class="task-text-action" data-action="not-needed" data-task="${task.id}" aria-label="${escapeHtml(task.title)} 아직 괜찮음">아직 괜찮음</button>` : ""}
+          <button class="task-text-action" data-action="postpone-open" data-task="${task.id}" aria-label="${escapeHtml(task.title)} 다른 날">다른 날</button>
+        </div>
       </div>
     </article>
   `;
 }
 
 function renderCompletedSection(events) {
+  const visibleEvents = ui.completedExpanded ? events : events.slice(0, 2);
   return `
     <section class="task-section">
       <div class="section-heading">
         <div class="section-title-wrap"><h2 class="section-title">오늘 완료한 일</h2><span class="count-badge">${events.length}</span></div>
         <div class="section-heading-actions"><p class="section-description">두 사람의 작은 수고가 모였어요</p><button class="reset-today-btn" data-action="reset-today" ${hasTodayCheckState() ? "" : "disabled"}>↶ 오늘 체크 초기화</button></div>
       </div>
-      ${events.length ? `<div class="task-list">${events.map((event) => {
+      ${events.length ? `<div class="task-list">${visibleEvents.map((event) => {
         const task = getTask(event.taskId);
         if (!task) return "";
         return `<article class="task-card completed-card">
@@ -1423,7 +1494,7 @@ function renderCompletedSection(events) {
           </div>
           <div class="task-actions"><button class="btn ghost" data-page="history">기록 보기</button></div>
         </article>`;
-      }).join("")}</div>` : `<div class="empty-state"><strong>첫 체크를 기다리고 있어요</strong>작은 일 하나를 끝내면 여기에 따뜻하게 기록해둘게요.</div>`}
+      }).join("")}</div>${events.length > 2 ? `<button class="completed-toggle" data-action="completed-toggle">${ui.completedExpanded ? "완료 목록 접기" : `나머지 ${events.length - 2}개 더 보기`}</button>` : ""}` : `<div class="empty-state"><strong>첫 체크를 기다리고 있어요</strong>작은 일 하나를 끝내면 여기에 따뜻하게 기록해둘게요.</div>`}
     </section>
   `;
 }
@@ -1926,8 +1997,8 @@ function renderSettings() {
   return `
     <div class="inner-page">
       <header class="inner-header"><div><p class="eyebrow">우리답게 맞추기</p><h1>우리 집 설정</h1><p>두 사람의 근무와 하루의 경계를 생활 리듬에 맞게 조절해요.</p></div></header>
-      <section class="settings-section">
-        <h2>함께 쓰는 사람</h2>
+      <details class="settings-section settings-details" data-settings-group="people" ${ui.settingsSection === "people" ? "open" : ""}>
+        <summary><span>함께 쓰는 사람</span><small>이름과 기본 사용자</small></summary>
         <div class="setting-row">
           <div><h3>두 사람의 이름</h3><p>앱 곳곳의 완료자와 맡은 사람 표시에 사용해요.</p></div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="field-label">첫 번째 사람<input class="form-control" data-setting="wifeName" value="${escapeHtml(state.household.wifeName)}"></label><label class="field-label">두 번째 사람<input class="form-control" data-setting="husbandName" value="${escapeHtml(state.household.husbandName)}"></label></div>
@@ -1939,9 +2010,9 @@ function renderSettings() {
             <button class="btn ${state.currentMember === "husband" ? "primary" : ""}" data-action="set-device-member" data-member-id="husband">${escapeHtml(nameFor("husband"))}</button>
           </div>
         </div>
-      </section>
-      <section class="settings-section" id="schedule-settings">
-        <h2>근무 일정</h2>
+      </details>
+      <details class="settings-section settings-details" id="schedule-settings" data-settings-group="schedule" ${ui.settingsSection === "schedule" || needsDaysOffPlan() ? "open" : ""}>
+        <summary><span>근무 일정</span><small>야간근무와 변동 휴무</small></summary>
         <div class="setting-row">
           <div><h3>${escapeHtml(nameFor("wife"))} 야간근무</h3><p>선택한 요일 밤에 출근해 다음 날 아침 퇴근하는 일정이에요.</p></div>
           <div class="work-schedule-control">
@@ -1972,9 +2043,9 @@ function renderSettings() {
             </div>
           </details>
         </div>
-      </section>
-      <section class="settings-section">
-        <h2>하루와 알림</h2>
+      </details>
+      <details class="settings-section settings-details" data-settings-group="alerts" ${ui.settingsSection === "alerts" ? "open" : ""}>
+        <summary><span>하루와 알림</span><small>하루 경계와 푸시 알림</small></summary>
         <div class="setting-row">
           <div><h3>하루가 시작되는 시각</h3><p>육아로 자정이 지나도 같은 날로 기록할 수 있어요.</p></div>
           <select class="form-control" data-setting="dayStart">${[0, 2, 3, 4, 5, 6].map((hour) => `<option value="${hour}" ${Number(state.household.dayStart) === hour ? "selected" : ""}>${hour === 0 ? "자정" : `새벽 ${hour}시`}</option>`).join("")}</select>
@@ -1999,16 +2070,16 @@ function renderSettings() {
           <div><h3>서로의 완료 알림</h3><p>상대가 맡기나 완료를 기록했을 때 알려줘요. 부담스러우면 꺼두세요.</p></div>
           <label class="toggle" style="justify-self:end"><input type="checkbox" data-setting-toggle="partnerAlerts" ${state.household.partnerAlerts ? "checked" : ""}><span></span></label>
         </div>
-      </section>
-      <section class="settings-section">
-        <h2>표시 방법</h2>
+      </details>
+      <details class="settings-section settings-details" data-settings-group="display" ${ui.settingsSection === "display" ? "open" : ""}>
+        <summary><span>표시 방법</span><small>수고 통계 표시</small></summary>
         <div class="setting-row">
           <div><h3>예상 시간 통계</h3><p>경쟁이 아닌 업무 쏠림 확인용으로만 보여줘요.</p></div>
           <label class="toggle" style="justify-self:end"><input type="checkbox" data-setting-toggle="showStats" ${state.household.showStats ? "checked" : ""}><span></span></label>
         </div>
-      </section>
-      <section class="settings-section ${ui.settingsSection === "install" ? "highlight-setting" : ""}" id="install-settings">
-        <h2>홈 화면 앱</h2>
+      </details>
+      <details class="settings-section settings-details ${ui.settingsSection === "install" ? "highlight-setting" : ""}" id="install-settings" data-settings-group="install" ${ui.settingsSection === "install" ? "open" : ""}>
+        <summary><span>홈 화면 앱</span><small>설치와 공동 데이터 상태</small></summary>
         <div class="setting-row">
           <div><h3>${isStandaloneApp() ? "앱으로 사용 중" : "도란도란 바로 열기"}</h3><p>${escapeHtml(installGuideText())}</p></div>
           ${isStandaloneApp() ? `<span class="setting-ok">설치됨</span>` : `<button class="btn primary" data-action="install-app">${deferredInstallPrompt ? "홈 화면에 설치" : "설치 방법 보기"}</button>`}
@@ -2017,16 +2088,16 @@ function renderSettings() {
           <div><h3>공동 데이터 상태</h3><p>두 휴대폰의 마지막 저장 상태를 확인해요.</p></div>
           <span class="sync-detail ${syncInfo.status}">${escapeHtml(syncStatusText())}</span>
         </div>
-      </section>
-      ${USE_REMOTE_SERVER ? `<section class="settings-section">
-        <h2>로그인</h2>
+      </details>
+      ${USE_REMOTE_SERVER ? `<details class="settings-section settings-details" data-settings-group="login" ${ui.settingsSection === "login" ? "open" : ""}>
+        <summary><span>로그인</span><small>자동 로그인과 로그아웃</small></summary>
         <div class="setting-row">
           <div><h3>이 기기 자동 로그인</h3><p>90일 동안 유지돼요. 휴대폰을 바꾸거나 공용 기기에서 사용했다면 로그아웃해 주세요.</p></div>
           <button class="btn" data-action="logout">이 기기 로그아웃</button>
         </div>
-      </section>` : ""}
-      <section class="settings-section">
-        <h2>데이터 보관</h2>
+      </details>` : ""}
+      <details class="settings-section settings-details" data-settings-group="data" ${ui.settingsSection === "data" ? "open" : ""}>
+        <summary><span>데이터 보관</span><small>백업, 복원과 내보내기</small></summary>
         <div class="setting-row">
           <div><h3>자동 백업과 직접 보관</h3><p>서버에는 하루 한 번 최근 31일을 자동 보관해요. 파일로 내려받아 휴대폰이나 드라이브에도 따로 보관할 수 있어요.</p></div>
           <div class="data-actions">
@@ -2037,7 +2108,7 @@ function renderSettings() {
           </div>
         </div>
         ${USE_REMOTE_SERVER ? renderBackupSnapshots() : ""}
-      </section>
+      </details>
       <section class="danger-zone">
         <div><h3>처음 상태로 되돌리기</h3><p>공유된 완료 기록, 장보기 목록과 설정을 모두 지워요.</p></div>
         <button class="btn danger" data-action="reset">모든 기록 초기화</button>
@@ -2127,10 +2198,11 @@ function renderExpenseModal() {
   const itemsText = (draft.items || []).map((item) => `${item.name} | ${Number(item.quantity || 1)} | ${Number(item.amount || 0)}`).join("\n");
   const confidence = Number(draft.receiptMeta?.confidence ?? draft.confidence ?? 0);
   const warnings = draft.receiptMeta?.warnings || draft.warnings || [];
+  const receiptPreview = ui.modalData?.receiptPreview || "";
   const content = `<form id="expense-form" class="modal-form expense-form">
     <input type="hidden" name="expenseId" value="${existing?.id || ""}">
     <input type="hidden" name="source" value="${escapeHtml(draft.source || (ui.modalData?.fromReceipt ? "receipt" : "manual"))}">
-    ${ui.modalData?.fromReceipt ? `<div class="analysis-result ${confidence < .7 ? "low" : ""}"><strong>${confidence >= .8 ? "영수증을 읽었어요" : "확인이 필요한 영수증이에요"}</strong><span>무료 OCR이 만든 초안입니다. 금액과 날짜를 확인한 뒤 저장해 주세요.</span>${warnings.length ? `<ul>${warnings.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    ${ui.modalData?.fromReceipt ? `<div class="receipt-review">${receiptPreview ? `<img class="receipt-preview" src="${receiptPreview}" alt="저장되지 않는 영수증 임시 미리보기">` : ""}<div class="analysis-result ${confidence < .7 ? "low" : ""}"><strong>${confidence >= .8 ? "영수증을 읽었어요" : "확인이 필요한 영수증이에요"}</strong><span>무료 OCR이 만든 초안입니다. 사진과 금액, 날짜를 확인한 뒤 저장해 주세요.</span>${warnings.length ? `<ul>${warnings.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}</div></div>` : ""}
     <div class="finance-form-grid">
       <label class="field-label">날짜<input class="form-control" type="date" name="date" required value="${escapeHtml(draft.date || operationalDate())}"></label>
       <label class="field-label">사용처<input class="form-control" name="merchant" maxlength="80" required value="${escapeHtml(draft.merchant || "")}" placeholder="예: 마트, 병원"></label>
@@ -2161,10 +2233,10 @@ function renderRecurringExpenseModal() {
       <label class="field-label">누가 결제하나요?<select class="form-control" name="paidBy"><option value="wife" ${(item.paidBy || state.currentMember) === "wife" ? "selected" : ""}>${escapeHtml(nameFor("wife"))}</option><option value="husband" ${(item.paidBy || state.currentMember) === "husband" ? "selected" : ""}>${escapeHtml(nameFor("husband"))}</option><option value="shared" ${item.paidBy === "shared" ? "selected" : ""}>공동</option></select></label>
       <label class="field-label">지출 구분<select class="form-control" name="scope"><option value="household" ${item.scope !== "personal" ? "selected" : ""}>생활비</option><option value="personal" ${item.scope === "personal" ? "selected" : ""}>개인 지출</option></select></label>
     </div>
-    <label class="toggle recurring-active"><input type="checkbox" name="active" ${item.active !== false ? "checked" : ""}><span></span><b>매달 자동 기록</b></label>
+    <label class="toggle recurring-active"><input type="checkbox" name="active" ${item.active !== false ? "checked" : ""}><span></span><b>결제일에 확인 알림 만들기</b></label>
     <div class="modal-actions">${existing ? `<button type="button" class="btn danger" data-action="recurring-delete" data-recurring-id="${existing.id}">삭제</button>` : ""}<button type="button" class="btn" data-action="modal-close">취소</button><button type="submit" class="btn primary">저장</button></div>
   </form>`;
-  return modalShell(existing ? "고정비 수정" : "고정비 추가", "결제일이 되면 해당 월 가계부에 자동으로 기록해요.", content);
+  return modalShell(existing ? "고정비 수정" : "고정비 추가", "결제일이 되면 예정 내역을 만들고, 실제 결제 후 합계에 반영해요.", content);
 }
 
 function renderBudgetModal() {
@@ -2255,6 +2327,11 @@ document.addEventListener("click", (event) => {
   const taskId = actionButton.dataset.task;
 
   if (action === "claim") return toggleClaim(taskId);
+  if (action === "completed-toggle") {
+    ui.completedExpanded = !ui.completedExpanded;
+    render();
+    return;
+  }
   if (action === "postpone-tomorrow") return postponeUntilTomorrow(taskId);
   if (action === "postpone-open") {
     ui.modal = "postpone";
@@ -2305,12 +2382,26 @@ document.addEventListener("click", (event) => {
   if (action === "expense-add") return openExpenseModal();
   if (action === "expense-edit") return openExpenseModal(actionButton.dataset.expenseId);
   if (action === "expense-delete") return deleteExpense(actionButton.dataset.expenseId);
+  if (action === "finance-view") {
+    ui.financeView = actionButton.dataset.financeView;
+    render();
+    return;
+  }
+  if (action === "finance-filter-reset") {
+    ui.financeQuery = "";
+    ui.financeCategory = "all";
+    ui.financePayer = "all";
+    render();
+    return;
+  }
   if (action === "finance-prev-month") { ui.financeMonth = shiftMonthKey(ui.financeMonth, -1); render(); return; }
   if (action === "finance-next-month" && ui.financeMonth < operationalDate().slice(0, 7)) { ui.financeMonth = shiftMonthKey(ui.financeMonth, 1); render(); return; }
   if (action === "budget-edit") { ui.modal = "budget"; ui.modalData = null; renderModal(); return; }
   if (action === "recurring-add") { ui.modal = "recurring"; ui.modalData = null; renderModal(); return; }
   if (action === "recurring-edit") { ui.modal = "recurring"; ui.modalData = { recurringId: actionButton.dataset.recurringId }; renderModal(); return; }
   if (action === "recurring-delete") return deleteRecurringExpense(actionButton.dataset.recurringId);
+  if (action === "recurring-confirm") return confirmRecurringExpense(actionButton.dataset.expenseId);
+  if (action === "recurring-skip") return skipRecurringExpense(actionButton.dataset.expenseId);
   if (action === "expenses-export") return exportExpensesCsv();
   if (action === "push-enable") return enablePushNotifications();
   if (action === "push-disable") return disablePushNotifications();
@@ -2385,6 +2476,19 @@ document.addEventListener("change", (event) => {
   }
 });
 
+document.addEventListener("toggle", (event) => {
+  const details = event.target;
+  if (!details.matches?.("[data-settings-group]")) return;
+  if (details.open) {
+    ui.settingsSection = details.dataset.settingsGroup;
+    document.querySelectorAll("[data-settings-group][open]").forEach((other) => {
+      if (other !== details) other.open = false;
+    });
+  } else if (ui.settingsSection === details.dataset.settingsGroup) {
+    ui.settingsSection = "";
+  }
+}, true);
+
 document.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.target.id === "login-form") {
@@ -2420,6 +2524,14 @@ document.addEventListener("submit", async (event) => {
     const form = new FormData(event.target);
     if (ui.modalData.eventId) updateCompletionEvent(ui.modalData.eventId, form.get("member"), String(form.get("note") || "").trim());
     else completeTask(ui.modalData.taskId, form.get("member"), String(form.get("note") || "").trim());
+  }
+  if (event.target.id === "finance-filter-form") {
+    const form = new FormData(event.target);
+    ui.financeQuery = String(form.get("query") || "").trim().slice(0, 80);
+    ui.financeCategory = FINANCE_CATEGORIES[form.get("category")] ? String(form.get("category")) : "all";
+    ui.financePayer = ["wife", "husband", "shared"].includes(form.get("payer")) ? String(form.get("payer")) : "all";
+    render();
+    return;
   }
   if (event.target.id === "postpone-form") {
     const form = new FormData(event.target);
@@ -2548,18 +2660,23 @@ function deleteShoppingItem(itemId) {
   });
 }
 
-function clearBoughtShoppingItems() {
-  const removed = state.shoppingItems.filter((item) => item.checked);
-  const bought = removed.length;
-  if (!removed.length) return;
-  const previousHistory = JSON.parse(JSON.stringify(state.shoppingHistory || []));
+function archiveShoppingItems(removed) {
   const history = new Map((state.shoppingHistory || []).map((item) => [`${String(item.name || "").trim().toLocaleLowerCase("ko-KR")}|${item.category || "other"}`, item]));
   removed.forEach((item) => {
     const record = { name: item.name, detail: item.detail || "", category: item.category || "other", lastBoughtAt: item.checkedAt || new Date().toISOString() };
     history.set(`${record.name.trim().toLocaleLowerCase("ko-KR")}|${record.category}`, record);
   });
   state.shoppingHistory = [...history.values()].sort((left, right) => new Date(right.lastBoughtAt || 0) - new Date(left.lastBoughtAt || 0)).slice(0, 40);
-  state.shoppingItems = state.shoppingItems.filter((item) => !item.checked);
+  const removedIds = new Set(removed.map((item) => item.id));
+  state.shoppingItems = state.shoppingItems.filter((item) => !removedIds.has(item.id));
+}
+
+function clearBoughtShoppingItems() {
+  const removed = state.shoppingItems.filter((item) => item.checked);
+  const bought = removed.length;
+  if (!removed.length) return;
+  const previousHistory = JSON.parse(JSON.stringify(state.shoppingHistory || []));
+  archiveShoppingItems(removed);
   saveState(`구매한 품목 ${bought}개를 정리했어요.`, {
     onUndo: () => { state.shoppingItems.push(...removed); state.shoppingHistory = previousHistory; saveState("정리를 되돌렸어요."); },
   });
@@ -2581,10 +2698,19 @@ async function loadFinanceConfig() {
 }
 
 function openExpenseModal(expenseId = "", draft = null, options = {}) {
+  const preparedDraft = draft ? { ...draft } : draft;
+  if (preparedDraft?.merchant) {
+    const remembered = state.financeSettings?.merchantCategories?.[merchantCategoryKey(preparedDraft.merchant)];
+    if (FINANCE_CATEGORIES[remembered]) preparedDraft.category = remembered;
+  }
   ui.modal = "expense";
-  ui.modalData = { expenseId, draft, fromReceipt: Boolean(options.fromReceipt) };
+  ui.modalData = { expenseId, draft: preparedDraft, fromReceipt: Boolean(options.fromReceipt), receiptPreview: options.receiptPreview || "" };
   renderModal();
   requestAnimationFrame(() => document.querySelector("#expense-form input[name='merchant']")?.focus());
+}
+
+function merchantCategoryKey(merchant) {
+  return String(merchant || "").trim().toLocaleLowerCase("ko-KR").replace(/\s+/g, "");
 }
 
 function parseExpenseItems(text, fallbackCategory) {
@@ -2609,10 +2735,17 @@ function saveExpenseFromForm(form) {
   const now = Date.now();
   const category = FINANCE_CATEGORIES[form.get("category")] ? String(form.get("category")) : "other";
   const source = ["manual", "receipt", "shopping", "recurring"].includes(form.get("source")) ? String(form.get("source")) : "manual";
+  const date = String(form.get("date") || operationalDate());
+  const duplicate = !existing && state.expenses.find((item) =>
+    item.status !== "pending"
+    && item.date === date
+    && Number(item.amount || 0) === amount
+    && merchantCategoryKey(item.merchant) === merchantCategoryKey(merchant));
+  if (duplicate && !window.confirm(`같은 날짜에 ‘${merchant}’ ${formatWon(amount)} 기록이 이미 있어요.\n그래도 한 번 더 저장할까요?`)) return;
   const value = {
     ...(existing || {}),
     id: existing?.id || `expense-${now}-${Math.random().toString(36).slice(2, 7)}`,
-    date: String(form.get("date") || operationalDate()),
+    date,
     merchant: merchant.slice(0, 80),
     amount,
     category,
@@ -2631,11 +2764,24 @@ function saveExpenseFromForm(form) {
     createdBy: existing?.createdBy || state.currentMember,
     updatedAt: now,
   };
+  if (source === "receipt") {
+    state.financeSettings ||= {};
+    state.financeSettings.merchantCategories ||= {};
+    state.financeSettings.merchantCategories[merchantCategoryKey(merchant)] = category;
+  }
   if (existing) Object.assign(existing, value);
   else state.expenses.push(value);
+  let cleanedShoppingCount = 0;
+  if (!existing && source === "shopping" && value.shoppingItemIds.length) {
+    const linkedItems = state.shoppingItems.filter((item) => value.shoppingItemIds.includes(item.id) && item.checked);
+    if (linkedItems.length && window.confirm("가계부에 저장한 산 품목도 장보기 목록에서 정리할까요?")) {
+      archiveShoppingItems(linkedItems);
+      cleanedShoppingCount = linkedItems.length;
+    }
+  }
   closeModal(false);
   ui.financeMonth = value.date.slice(0, 7);
-  saveState(existing ? "지출 내역을 수정했어요." : "가계부에 기록했어요.");
+  saveState(existing ? "지출 내역을 수정했어요." : cleanedShoppingCount ? `가계부에 기록하고 산 품목 ${cleanedShoppingCount}개도 정리했어요.` : "가계부에 기록했어요.");
 }
 
 function deleteExpense(expenseId) {
@@ -2680,6 +2826,20 @@ function saveRecurringExpenseFromForm(form) {
     active: form.get("active") === "on", createdAt: existing?.createdAt || new Date().toISOString(), updatedAt: now,
   };
   if (existing) Object.assign(existing, value); else state.recurringExpenses.push(value);
+  for (const pending of state.expenses.filter((item) => item.recurringId === value.id && item.status === "pending")) {
+    const pendingMonth = String(pending.date || operationalDate()).slice(0, 7);
+    const dueDay = Math.min(value.dayOfMonth, monthDays(pendingMonth).dates.length);
+    Object.assign(pending, {
+      date: `${pendingMonth}-${String(dueDay).padStart(2, "0")}`,
+      merchant: value.title,
+      amount: value.amount,
+      category: value.category,
+      paidBy: value.paidBy,
+      scope: value.scope,
+      paymentMethod: value.paymentMethod,
+      updatedAt: now,
+    });
+  }
   closeModal(false);
   ensureRecurringExpenses();
   saveState(existing ? "고정비를 수정했어요." : "고정비를 추가했어요.");
@@ -2689,8 +2849,26 @@ function deleteRecurringExpense(recurringId) {
   const item = state.recurringExpenses.find((entry) => entry.id === recurringId);
   if (!item) return;
   state.recurringExpenses = state.recurringExpenses.filter((entry) => entry.id !== recurringId);
+  state.expenses = state.expenses.filter((expense) => expense.recurringId !== recurringId || expense.status !== "pending");
   closeModal(false);
   saveState("고정비를 삭제했어요. 이미 기록된 지난 지출은 그대로 남아요.");
+}
+
+function confirmRecurringExpense(expenseId) {
+  const expense = state.expenses.find((item) => item.id === expenseId && item.status === "pending");
+  if (!expense) return;
+  expense.status = "paid";
+  expense.memo = "고정비 결제 확인";
+  expense.confirmedAt = new Date().toISOString();
+  expense.confirmedBy = state.currentMember;
+  saveState(`${expense.merchant} 결제를 가계부에 반영했어요.`);
+}
+
+function skipRecurringExpense(expenseId) {
+  const expense = state.expenses.find((item) => item.id === expenseId && item.status === "pending");
+  if (!expense) return;
+  state.expenses = state.expenses.filter((item) => item.id !== expenseId);
+  saveState(`${expense.merchant}은(는) 이번 달 지출에서 건너뛰었어요.`);
 }
 
 function ensureRecurringExpenses() {
@@ -2707,7 +2885,7 @@ function ensureRecurringExpenses() {
     state.expenses.push({
       id, recurringId: item.id, date: `${month}-${String(dueDay).padStart(2, "0")}`,
       merchant: item.title, amount: item.amount, category: item.category, paidBy: item.paidBy,
-      scope: item.scope, paymentMethod: item.paymentMethod, memo: "매달 고정비 자동 기록",
+      scope: item.scope, paymentMethod: item.paymentMethod, memo: "고정비 결제 예정", status: "pending",
       items: [], source: "recurring", createdAt: new Date().toISOString(), createdBy: state.currentMember, updatedAt: Date.now(),
     });
     changed = true;
@@ -2770,7 +2948,7 @@ async function analyzeReceiptFile(file) {
       toast("영수증으로 확인하기 어려워 직접 입력을 열었어요.");
       return;
     }
-    openExpenseModal("", { ...result.draft, source: "receipt", paidBy: state.currentMember, scope: "household" }, { fromReceipt: true });
+    openExpenseModal("", { ...result.draft, source: "receipt", paidBy: state.currentMember, scope: "household" }, { fromReceipt: true, receiptPreview: image });
   } catch (error) {
     openExpenseModal();
     const message = error.message === "unsupported" ? "JPG, PNG 또는 WebP 사진을 선택해 주세요." : error.message === "too_many_receipts" ? "영수증 분석을 잠시 많이 사용했어요. 조금 뒤 다시 해주세요." : "사진을 읽지 못했어요. 직접 입력으로 기록할 수 있어요.";
@@ -2782,7 +2960,7 @@ async function analyzeReceiptFile(file) {
 
 function exportExpensesCsv() {
   const rows = [["날짜", "사용처", "금액", "분류", "결제자", "구분", "결제수단", "메모"]];
-  const items = (state.expenses || []).filter((item) => String(item.date || "").slice(0, 7) === ui.financeMonth).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const items = (state.expenses || []).filter((item) => String(item.date || "").slice(0, 7) === ui.financeMonth && item.status !== "pending").sort((a, b) => String(a.date).localeCompare(String(b.date)));
   for (const item of items) rows.push([item.date, item.merchant, item.amount, FINANCE_CATEGORIES[item.category] || "기타", item.paidBy === "shared" ? "공동" : nameFor(item.paidBy), item.scope === "personal" ? "개인" : "생활비", PAYMENT_METHODS[item.paymentMethod] || "미확인", item.memo || ""]);
   const quote = (value) => {
     let safe = String(value ?? "");
@@ -3185,7 +3363,7 @@ function toast(message, options = {}) {
 }
 
 const requestedPage = new URLSearchParams(window.location.search).get("page");
-if (["today", "all", "shopping", "finance", "history", "settings"].includes(requestedPage)) ui.page = requestedPage;
+if (["today", "all", "shopping", "finance", "history", "settings", "more"].includes(requestedPage)) ui.page = requestedPage;
 
 window.addEventListener("online", async () => {
   connectionAvailable = true;
