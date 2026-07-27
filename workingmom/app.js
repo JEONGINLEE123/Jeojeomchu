@@ -1228,7 +1228,10 @@ function renderShopping() {
     <div class="inner-page shopping-page ${ui.shoppingTrip ? "trip-mode" : ""}">
       <header class="inner-header">
         <div><p class="eyebrow">잊지 않고 함께</p><h1>장보기 목록</h1><p>${remaining ? `살 것 ${remaining}개가 남아 있어요.` : items.length ? "모두 장바구니에 담았어요." : "필요한 것을 함께 적어두세요."}</p></div>
-        <div class="shopping-header-actions"><button class="btn ${ui.shoppingTrip ? "primary" : ""}" data-action="shopping-trip">${ui.shoppingTrip ? "장보기 끝내기" : "장보기 시작"}</button>${bought ? `<button class="btn primary" data-action="shopping-to-expense">구매 금액 기록</button><button class="btn" data-action="shopping-clear-bought">산 품목 정리</button>` : ""}</div>
+        <div class="shopping-header-actions">
+          <button class="btn ${ui.shoppingTrip ? "primary" : ""}" data-action="shopping-trip">${ui.shoppingTrip ? "장보기 마감" : "장보기 시작"}</button>
+          ${bought && !ui.shoppingTrip ? `<button class="btn primary" data-action="shopping-to-expense">바로 가계부에 적기</button><button class="btn" data-action="shopping-clear-bought">가계부 없이 정리</button>` : ""}
+        </div>
       </header>
       <section class="shopping-panel">
         <div class="quick-shopping shopping-setup">
@@ -2127,6 +2130,7 @@ function renderModal() {
   if (ui.modal === "postpone") root.innerHTML = renderPostponeModal();
   if (ui.modal === "task") root.innerHTML = renderTaskModal();
   if (ui.modal === "shopping") root.innerHTML = renderShoppingEditModal();
+  if (ui.modal === "shopping-checkout") root.innerHTML = renderShoppingCheckoutModal();
   if (ui.modal === "expense") root.innerHTML = renderExpenseModal();
   if (ui.modal === "recurring") root.innerHTML = renderRecurringExpenseModal();
   if (ui.modal === "budget") root.innerHTML = renderBudgetModal();
@@ -2186,6 +2190,30 @@ function renderShoppingEditModal() {
     <div class="modal-actions"><button type="button" class="btn" data-action="modal-close">취소</button><button type="submit" class="btn primary">수정 저장</button></div>
   </form>`;
   return modalShell("장보기 품목 수정", "수량이나 분류가 달라져도 바로 고칠 수 있어요.", content);
+}
+
+function renderShoppingCheckoutModal() {
+  const linkedIds = ui.modalData?.shoppingItemIds || [];
+  const bought = state.shoppingItems.filter((item) => linkedIds.includes(item.id) && item.checked);
+  if (!bought.length) return "";
+  const rememberedMerchant = state.financeSettings?.lastShoppingMerchant || "장보기";
+  const shown = bought.slice(0, 8);
+  const content = `<form id="shopping-checkout-form" class="modal-form shopping-checkout-form">
+    <div class="checkout-items">
+      <strong>산 품목 ${bought.length}개</strong>
+      <div>${shown.map((item) => `<span>${escapeHtml(item.name)}</span>`).join("")}${bought.length > shown.length ? `<span>+${bought.length - shown.length}개</span>` : ""}</div>
+    </div>
+    <input type="hidden" name="date" value="${operationalDate()}">
+    <div class="finance-form-grid">
+      <label class="field-label">가게<input class="form-control" name="merchant" maxlength="80" required value="${escapeHtml(rememberedMerchant)}" placeholder="예: 이마트"></label>
+      <label class="field-label">총 결제금액 · 원<input class="form-control expense-amount-input" type="number" inputmode="numeric" name="amount" min="1" max="999999999" required autofocus placeholder="영수증의 총액만 입력"></label>
+      <label class="field-label">누가 결제했나요?<select class="form-control" name="paidBy"><option value="wife" ${state.currentMember === "wife" ? "selected" : ""}>${escapeHtml(nameFor("wife"))}</option><option value="husband" ${state.currentMember === "husband" ? "selected" : ""}>${escapeHtml(nameFor("husband"))}</option><option value="shared">공동</option></select></label>
+      <label class="field-label">결제 수단<select class="form-control" name="paymentMethod">${financeOptions(PAYMENT_METHODS, "card")}</select></label>
+    </div>
+    <p class="checkout-help">저장하면 가계부에 바로 기록되고, 산 품목은 장보기 목록에서 자동으로 정리됩니다.</p>
+    <div class="modal-actions"><button type="button" class="btn" data-action="modal-close">취소</button><button type="submit" class="btn primary">가계부에 기록하고 마감</button></div>
+  </form>`;
+  return modalShell("장보기 마감", "영수증을 읽지 않고 총금액만 정확하게 적어요.", content);
 }
 
 function financeOptions(options, selected) {
@@ -2375,7 +2403,12 @@ document.addEventListener("click", (event) => {
   if (action === "shopping-toggle") return toggleShoppingItem(actionButton.dataset.shoppingId);
   if (action === "shopping-delete") return deleteShoppingItem(actionButton.dataset.shoppingId);
   if (action === "shopping-edit") return openShoppingEdit(actionButton.dataset.shoppingId);
-  if (action === "shopping-trip") { ui.shoppingTrip = !ui.shoppingTrip; render(); return; }
+  if (action === "shopping-trip") {
+    if (ui.shoppingTrip) return finishShoppingTrip();
+    ui.shoppingTrip = true;
+    render();
+    return;
+  }
   if (action === "shopping-clear-bought") return clearBoughtShoppingItems();
   if (action === "shopping-to-expense") return openShoppingExpense();
   if (action === "receipt-select") return document.getElementById("receipt-image-input")?.click();
@@ -2545,6 +2578,9 @@ document.addEventListener("submit", async (event) => {
   }
   if (event.target.id === "shopping-edit-form") {
     saveShoppingEdit(new FormData(event.target));
+  }
+  if (event.target.id === "shopping-checkout-form") {
+    saveShoppingCheckout(new FormData(event.target));
   }
   if (event.target.id === "expense-form") saveExpenseFromForm(new FormData(event.target));
   if (event.target.id === "recurring-expense-form") saveRecurringExpenseFromForm(new FormData(event.target));
@@ -2794,17 +2830,81 @@ function deleteExpense(expenseId) {
   });
 }
 
+function shoppingExpenseCategory(bought) {
+  const categories = bought.map((item) => item.category);
+  if (categories.every((value) => value === "baby")) return "baby";
+  if (categories.every((value) => value === "living")) return "living";
+  if (categories.every((value) => value === "other")) return "other";
+  return "food";
+}
+
+function finishShoppingTrip() {
+  const bought = state.shoppingItems.filter((item) => item.checked);
+  if (bought.length) return openShoppingExpense();
+  ui.shoppingTrip = false;
+  render();
+  toast("구매한 품목 없이 장보기를 마쳤어요.");
+}
+
 function openShoppingExpense() {
   const bought = state.shoppingItems.filter((item) => item.checked);
   if (!bought.length) return toast("구매 완료한 품목이 없어요.");
-  const categories = bought.map((item) => item.category);
-  const category = categories.every((value) => value === "baby") ? "baby" : categories.every((value) => value === "living") ? "living" : "food";
-  openExpenseModal("", {
-    date: operationalDate(), merchant: "장보기", amount: 0, category, paidBy: state.currentMember,
-    scope: "household", paymentMethod: "card", source: "shopping",
+  ui.modal = "shopping-checkout";
+  ui.modalData = { shoppingItemIds: bought.map((item) => item.id) };
+  renderModal();
+}
+
+function saveShoppingCheckout(form) {
+  const linkedIds = ui.modalData?.shoppingItemIds || [];
+  const bought = state.shoppingItems.filter((item) => linkedIds.includes(item.id) && item.checked);
+  if (!bought.length) return closeModal();
+  const merchant = String(form.get("merchant") || "").trim();
+  const amount = Math.max(0, Math.round(Number(form.get("amount") || 0)));
+  const date = String(form.get("date") || operationalDate());
+  if (!merchant || !amount) return toast("가게와 총 결제금액을 확인해 주세요.");
+  const duplicate = state.expenses.find((item) =>
+    item.status !== "pending"
+    && item.date === date
+    && Number(item.amount || 0) === amount
+    && merchantCategoryKey(item.merchant) === merchantCategoryKey(merchant));
+  if (duplicate && !window.confirm(`같은 날짜에 ‘${merchant}’ ${formatWon(amount)} 기록이 이미 있어요.\n그래도 장보기 금액을 저장할까요?`)) return;
+  const now = Date.now();
+  const category = shoppingExpenseCategory(bought);
+  const paidBy = ["wife", "husband", "shared"].includes(form.get("paidBy")) ? String(form.get("paidBy")) : state.currentMember;
+  const paymentMethod = PAYMENT_METHODS[form.get("paymentMethod")] ? String(form.get("paymentMethod")) : "card";
+  state.expenses.push({
+    id: `expense-${now}-${Math.random().toString(36).slice(2, 7)}`,
+    date,
+    merchant: merchant.slice(0, 80),
+    amount,
+    category,
+    paidBy,
+    scope: "household",
+    paymentMethod,
     memo: bought.map((item) => item.name).join(", ").slice(0, 140),
     items: bought.map((item) => ({ name: item.name, quantity: 1, amount: 0, category })),
+    source: "shopping",
     shoppingItemIds: bought.map((item) => item.id),
+    status: "paid",
+    createdAt: new Date().toISOString(),
+    createdBy: state.currentMember,
+    updatedAt: now,
+  });
+  state.financeSettings ||= {};
+  state.financeSettings.lastShoppingMerchant = merchant.slice(0, 80);
+  archiveShoppingItems(bought);
+  ui.shoppingTrip = false;
+  ui.financeMonth = date.slice(0, 7);
+  closeModal(false);
+  saveState(`${merchant} ${formatWon(amount)}을 가계부에 기록하고 장보기를 마쳤어요.`, {
+    actions: [{
+      label: "가계부 보기",
+      onClick: () => {
+        ui.page = "finance";
+        ui.financeView = "history";
+        render();
+      },
+    }],
   });
 }
 

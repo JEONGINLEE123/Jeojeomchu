@@ -1421,6 +1421,11 @@ button,
 .analysis-result ul { margin: 4px 0 0; padding-left: 17px; }
 .receipt-review { display: grid; grid-template-columns: minmax(120px, .7fr) minmax(0, 1.3fr); gap: 12px; align-items: start; }
 .receipt-preview { display: block; width: 100%; max-height: 240px; object-fit: contain; border: 1px solid var(--line); border-radius: 12px; background: #f3f1eb; }
+.checkout-items { display: grid; gap: 9px; padding: 14px; border-radius: 13px; background: var(--green-soft); }
+.checkout-items > strong { color: var(--green); font-size: 12px; }
+.checkout-items > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.checkout-items span { padding: 5px 8px; border-radius: 99px; color: #4c6259; background: rgba(255,255,255,.75); font-size: 11px; font-weight: 700; }
+.checkout-help { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
 .recurring-active { display: flex; align-items: center; gap: 10px; justify-self: start; }
 .recurring-active b { font-size: 11px; }
 .receipt-loading { display: grid; place-items: center; padding: 24px 0 12px; text-align: center; }
