@@ -164,13 +164,17 @@ let remoteStream = null;
 let connectionAvailable = navigator.onLine;
 let remotePushInFlight = false;
 let remotePushQueued = false;
+let remotePushTimer = null;
+let remotePullInFlight = false;
+let remotePullQueued = false;
+let eventIndexSignature = "";
+let eventIndex = { byDate: new Map(), byTask: new Map(), firstBaselineByTask: new Map() };
 let serviceWorkerRegistration = null;
 let pushInfo = { supported: false, enabled: false, permission: typeof Notification === "undefined" ? "unsupported" : Notification.permission, loading: false };
 let syncInfo = { status: navigator.onLine ? "idle" : "offline", lastSyncedAt: 0 };
 let deferredInstallPrompt = null;
 let updateAvailable = false;
 let backupSnapshots = { loading: false, loaded: false, items: [], error: "" };
-let financeInfo = { aiEnabled: null, analyzing: false };
 let ui = {
   page: "today",
   filter: "all",
@@ -463,13 +467,24 @@ function saveState(message, options = {}) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   if (channel) channel.postMessage({ source: state.clientId, state });
   syncInfo.status = USE_REMOTE_SERVER ? (navigator.onLine ? "saving" : "offline") : "local";
-  pushRemoteState();
+  scheduleRemotePush();
   render();
   if (message) toast(message, options);
 }
 
+function scheduleRemotePush(delay = 350) {
+  if (!USE_REMOTE_SERVER || !auth.authenticated) return;
+  window.clearTimeout(remotePushTimer);
+  remotePushTimer = window.setTimeout(() => {
+    remotePushTimer = null;
+    pushRemoteState();
+  }, delay);
+}
+
 async function pushRemoteState() {
   if (!USE_REMOTE_SERVER || !auth.authenticated) return;
+  window.clearTimeout(remotePushTimer);
+  remotePushTimer = null;
   remotePushQueued = true;
   syncInfo.status = navigator.onLine ? "saving" : "offline";
   if (remotePushInFlight) return;
@@ -538,11 +553,26 @@ async function initRemoteSync() {
         render();
       }
     });
-    remoteStream.addEventListener("state", (event) => {
-      const incoming = JSON.parse(event.data);
-      if (incoming.clientId === state.clientId || incoming.updatedAt <= state.updatedAt) return;
-      syncInfo = { status: "synced", lastSyncedAt: Date.now() };
-      applyRemoteState(incoming, true);
+    remoteStream.addEventListener("state", async (event) => {
+      const notice = JSON.parse(event.data);
+      if (notice.clientId === state.clientId || notice.updatedAt <= state.updatedAt) return;
+      remotePullQueued = true;
+      if (remotePullInFlight) return;
+      remotePullInFlight = true;
+      try {
+        while (remotePullQueued) {
+          remotePullQueued = false;
+          const latestResponse = await fetch("/api/state");
+          if (!latestResponse.ok) break;
+          const latest = await latestResponse.json();
+          if (latest?.state?.updatedAt > state.updatedAt) {
+            syncInfo = { status: "synced", lastSyncedAt: Date.now() };
+            applyRemoteState(latest.state, true);
+          }
+        }
+      } finally {
+        remotePullInFlight = false;
+      }
     });
   } catch (error) {
     connectionAvailable = false;
@@ -1251,6 +1281,7 @@ function renderShopping() {
           ${checkedItems.length ? `<section class="shopping-group bought-group"><h2>산 품목</h2>${checkedItems.map(renderShoppingItem).join("")}</section>` : ""}
         </div>` : `<div class="shopping-empty"><span>🛒</span><strong>아직 장볼 것이 없어요</strong><p>우유, 기저귀처럼 생각난 순간 바로 적어두세요.</p></div>`}
       </section>
+      ${ui.shoppingTrip && bought ? `<div class="shopping-finish-bar"><button class="btn primary" data-action="shopping-to-expense">장보기 마감 · 산 품목 ${bought}개</button></div>` : ""}
     </div>
   `;
 }
@@ -1321,17 +1352,11 @@ function renderFinance() {
   return `
     <div class="inner-page finance-page">
       <header class="inner-header finance-header">
-        <div><p class="eyebrow">우리 집 돈의 흐름</p><h1>가계부</h1><p>사진으로 빠르게, 필요할 때는 직접 기록해요.</p></div>
+        <div><p class="eyebrow">우리 집 돈의 흐름</p><h1>가계부</h1><p>장보기를 마감하거나 필요한 지출을 직접 기록해요.</p></div>
         <div class="finance-header-actions">
-          <button class="btn receipt-button" data-action="receipt-select">📷 영수증 찍기</button>
           <button class="btn primary" data-action="expense-add">직접 기록</button>
-          <input id="receipt-image-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
         </div>
       </header>
-      <details class="receipt-privacy">
-        <summary>영수증 사진은 어떻게 처리하나요?</summary>
-        <p>무료 글자 인식으로 처리해 별도 사용료가 없어요. 사진은 도란도란 서버 메모리에서만 읽고 앱과 백업에는 저장하지 않습니다.</p>
-      </details>
       <nav class="finance-tabs" aria-label="가계부 보기">
         ${[["summary", "요약"], ["history", "지출 내역"], ["recurring", `고정비${pendingRecurring.length ? ` ${pendingRecurring.length}` : ""}`]].map(([key, label]) => `<button class="${ui.financeView === key ? "active" : ""}" data-action="finance-view" data-finance-view="${key}">${label}</button>`).join("")}
       </nav>
@@ -1632,33 +1657,51 @@ function historyTrackingStartDate() {
   return operationalDate(state.startedAt || Date.now());
 }
 
+function ensureEventIndex() {
+  const signature = `${state.updatedAt}|${state.events.length}`;
+  if (signature === eventIndexSignature) return eventIndex;
+  const byDate = new Map();
+  const byTask = new Map();
+  const firstBaselineByTask = new Map();
+  for (const event of state.events) {
+    const dateKey = operationalDate(event.createdAt);
+    if (!byDate.has(dateKey)) byDate.set(dateKey, []);
+    byDate.get(dateKey).push(event);
+    if (!byTask.has(event.taskId)) byTask.set(event.taskId, []);
+    byTask.get(event.taskId).push(event);
+    if (event.eventType === "baseline") {
+      const first = firstBaselineByTask.get(event.taskId);
+      if (!first || new Date(event.createdAt) < new Date(first.createdAt)) firstBaselineByTask.set(event.taskId, event);
+    }
+  }
+  for (const events of byDate.values()) events.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
+  for (const events of byTask.values()) events.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
+  eventIndex = { byDate, byTask, firstBaselineByTask };
+  eventIndexSignature = signature;
+  return eventIndex;
+}
+
 function eventsOnDate(dateKey, eventTypes = ["completed", "not_needed", "postponed"]) {
-  return state.events
-    .filter((event) => eventTypes.includes(event.eventType) && operationalDate(event.createdAt) === dateKey)
-    .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
+  return (ensureEventIndex().byDate.get(dateKey) || []).filter((event) => eventTypes.includes(event.eventType));
 }
 
 function lastResetBeforeDate(taskId, dateKey) {
-  return state.events
-    .filter((event) => {
+  return (ensureEventIndex().byTask.get(taskId) || [])
+    .find((event) => {
       if (event.taskId !== taskId || !["baseline", "completed", "not_needed"].includes(event.eventType)) return false;
       const eventDate = operationalDate(event.createdAt);
       return event.eventType === "baseline" ? eventDate <= dateKey : eventDate < dateKey;
-    })
-    .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))[0] || null;
+    }) || null;
 }
 
 function conditionalWasOpenOnDate(taskId, dateKey) {
-  const latest = state.events
-    .filter((event) => event.taskId === taskId && ["triggered", "completed"].includes(event.eventType) && operationalDate(event.createdAt) <= dateKey)
-    .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))[0];
+  const latest = (ensureEventIndex().byTask.get(taskId) || [])
+    .find((event) => ["triggered", "completed"].includes(event.eventType) && operationalDate(event.createdAt) <= dateKey);
   return latest?.eventType === "triggered";
 }
 
 function taskExistedOnDate(task, dateKey) {
-  const firstBaseline = state.events
-    .filter((event) => event.taskId === task.id && event.eventType === "baseline")
-    .sort((left, right) => new Date(left.createdAt) - new Date(right.createdAt))[0];
+  const firstBaseline = ensureEventIndex().firstBaselineByTask.get(task.id);
   if (task.id.startsWith("custom-") && firstBaseline && operationalDate(firstBaseline.createdAt) > dateKey) return false;
   return dateKey >= historyTrackingStartDate();
 }
@@ -2134,7 +2177,6 @@ function renderModal() {
   if (ui.modal === "expense") root.innerHTML = renderExpenseModal();
   if (ui.modal === "recurring") root.innerHTML = renderRecurringExpenseModal();
   if (ui.modal === "budget") root.innerHTML = renderBudgetModal();
-  if (ui.modal === "receipt-loading") root.innerHTML = renderReceiptLoadingModal();
   if (ui.modal === "alerts") root.innerHTML = renderAlertsModal();
 }
 
@@ -2197,6 +2239,8 @@ function renderShoppingCheckoutModal() {
   const bought = state.shoppingItems.filter((item) => linkedIds.includes(item.id) && item.checked);
   if (!bought.length) return "";
   const rememberedMerchant = state.financeSettings?.lastShoppingMerchant || "장보기";
+  const rememberedPaymentMethod = PAYMENT_METHODS[state.financeSettings?.lastShoppingPaymentMethod] ? state.financeSettings.lastShoppingPaymentMethod : "card";
+  const suggestedCategory = shoppingExpenseCategory(bought);
   const shown = bought.slice(0, 8);
   const content = `<form id="shopping-checkout-form" class="modal-form shopping-checkout-form">
     <div class="checkout-items">
@@ -2207,9 +2251,15 @@ function renderShoppingCheckoutModal() {
     <div class="finance-form-grid">
       <label class="field-label">가게<input class="form-control" name="merchant" maxlength="80" required value="${escapeHtml(rememberedMerchant)}" placeholder="예: 이마트"></label>
       <label class="field-label">총 결제금액 · 원<input class="form-control expense-amount-input" type="number" inputmode="numeric" name="amount" min="1" max="999999999" required autofocus placeholder="영수증의 총액만 입력"></label>
-      <label class="field-label">누가 결제했나요?<select class="form-control" name="paidBy"><option value="wife" ${state.currentMember === "wife" ? "selected" : ""}>${escapeHtml(nameFor("wife"))}</option><option value="husband" ${state.currentMember === "husband" ? "selected" : ""}>${escapeHtml(nameFor("husband"))}</option><option value="shared">공동</option></select></label>
-      <label class="field-label">결제 수단<select class="form-control" name="paymentMethod">${financeOptions(PAYMENT_METHODS, "card")}</select></label>
     </div>
+    <details class="checkout-more">
+      <summary>필요하면 결제 정보 변경</summary>
+      <div class="finance-form-grid">
+        <label class="field-label">누가 결제했나요?<select class="form-control" name="paidBy"><option value="wife" ${state.currentMember === "wife" ? "selected" : ""}>${escapeHtml(nameFor("wife"))}</option><option value="husband" ${state.currentMember === "husband" ? "selected" : ""}>${escapeHtml(nameFor("husband"))}</option><option value="shared">공동</option></select></label>
+        <label class="field-label">결제 수단<select class="form-control" name="paymentMethod">${financeOptions(PAYMENT_METHODS, rememberedPaymentMethod)}</select></label>
+        <label class="field-label full">분류<select class="form-control" name="category">${financeOptions(FINANCE_CATEGORIES, suggestedCategory)}</select></label>
+      </div>
+    </details>
     <p class="checkout-help">저장하면 가계부에 바로 기록되고, 산 품목은 장보기 목록에서 자동으로 정리됩니다.</p>
     <div class="modal-actions"><button type="button" class="btn" data-action="modal-close">취소</button><button type="submit" class="btn primary">가계부에 기록하고 마감</button></div>
   </form>`;
@@ -2224,13 +2274,9 @@ function renderExpenseModal() {
   const existing = ui.modalData?.expenseId ? state.expenses.find((item) => item.id === ui.modalData.expenseId) : null;
   const draft = existing || ui.modalData?.draft || {};
   const itemsText = (draft.items || []).map((item) => `${item.name} | ${Number(item.quantity || 1)} | ${Number(item.amount || 0)}`).join("\n");
-  const confidence = Number(draft.receiptMeta?.confidence ?? draft.confidence ?? 0);
-  const warnings = draft.receiptMeta?.warnings || draft.warnings || [];
-  const receiptPreview = ui.modalData?.receiptPreview || "";
   const content = `<form id="expense-form" class="modal-form expense-form">
     <input type="hidden" name="expenseId" value="${existing?.id || ""}">
-    <input type="hidden" name="source" value="${escapeHtml(draft.source || (ui.modalData?.fromReceipt ? "receipt" : "manual"))}">
-    ${ui.modalData?.fromReceipt ? `<div class="receipt-review">${receiptPreview ? `<img class="receipt-preview" src="${receiptPreview}" alt="저장되지 않는 영수증 임시 미리보기">` : ""}<div class="analysis-result ${confidence < .7 ? "low" : ""}"><strong>${confidence >= .8 ? "영수증을 읽었어요" : "확인이 필요한 영수증이에요"}</strong><span>무료 OCR이 만든 초안입니다. 사진과 금액, 날짜를 확인한 뒤 저장해 주세요.</span>${warnings.length ? `<ul>${warnings.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}</div></div>` : ""}
+    <input type="hidden" name="source" value="${escapeHtml(draft.source || "manual")}">
     <div class="finance-form-grid">
       <label class="field-label">날짜<input class="form-control" type="date" name="date" required value="${escapeHtml(draft.date || operationalDate())}"></label>
       <label class="field-label">사용처<input class="form-control" name="merchant" maxlength="80" required value="${escapeHtml(draft.merchant || "")}" placeholder="예: 마트, 병원"></label>
@@ -2244,7 +2290,7 @@ function renderExpenseModal() {
     <details class="expense-items-details" ${itemsText ? "open" : ""}><summary>품목 ${itemsText ? `${(draft.items || []).length}개` : "직접 적기"}</summary><p>한 줄에 ‘품목 | 수량 | 금액’ 형식으로 적어요.</p><textarea class="form-control" name="items" rows="5" placeholder="우유 | 1 | 2800">${escapeHtml(itemsText)}</textarea></details>
     <div class="modal-actions"><button type="button" class="btn" data-action="modal-close">취소</button><button type="submit" class="btn primary">${existing ? "수정 저장" : "가계부에 저장"}</button></div>
   </form>`;
-  return modalShell(existing ? "지출 내역 수정" : "지출 기록", ui.modalData?.fromReceipt ? "영수증 원본은 저장하지 않았어요." : "두 사람이 함께 확인할 수 있게 기록해요.", content);
+  return modalShell(existing ? "지출 내역 수정" : "지출 기록", "두 사람이 함께 확인할 수 있게 기록해요.", content);
 }
 
 function renderRecurringExpenseModal() {
@@ -2270,10 +2316,6 @@ function renderRecurringExpenseModal() {
 function renderBudgetModal() {
   const content = `<form id="budget-form" class="modal-form"><label class="field-label">한 달 생활비 예산 · 원<input class="form-control expense-amount-input" type="number" inputmode="numeric" name="monthlyBudget" min="0" max="999999999" value="${Number(state.financeSettings?.monthlyBudget || 0) || ""}" placeholder="예: 1000000"></label><p class="form-help">개인 지출은 예산 사용액에서 제외해요. 0원으로 저장하면 예산 표시를 끕니다.</p><div class="modal-actions"><button type="button" class="btn" data-action="modal-close">취소</button><button class="btn primary" type="submit">예산 저장</button></div></form>`;
   return modalShell("월 생활비 예산", "이번 달과 다음 달에 같은 기준을 사용해요.", content);
-}
-
-function renderReceiptLoadingModal() {
-  return modalShell("영수증을 읽는 중", "첫 분석은 글자 사전을 준비하느라 조금 더 걸릴 수 있어요.", `<div class="receipt-loading"><span class="receipt-spinner"></span><strong>무료 글자 인식으로 금액을 확인하고 있어요</strong><p>사진은 처리가 끝나면 서버 메모리에서 바로 지워집니다.</p></div>`);
 }
 
 function renderTaskModal() {
@@ -2317,7 +2359,6 @@ document.addEventListener("click", (event) => {
     if (pageButton.dataset.settingsOpen) ui.settingsSection = pageButton.dataset.settingsOpen;
     if (ui.page === "settings" && USE_REMOTE_SERVER && !backupSnapshots.loaded && !backupSnapshots.loading) loadBackupSnapshots();
     if (ui.page === "finance") {
-      loadFinanceConfig();
       if (ensureRecurringExpenses()) {
         window.scrollTo({ top: 0, behavior: "smooth" });
         saveState();
@@ -2411,7 +2452,6 @@ document.addEventListener("click", (event) => {
   }
   if (action === "shopping-clear-bought") return clearBoughtShoppingItems();
   if (action === "shopping-to-expense") return openShoppingExpense();
-  if (action === "receipt-select") return document.getElementById("receipt-image-input")?.click();
   if (action === "expense-add") return openExpenseModal();
   if (action === "expense-edit") return openExpenseModal(actionButton.dataset.expenseId);
   if (action === "expense-delete") return deleteExpense(actionButton.dataset.expenseId);
@@ -2464,12 +2504,6 @@ document.addEventListener("change", (event) => {
     const file = target.files?.[0];
     if (file) importBackup(file);
     target.value = "";
-    return;
-  }
-  if (target.id === "receipt-image-input") {
-    const file = target.files?.[0];
-    target.value = "";
-    if (file) analyzeReceiptFile(file);
     return;
   }
   if (target.matches("[data-subtask]")) {
@@ -2718,29 +2752,14 @@ function clearBoughtShoppingItems() {
   });
 }
 
-async function loadFinanceConfig() {
-  if (!USE_REMOTE_SERVER || financeInfo.aiEnabled !== null) return;
-  try {
-    const response = await fetch("/api/finance/config");
-    if (response.ok) {
-      const result = await response.json();
-      const changed = financeInfo.aiEnabled !== Boolean(result.aiEnabled);
-      financeInfo.aiEnabled = Boolean(result.aiEnabled);
-      if (changed && ui.page === "finance") render();
-    }
-  } catch {
-    financeInfo.aiEnabled = false;
-  }
-}
-
-function openExpenseModal(expenseId = "", draft = null, options = {}) {
+function openExpenseModal(expenseId = "", draft = null) {
   const preparedDraft = draft ? { ...draft } : draft;
   if (preparedDraft?.merchant) {
     const remembered = state.financeSettings?.merchantCategories?.[merchantCategoryKey(preparedDraft.merchant)];
     if (FINANCE_CATEGORIES[remembered]) preparedDraft.category = remembered;
   }
   ui.modal = "expense";
-  ui.modalData = { expenseId, draft: preparedDraft, fromReceipt: Boolean(options.fromReceipt), receiptPreview: options.receiptPreview || "" };
+  ui.modalData = { expenseId, draft: preparedDraft };
   renderModal();
   requestAnimationFrame(() => document.querySelector("#expense-form input[name='merchant']")?.focus());
 }
@@ -2800,11 +2819,9 @@ function saveExpenseFromForm(form) {
     createdBy: existing?.createdBy || state.currentMember,
     updatedAt: now,
   };
-  if (source === "receipt") {
-    state.financeSettings ||= {};
-    state.financeSettings.merchantCategories ||= {};
-    state.financeSettings.merchantCategories[merchantCategoryKey(merchant)] = category;
-  }
+  state.financeSettings ||= {};
+  state.financeSettings.merchantCategories ||= {};
+  state.financeSettings.merchantCategories[merchantCategoryKey(merchant)] = category;
   if (existing) Object.assign(existing, value);
   else state.expenses.push(value);
   let cleanedShoppingCount = 0;
@@ -2869,7 +2886,7 @@ function saveShoppingCheckout(form) {
     && merchantCategoryKey(item.merchant) === merchantCategoryKey(merchant));
   if (duplicate && !window.confirm(`같은 날짜에 ‘${merchant}’ ${formatWon(amount)} 기록이 이미 있어요.\n그래도 장보기 금액을 저장할까요?`)) return;
   const now = Date.now();
-  const category = shoppingExpenseCategory(bought);
+  const category = FINANCE_CATEGORIES[form.get("category")] ? String(form.get("category")) : shoppingExpenseCategory(bought);
   const paidBy = ["wife", "husband", "shared"].includes(form.get("paidBy")) ? String(form.get("paidBy")) : state.currentMember;
   const paymentMethod = PAYMENT_METHODS[form.get("paymentMethod")] ? String(form.get("paymentMethod")) : "card";
   state.expenses.push({
@@ -2892,6 +2909,7 @@ function saveShoppingCheckout(form) {
   });
   state.financeSettings ||= {};
   state.financeSettings.lastShoppingMerchant = merchant.slice(0, 80);
+  state.financeSettings.lastShoppingPaymentMethod = paymentMethod;
   archiveShoppingItems(bought);
   ui.shoppingTrip = false;
   ui.financeMonth = date.slice(0, 7);
@@ -2998,64 +3016,6 @@ function saveBudgetFromForm(form) {
   state.financeSettings.monthlyBudget = Math.max(0, Math.round(Number(form.get("monthlyBudget") || 0)));
   closeModal(false);
   saveState(state.financeSettings.monthlyBudget ? "월 예산을 저장했어요." : "월 예산 표시를 껐어요.");
-}
-
-function imageFileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type || "")) return reject(new Error("unsupported"));
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("read_failed"));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("decode_failed"));
-      img.onload = () => {
-        const maxEdge = 2200;
-        const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        const context = canvas.getContext("2d");
-        context.fillStyle = "#fff";
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(img, 0, 0, canvas.width, canvas.height);
-        let data = canvas.toDataURL("image/jpeg", .88);
-        if (data.length > 10_000_000) data = canvas.toDataURL("image/jpeg", .68);
-        resolve(data);
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-async function analyzeReceiptFile(file) {
-  ui.modal = "receipt-loading";
-  ui.modalData = null;
-  renderModal();
-  financeInfo.analyzing = true;
-  try {
-    const image = await imageFileToDataUrl(file);
-    const response = await fetch("/api/finance/receipt-analysis", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(result.error || "analysis_failed");
-    }
-    financeInfo.aiEnabled = true;
-    if (!result.draft?.isReceipt) {
-      openExpenseModal();
-      toast("영수증으로 확인하기 어려워 직접 입력을 열었어요.");
-      return;
-    }
-    openExpenseModal("", { ...result.draft, source: "receipt", paidBy: state.currentMember, scope: "household" }, { fromReceipt: true, receiptPreview: image });
-  } catch (error) {
-    openExpenseModal();
-    const message = error.message === "unsupported" ? "JPG, PNG 또는 WebP 사진을 선택해 주세요." : error.message === "too_many_receipts" ? "영수증 분석을 잠시 많이 사용했어요. 조금 뒤 다시 해주세요." : "사진을 읽지 못했어요. 직접 입력으로 기록할 수 있어요.";
-    toast(message);
-  } finally {
-    financeInfo.analyzing = false;
-  }
 }
 
 function exportExpensesCsv() {
@@ -3472,6 +3432,13 @@ window.addEventListener("online", async () => {
   await initializeSession();
   await flushPendingReplacement();
   pushRemoteState();
+});
+
+window.addEventListener("pagehide", () => {
+  if (!USE_REMOTE_SERVER || !auth.authenticated || !navigator.onLine || !remotePushTimer) return;
+  window.clearTimeout(remotePushTimer);
+  remotePushTimer = null;
+  navigator.sendBeacon("/api/state", new Blob([JSON.stringify(state)], { type: "application/json" }));
 });
 
 window.addEventListener("offline", () => {

@@ -3,10 +3,11 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const zlib = require("zlib");
 const webpush = require("web-push");
-const { createWorker } = require("tesseract.js");
 
 const ROOT = __dirname;
+const STATE_VERSION = 10;
 const DATA_DIR = process.env.DORAN_DATA_DIR
   ? path.resolve(process.env.DORAN_DATA_DIR)
   : process.env.RAILWAY_VOLUME_MOUNT_PATH
@@ -24,18 +25,13 @@ const SESSION_COOKIE = "workingmom_session";
 const SESSION_AGE_SECONDS = 90 * 24 * 60 * 60;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 8;
-const RECEIPT_WINDOW_MS = 15 * 60 * 1000;
-const RECEIPT_LIMIT = 12;
 const clients = new Set();
 const loginAttempts = new Map();
-const receiptAttempts = new Map();
-let receiptOcrWorkerPromise = null;
-let receiptOcrQueue = Promise.resolve();
 const PUBLIC_FILES = new Set([
   "/", "/index.html", "/styles.css", "/app.js", "/manifest.webmanifest",
   "/sw.js",
   "/icons/favicon-32.png", "/icons/apple-touch-icon.png", "/icons/icon-192.png",
-  "/icons/icon-512.png", "/icons/icon-1024.png",
+  "/icons/icon-512.png",
 ]);
 
 const MIME = {
@@ -51,7 +47,7 @@ const MIME = {
 function readState() {
   try {
     const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
-    if (Number(parsed.version || 1) < 9) {
+    if (Number(parsed.version || 1) < STATE_VERSION) {
       const migratedAt = Number(parsed.updatedAt || 0) + 1;
       parsed.household ||= {};
       parsed.household.workSchedule ||= {};
@@ -66,8 +62,9 @@ function readState() {
       parsed.recurringExpenses ||= [];
       parsed.recurringExpenseDeletedIds ||= {};
       parsed.financeSettings ||= { monthlyBudget: 0 };
+      parsed.financeSettings.merchantCategories ||= {};
       parsed.syncMeta.fields.financeSettings = Math.max(migratedAt, Number(parsed.syncMeta.fields.financeSettings || 0));
-      parsed.version = 9;
+      parsed.version = STATE_VERSION;
       parsed.updatedAt = migratedAt;
     }
     return parsed;
@@ -221,7 +218,7 @@ function mergeStates(current, incoming) {
   result.shoppingHistory = [...historyMap.values()]
     .sort((left, right) => new Date(right.lastBoughtAt || 0) - new Date(left.lastBoughtAt || 0))
     .slice(0, 40);
-  result.version = Math.max(Number(current.version || 1), Number(incoming.version || 1), 9);
+  result.version = Math.max(Number(current.version || 1), Number(incoming.version || 1), STATE_VERSION);
   result.clientId = incoming.clientId;
   result.updatedAt = Math.max(Date.now(), Number(current.updatedAt || 0) + 1, Number(incoming.updatedAt || 0));
   return result;
@@ -440,13 +437,53 @@ async function checkScheduledNotifications() {
   }
 }
 
+function preferredEncoding(response) {
+  const accepted = String(response.__acceptEncoding || "");
+  if (/\bbr\b/i.test(accepted)) return "br";
+  if (/\bgzip\b/i.test(accepted)) return "gzip";
+  return "";
+}
+
+function sendBuffer(response, status, input, headers = {}, allowCompression = true) {
+  const body = Buffer.isBuffer(input) ? input : Buffer.from(input);
+  const encoding = allowCompression && body.length >= 1024 ? preferredEncoding(response) : "";
+  const baseHeaders = { ...headers };
+  if (allowCompression && !String(baseHeaders.Vary || "").toLowerCase().includes("accept-encoding")) {
+    baseHeaders.Vary = baseHeaders.Vary ? `${baseHeaders.Vary}, Accept-Encoding` : "Accept-Encoding";
+  }
+  const finish = (payload, contentEncoding = "") => {
+    const finalHeaders = { ...baseHeaders, "Content-Length": payload.length };
+    if (contentEncoding) finalHeaders["Content-Encoding"] = contentEncoding;
+    response.writeHead(status, finalHeaders);
+    response.end(payload);
+  };
+  if (encoding === "br") {
+    zlib.brotliCompress(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }, (error, compressed) => {
+      if (error) finish(body);
+      else finish(compressed, "br");
+    });
+    return;
+  }
+  if (encoding === "gzip") {
+    zlib.gzip(body, { level: 6 }, (error, compressed) => {
+      if (error) finish(body);
+      else finish(compressed, "gzip");
+    });
+    return;
+  }
+  finish(body);
+}
+
 function sendJson(response, status, data, headers = {}) {
-  response.writeHead(status, { "Content-Type": MIME[".json"], "Cache-Control": "no-store", ...headers });
-  response.end(JSON.stringify(data));
+  sendBuffer(response, status, JSON.stringify(data), {
+    "Content-Type": MIME[".json"],
+    "Cache-Control": "no-store",
+    ...headers,
+  });
 }
 
 function broadcast(state) {
-  const message = `event: state\ndata: ${JSON.stringify(state)}\n\n`;
+  const message = `event: state\ndata: ${JSON.stringify({ clientId: state.clientId, updatedAt: state.updatedAt })}\n\n`;
   for (const client of clients) client.write(message);
 }
 
@@ -549,174 +586,6 @@ function readJsonBody(request, callback, maxBytes = 2_000_000) {
   });
 }
 
-function canAnalyzeReceipt(request) {
-  const key = clientAddress(request);
-  const now = Date.now();
-  const recent = (receiptAttempts.get(key) || []).filter((time) => now - time < RECEIPT_WINDOW_MS);
-  if (recent.length >= RECEIPT_LIMIT) {
-    receiptAttempts.set(key, recent);
-    return false;
-  }
-  receiptAttempts.set(key, [...recent, now]);
-  return true;
-}
-
-const RECEIPT_CATEGORIES = ["food", "baby", "living", "transport", "housing", "medical", "leisure", "education", "other"];
-
-const RECEIPT_SKIP_LINE = /(사업자|대표자|전화|TEL|FAX|주소|승인번호|카드번호|회원번호|영수증|RECEIPT|부가세|공급가|과세|면세|소\s*계|거스름|잔액)/i;
-const RECEIPT_TOTAL_LINE = /(결제\s*금액|받을\s*금액|총\s*액|합\s*계|TOTAL|AMOUNT)/i;
-
-async function getReceiptOcrWorker() {
-  if (!receiptOcrWorkerPromise) {
-    const cachePath = path.join(DATA_DIR, "ocr-cache");
-    fs.mkdirSync(cachePath, { recursive: true });
-    receiptOcrWorkerPromise = createWorker(["kor", "eng"], 1, {
-      cachePath,
-      logger: (event) => {
-        if (event.status === "recognizing text" && event.progress === 1) console.log("무료 영수증 글자 인식 완료");
-      },
-    }).catch((error) => {
-      receiptOcrWorkerPromise = null;
-      throw error;
-    });
-  }
-  return receiptOcrWorkerPromise;
-}
-
-function recognizeReceipt(imageBuffer) {
-  const job = receiptOcrQueue.then(async () => {
-    const worker = await getReceiptOcrWorker();
-    return worker.recognize(imageBuffer, { rotateAuto: true });
-  });
-  receiptOcrQueue = job.catch(() => {});
-  return job;
-}
-
-function cleanOcrLine(value) {
-  return String(value || "")
-    .replace(/[|[\]{}]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function amountsInLine(line) {
-  const matches = String(line || "").match(/(?:\d{1,3}(?:[,.]\d{3})+|\d{2,8})(?:\s*원)?/g) || [];
-  return matches.map((value) => Number(value.replace(/[^\d]/g, "")))
-    .filter((value) => Number.isFinite(value) && value > 0 && value < 100_000_000);
-}
-
-function receiptDate(lines) {
-  for (const line of lines) {
-    const match = line.match(/\b(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/);
-    if (!match) continue;
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${match[1]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    }
-  }
-  return seoulDateKey();
-}
-
-function receiptCategory(text) {
-  const rules = [
-    ["baby", /(기저귀|분유|이유식|젖병|아기|유아|베이비|물티슈)/i],
-    ["medical", /(병원|의원|약국|약품|진료|의료)/i],
-    ["transport", /(주유|택시|버스|지하철|교통|주차|톨게이트)/i],
-    ["housing", /(전기|가스|수도|관리비|월세|통신|인터넷)/i],
-    ["education", /(학원|교육|교재|문구|서점)/i],
-    ["leisure", /(영화|공연|여행|호텔|카페|커피)/i],
-    ["living", /(세제|휴지|샴푸|비누|청소|생활용품|다이소)/i],
-    ["food", /(마트|슈퍼|식품|우유|계란|고기|채소|과일|빵|라면|식당|음식|배달|편의점)/i],
-  ];
-  return rules.find(([, pattern]) => pattern.test(text))?.[0] || "other";
-}
-
-function receiptPaymentMethod(text) {
-  if (/(신용|체크|카드|VISA|MASTER|승인)/i.test(text)) return "card";
-  if (/(현금|CASH|거스름)/i.test(text)) return "cash";
-  if (/(계좌|이체|송금)/i.test(text)) return "transfer";
-  return "unknown";
-}
-
-function parseReceiptOcr(data = {}) {
-  const text = String(data.text || "");
-  const lines = text.split(/\r?\n/).map(cleanOcrLine).filter((line) => line.length >= 2);
-  const date = receiptDate(lines);
-  const totalCandidates = [];
-  for (const line of lines) {
-    if (!RECEIPT_TOTAL_LINE.test(line)) continue;
-    const amounts = amountsInLine(line);
-    if (amounts.length) totalCandidates.push(amounts.at(-1));
-  }
-
-  const items = [];
-  for (const line of lines) {
-    if (RECEIPT_SKIP_LINE.test(line) || RECEIPT_TOTAL_LINE.test(line) || /\b20\d{2}\s*[-./년]/.test(line)) continue;
-    const amounts = amountsInLine(line);
-    if (!amounts.length) continue;
-    const amount = amounts.at(-1);
-    const amountMatch = line.match(/(?:\d{1,3}(?:[,.]\d{3})+|\d{2,8})(?:\s*원)?\s*$/);
-    if (!amountMatch) continue;
-    const name = cleanOcrLine(line.slice(0, amountMatch.index)).replace(/^\d+\s*[xX*]\s*/, "").slice(0, 80);
-    if (!name || /^[\d\s.,-]+$/.test(name)) continue;
-    items.push({ name, quantity: 1, amount, category: receiptCategory(name) });
-  }
-
-  let amount = totalCandidates.at(-1) || 0;
-  if (!amount) {
-    const fallbackAmounts = lines
-      .filter((line) => !RECEIPT_SKIP_LINE.test(line) && !/\b20\d{2}\s*[-./년]/.test(line))
-      .flatMap(amountsInLine);
-    amount = fallbackAmounts.length ? Math.max(...fallbackAmounts) : 0;
-  }
-
-  const merchant = lines.find((line, index) => {
-    if (index > 7 || RECEIPT_SKIP_LINE.test(line) || RECEIPT_TOTAL_LINE.test(line)) return false;
-    const letters = (line.match(/[가-힣A-Za-z]/g) || []).length;
-    return letters >= 2 && letters >= line.length * 0.3;
-  }) || "";
-  const confidence = Math.max(0, Math.min(1, Number(data.confidence || 0) / 100));
-  const warnings = [];
-  if (confidence < 0.65) warnings.push("사진의 글자 인식률이 낮아요. 금액과 날짜를 꼭 확인해 주세요.");
-  if (!merchant) warnings.push("사용처를 뚜렷하게 읽지 못했어요.");
-  if (!amount) warnings.push("최종 결제금액을 찾지 못했어요.");
-  if (!items.length) warnings.push("품목은 읽지 못했지만 총액은 직접 확인해 저장할 수 있어요.");
-  const receiptSignals = /(영수증|RECEIPT|합\s*계|TOTAL|결제|승인|카드|현금)/i.test(text);
-
-  return {
-    isReceipt: Boolean(amount && (receiptSignals || items.length >= 1)),
-    merchant: merchant.slice(0, 80),
-    date,
-    amount,
-    paymentMethod: receiptPaymentMethod(text),
-    category: receiptCategory(`${merchant} ${items.map((item) => item.name).join(" ")}`),
-    confidence,
-    warnings: warnings.slice(0, 5),
-    items: items.slice(0, 100),
-  };
-}
-
-async function handleReceiptAnalysis(request, response) {
-  if (!canAnalyzeReceipt(request)) return sendJson(response, 429, { ok: false, error: "too_many_receipts" });
-  readJsonBody(request, async (error, body) => {
-    if (error) return sendJson(response, error.message === "too_large" ? 413 : 400, { ok: false, error: error.message });
-    const image = typeof body?.image === "string" ? body.image : "";
-    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) {
-      return sendJson(response, 400, { ok: false, error: "invalid_image" });
-    }
-    try {
-      const imageBuffer = Buffer.from(image.slice(image.indexOf(",") + 1), "base64");
-      if (!imageBuffer.length || imageBuffer.length > 8_000_000) return sendJson(response, 413, { ok: false, error: "too_large" });
-      const result = await recognizeReceipt(imageBuffer);
-      sendJson(response, 200, { ok: true, engine: "local_ocr", draft: parseReceiptOcr(result.data) });
-    } catch (analysisError) {
-      console.warn("Free receipt OCR failed", analysisError?.message || analysisError?.name || "Error");
-      sendJson(response, 502, { ok: false, error: "analysis_failed" });
-    }
-  }, 12_000_000);
-}
-
 function handleLogin(request, response) {
   if (!canTryLogin(request)) {
     sendJson(response, 429, { ok: false, error: "too_many_attempts" });
@@ -738,18 +607,21 @@ function handleStatePost(request, response) {
   readJsonBody(request, (error, incoming) => {
     if (error) return sendJson(response, 400, { ok: false, error: "invalid_state" });
     const current = readState();
+    const clientWasBehind = Boolean(current && Number(current.updatedAt || 0) > Number(incoming.updatedAt || 0));
     const merged = mergeStates(current, incoming);
     writeState(merged);
     broadcast(merged);
     notifyPartnerChanges(current, merged).catch(() => {});
-    sendJson(response, 200, { ok: true, state: merged });
+    sendJson(response, 200, clientWasBehind
+      ? { ok: true, updatedAt: merged.updatedAt, state: merged }
+      : { ok: true, updatedAt: merged.updatedAt });
   });
 }
 
 function handleStateReplace(request, response) {
   readJsonBody(request, (error, incoming) => {
     if (error || !incoming || !Array.isArray(incoming.events)) return sendJson(response, 400, { ok: false, error: "invalid_state" });
-    const replaced = { ...incoming, version: 9, updatedAt: Math.max(Date.now(), Number(incoming.updatedAt || 0)) };
+    const replaced = { ...incoming, version: STATE_VERSION, updatedAt: Math.max(Date.now(), Number(incoming.updatedAt || 0)) };
     ensureDailyBackup(readState());
     writeJsonAtomic(DATA_FILE, replaced);
     broadcast(replaced);
@@ -772,23 +644,45 @@ function handleStatic(request, response) {
     response.end("Forbidden");
     return;
   }
-  fs.readFile(filePath, (error, data) => {
-    if (error) {
+  fs.stat(filePath, (statError, stat) => {
+    if (statError || !stat.isFile()) {
       response.writeHead(404);
       response.end("Not found");
       return;
     }
-    response.writeHead(200, {
-      "Content-Type": MIME[path.extname(filePath)] || "application/octet-stream",
-      "Cache-Control": "no-cache",
+    const etag = `W/"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+    const cacheControl = requestPath.startsWith("/icons/")
+      ? "public, max-age=31536000, immutable"
+      : "no-cache";
+    const sharedHeaders = {
+      "Cache-Control": cacheControl,
+      ETag: etag,
+      "Last-Modified": stat.mtime.toUTCString(),
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
+      Vary: "Accept-Encoding",
+    };
+    if (request.headers["if-none-match"] === etag) {
+      response.writeHead(304, sharedHeaders);
+      response.end();
+      return;
+    }
+    fs.readFile(filePath, (error, data) => {
+      if (error) {
+        response.writeHead(404);
+        response.end("Not found");
+        return;
+      }
+      sendBuffer(response, 200, data, {
+        "Content-Type": MIME[path.extname(filePath)] || "application/octet-stream",
+        ...sharedHeaders,
+      }, [".html", ".css", ".js", ".json", ".webmanifest", ".svg"].includes(path.extname(filePath)));
     });
-    response.end(data);
   });
 }
 
 const server = http.createServer((request, response) => {
+  response.__acceptEncoding = request.headers["accept-encoding"] || "";
   const pathname = request.url.split("?")[0];
   if (pathname === "/api/login" && request.method === "POST") return handleLogin(request, response);
   if (pathname === "/api/logout" && request.method === "POST") {
@@ -811,10 +705,13 @@ const server = http.createServer((request, response) => {
   if (pathname === "/api/state" && request.method === "POST") return handleStatePost(request, response);
   if (pathname === "/api/state/replace" && request.method === "POST") return handleStateReplace(request, response);
   if (pathname === "/api/finance/config" && request.method === "GET") {
-    sendJson(response, 200, { aiEnabled: true, engine: "local_ocr", free: true });
+    sendJson(response, 200, { aiEnabled: false, engine: "manual", free: true });
     return;
   }
-  if (pathname === "/api/finance/receipt-analysis" && request.method === "POST") return handleReceiptAnalysis(request, response);
+  if (pathname === "/api/finance/receipt-analysis" && request.method === "POST") {
+    sendJson(response, 410, { ok: false, error: "receipt_ocr_removed" });
+    return;
+  }
   if (pathname === "/api/backups" && request.method === "GET") {
     sendJson(response, 200, { backups: listBackupSnapshots() });
     return;
