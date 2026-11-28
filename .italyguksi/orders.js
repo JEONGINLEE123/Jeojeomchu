@@ -16,7 +16,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   const finishButton = byId('finish-order');
   const orderCount = byId('order-count');
   const status = byId('order-status');
-  const reorderStatus = byId('reorder-status');
   const dialog = byId('edit-item');
   const editName = byId('item-name');
   const expanded = new Set();
@@ -57,7 +56,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     canRefresh() {
       const editor = document.activeElement;
       return !document.hidden && !dialog.open && !sending && !quantityEdits.size &&
-        !categoriesNode.querySelector('.is-dragging') &&
         !(editor?.matches('.add-item input') && editor.value);
     },
     showStatus(state) {
@@ -151,7 +149,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     finishButton.textContent = sending ? '기록 저장 중…' : '발주완료';
   }
 
-  function itemRow(item, category, current, canReorder) {
+  function itemRow(item, category, current) {
     const day = date();
     const values = current[item.id] || { quantity: '', orderId: null };
     const row = element('li', 'order-row');
@@ -163,7 +161,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       row.classList.add('search-result');
       heading.append(element('span', 'result-category', category));
     }
-    const itemDetails = element('div', 'item-details');
     const quantityId = 'order-quantity-' + item.id;
     const label = element('label', 'item-name', item.name);
     label.htmlFor = quantityId;
@@ -171,19 +168,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     const metadata = element('div', 'item-meta');
     metadata.append(last);
     if (values.saved) metadata.append(element('small', 'saved-tag', '기록됨'));
-    itemDetails.append(label, metadata);
-    heading.append(itemDetails);
-    if (mode !== 'search') {
-      const handle = element('button', 'order-handle');
-      handle.type = 'button';
-      handle.disabled = !canReorder;
-      handle.setAttribute('aria-label', item.name + ' 순서 이동');
-      handle.setAttribute('aria-describedby', 'reorder-help');
-      const bars = element('span');
-      bars.setAttribute('aria-hidden', 'true');
-      handle.append(bars);
-      heading.append(handle);
-    }
+    heading.append(label, metadata);
     const quantity = element('input', 'order-quantity');
     quantity.id = quantityId;
     quantity.type = 'text';
@@ -234,110 +219,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     return row;
   }
 
-  function bindItemSorting(list, category) {
-    let drag;
-    let frame;
-
-    async function saveOrder(row) {
-      const day = date();
-      const ids = Array.from(list.children, child => child.dataset.itemId);
-      const id = row.dataset.itemId;
-      const name = catalog(category).find(item => item.id === id).name;
-      const refocus = document.activeElement === row.querySelector('.order-handle');
-      const result = await change(day, { action: 'reorder', category, ids });
-      if (day !== date()) return;
-      if (result) reorderStatus.textContent = name + ' 품목을 ' + (ids.indexOf(id) + 1) + '번째로 옮겼습니다.';
-      else if (list.isConnected) render();
-      if (refocus) categoriesNode.querySelector('[data-item-id="' + id + '"] .order-handle')?.focus();
-    }
-
-    function movePreview({ row, x, y }) {
-      const tiles = Array.from(list.children);
-      const bounds = list.getBoundingClientRect();
-      const column = x < bounds.left + bounds.width / 2 ? 0 : 1;
-      const from = tiles.indexOf(row);
-      let to = tiles.length - 1;
-      for (let index = 0; index < tiles.length; index += 2) {
-        const next = tiles[index + 2];
-        if (next && y >= next.getBoundingClientRect().top) continue;
-        to = Math.min(index + column, to);
-        break;
-      }
-      if (to < from) tiles[to].before(row);
-      if (to > from) tiles[to].after(row);
-    }
-
-    function autoScroll() {
-      if (!drag || !list.isConnected) return;
-      const bounds = list.getBoundingClientRect();
-      const bottom = Math.min(window.innerHeight, finishButton.closest('.order-footer').getBoundingClientRect().top);
-      const edge = 54;
-      const scroll = window.scrollY;
-      if (drag.y < edge && bounds.top < 0) window.scrollBy(0, -12);
-      else if (drag.y > bottom - edge && bounds.bottom > bottom) window.scrollBy(0, 12);
-      if (window.scrollY !== scroll) movePreview(drag);
-      frame = requestAnimationFrame(autoScroll);
-    }
-
-    function finish(event, commit) {
-      if (event.pointerId !== drag?.pointerId) return;
-      const { row, next, active } = drag;
-      cancelAnimationFrame(frame);
-      drag = undefined;
-      if (active) {
-        row.classList.remove('is-dragging');
-        if (commit) {
-          movePreview({ row, x: event.clientX, y: event.clientY });
-          if (row.nextElementSibling !== next) saveOrder(row);
-        } else {
-          list.insertBefore(row, next);
-        }
-      }
-    }
-
-    list.addEventListener('pointerdown', event => {
-      const handle = event.target.closest('.order-handle');
-      if (!handle || handle.disabled || !event.isPrimary || event.button !== 0 || drag) return;
-      const row = handle.closest('.order-row');
-      const { clientX: x, clientY: y } = event;
-      drag = { row, next: row.nextElementSibling, pointerId: event.pointerId, startX: x, startY: y, x, y };
-      list.setPointerCapture(event.pointerId);
-    });
-    list.addEventListener('pointermove', event => {
-      if (event.pointerId !== drag?.pointerId) return;
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      if (!drag.active) {
-        if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 5) return;
-        drag.active = true;
-        drag.row.classList.add('is-dragging');
-        frame = requestAnimationFrame(autoScroll);
-      }
-      movePreview(drag);
-    });
-    list.addEventListener('pointerup', event => finish(event, true));
-    list.addEventListener('pointercancel', event => finish(event, false));
-    list.addEventListener('lostpointercapture', event => finish(event, false));
-    list.addEventListener('contextmenu', event => {
-      if (event.target.closest('.order-handle')) event.preventDefault();
-    });
-
-    list.addEventListener('keydown', event => {
-      const handle = event.target.closest('.order-handle');
-      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key];
-      if (!handle || handle.disabled || drag || !offset) return;
-      event.preventDefault();
-      const row = handle.closest('.order-row');
-      const tiles = Array.from(list.children);
-      const neighbor = tiles[tiles.indexOf(row) + offset];
-      if (!neighbor) return;
-      if (offset < 0) neighbor.before(row);
-      else neighbor.after(row);
-      saveOrder(row);
-      handle.focus();
-    });
-  }
-
   function renderCategories(current) {
     counters.clear();
     const sections = categories.map((category, index) => {
@@ -354,10 +235,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       summary.append(element('span', 'category-name', category), count);
       const body = element('div', 'accordion-body');
       const items = element('ul', 'order-items');
-      const products = catalog(category);
-      const canReorder = products.length > 1 && !sending;
-      for (const item of products) items.append(itemRow(item, category, current, canReorder));
-      if (canReorder) bindItemSorting(items, category);
+      for (const item of catalog(category)) items.append(itemRow(item, category, current));
       if (items.childElementCount) body.append(items);
 
       const form = element('form', 'add-item');
@@ -408,7 +286,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
         for (const item of catalog(category)) {
           const name = searchKey(item.name);
           if (terms.every(term => (name + group).includes(term) || (group + name).includes(term))) {
-            matches.push(itemRow(item, category, current, false));
+            matches.push(itemRow(item, category, current));
           }
         }
       }
