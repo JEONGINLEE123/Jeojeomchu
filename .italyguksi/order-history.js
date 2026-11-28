@@ -7,29 +7,43 @@ const categories = [
   '육류', '대창,곱창', '수산물', '아워홈', '인터넷', '숯', '냉동트러플', '야채',
 ];
 const dataDirectory = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ITALYGUKSI_DATA_DIR;
-const filename = dataDirectory && path.join(dataDirectory, 'italyguksi-orders.json');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
+const historyFile = 'italyguksi-orders.json';
 let writes = Promise.resolve();
 
-async function readOrders() {
-  if (!filename) throw new Error('Order history requires a persistent data directory');
+async function readData(file, empty) {
+  if (!dataDirectory) throw new Error('Italyguksi requires a persistent data directory');
+  const filename = path.join(dataDirectory, file);
   try {
     return JSON.parse(await fs.readFile(filename, 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') {
       await fs.access(dataDirectory, constants.W_OK);
-      return [];
+      return empty;
     }
     throw error;
   }
 }
 
+async function writeData(file, data) {
+  const filename = path.join(dataDirectory, file);
+  const temp = filename + '.tmp';
+  await fs.writeFile(temp, JSON.stringify(data), { encoding: 'utf8', mode: 0o600, flush: true });
+  await fs.rename(temp, filename);
+}
+
+const readOrders = () => readData(historyFile, []);
+
+function isDay(date) {
+  if (typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date)) return false;
+  const midnight = new Date(date + 'T00:00:00Z');
+  return Number.isFinite(+midnight) && midnight.toISOString().slice(0, 10) === date;
+}
+
 function orderFrom(body) {
   const { id, date, items } = body || {};
-  if (typeof id !== 'string' || !uuid.test(id) || typeof date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(date)) return null;
-  const atMidnight = new Date(date + 'T00:00:00Z');
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' }).format();
-  if (!Number.isFinite(+atMidnight) || atMidnight.toISOString().slice(0, 10) !== date || date > today) return null;
+  if (typeof id !== 'string' || !uuid.test(id) || !isDay(date) || date > dayFormat.format()) return null;
   if (!Array.isArray(items) || items.length === 0 || items.length > 500) return null;
 
   const ids = new Set();
@@ -53,13 +67,11 @@ function saveOrder(order) {
     const prior = orders.find(item => item.id === order.id);
     if (prior) return prior;
     const record = { ...order, savedAt: new Date().toISOString() };
-    const temp = filename + '.tmp';
-    await fs.writeFile(temp, JSON.stringify([...orders, record]), { encoding: 'utf8', mode: 0o600, flush: true });
-    await fs.rename(temp, filename);
+    await writeData(historyFile, [...orders, record]);
     return record;
   });
   writes = write.catch(() => {});
   return write;
 }
 
-module.exports = { orderFrom, readOrders, saveOrder };
+module.exports = { categories, uuid, isDay, readData, writeData, orderFrom, readOrders, saveOrder };

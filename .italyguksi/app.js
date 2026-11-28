@@ -9,8 +9,9 @@ const today = () => todayLabel.format();
 let state = { catalog: {}, orderDrafts: {}, closing: {} };
 
 function storageError() {
-  byId('storage-note').textContent = '브라우저에 임시 내용을 저장할 수 없습니다. 페이지를 닫기 전에 필요한 내용을 복사하세요.';
-  byId('storage-note').classList.add('error');
+  const note = byId('local-storage-note');
+  note.textContent = '이 기기에 마감 초안을 저장할 수 없습니다. 페이지를 닫기 전에 문안을 복사하세요.';
+  note.hidden = false;
 }
 
 try {
@@ -39,7 +40,16 @@ const dates = state.lastUsedOn === today() && state.dates ? state.dates : { orde
 let date = dates.orders;
 dateInput.value = date;
 let view = 'orders';
-const orders = initOrders({ byId, state, today, date: () => date, save, element, showCategories: () => switchView('orders') });
+const legacy = !state.sharedOrdersImported && Object.values(state.catalog || {}).some(items => items?.length)
+  ? { catalog: state.catalog, drafts: state.orderDrafts }
+  : null;
+const orders = initOrders({
+  byId, today, date: () => date, element, legacy, showCategories: () => switchView('orders'),
+  imported() {
+    state.sharedOrdersImported = true;
+    save();
+  },
+});
 
 function switchView(next) {
   const scrolled = byId('storage-note').getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
@@ -57,7 +67,10 @@ function switchView(next) {
     byId(button.dataset.view).hidden = !active;
   });
   if (next === 'closing') renderClosing();
-  if (ordering) orders.render(next);
+  if (ordering) {
+    orders.render(next);
+    orders.refresh(true);
+  }
   if (next === 'history') orders.load();
   if (scrolled) byId('storage-note').scrollIntoView({ block: 'start' });
 }
@@ -70,7 +83,10 @@ function selectDate(next) {
   state.dates = dates;
   save();
   byId('example-status').hidden = true;
-  if (view === 'orders' || view === 'search') orders.render();
+  if (view === 'orders' || view === 'search') {
+    orders.render();
+    orders.refresh(true);
+  }
   if (view === 'closing') renderClosing();
 }
 
@@ -457,4 +473,5 @@ byId('example-button').addEventListener('click', async event => {
 });
 
 orders.render();
+orders.refresh(true);
 orders.load();

@@ -1,6 +1,7 @@
 const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
-const { orderFrom, readOrders, saveOrder } = require('./order-history');
+const { isDay, orderFrom, readOrders, saveOrder } = require('./order-history');
+const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
 
 const router = express.Router();
 const base = '/italyguksi';
@@ -109,6 +110,27 @@ router.use((req, res, next) => {
 router.get('/app.js', (_req, res) => page(res, 'app.js'));
 router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
+router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
+router.route('/order-workspace/:day')
+  .all((req, res, next) => isDay(req.params.day) ? next() : res.sendStatus(400))
+  .get(async (req, res) => {
+    try {
+      return res.json(await readOrderWorkspace(req.params.day));
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot read shared orders:', error.message);
+      return res.sendStatus(503);
+    }
+  })
+  .post(express.json({ limit: '1mb' }), async (req, res) => {
+    if (!req.body || typeof req.body.action !== 'string') return res.sendStatus(400);
+    try {
+      const { status, ...result } = await changeOrderWorkspace(req.params.day, req.body);
+      return res.status(status).json(result);
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot update shared orders:', error.message);
+      return res.sendStatus(503);
+    }
+  });
 router.post('/example', (_req, res) => {
   if (!example) return res.sendStatus(404);
   return res.type('json').send(example);
