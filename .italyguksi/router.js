@@ -2,6 +2,7 @@ const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, orderFrom, readOrders, saveOrder } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
+const { validDate, readDay, latestClosing, saveReport } = require('./sales-records');
 
 const router = express.Router();
 const base = '/italyguksi';
@@ -111,6 +112,35 @@ router.get('/app.js', (_req, res) => page(res, 'app.js'));
 router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
+router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
+router.get('/sales/latest', async (_req, res) => {
+  try {
+    return res.json(await latestClosing());
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot read latest closing:', error.message);
+    return res.sendStatus(503);
+  }
+});
+router.get('/sales/:day', async (req, res) => {
+  if (!isDay(req.params.day)) return res.sendStatus(400);
+  try {
+    return res.json(await readDay(req.params.day));
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot read sales:', error.message);
+    return res.sendStatus(503);
+  }
+});
+router.put('/sales/:day/:type', express.json({ limit: '1mb' }), async (req, res) => {
+  const { day, type } = req.params;
+  if (!validDate(day) || !['lunch', 'closing'].includes(type)) return res.sendStatus(400);
+  try {
+    const { status, record } = await saveReport(day, type, req.body);
+    return res.status(status).json(record || null);
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot save sales:', error.message);
+    return res.sendStatus(503);
+  }
+});
 router.route('/order-workspace/:day')
   .all((req, res, next) => isDay(req.params.day) ? next() : res.sendStatus(400))
   .get(async (req, res) => {

@@ -1,0 +1,93 @@
+const { isDay, readData, writeData } = require('./order-history');
+
+const file = 'italyguksi-sales.json';
+const readSales = () => readData(file, {});
+const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
+const lunchKeys = ['lunchSales', 'lunchTables', 'lunchGuests'];
+const numberKeys = [...lunchKeys, 'dinnerSales', 'dinnerTables', 'dinnerGuests',
+  'accumulated', 'card', 'gross', 'net', 'cash', 'easyPay', 'cashPhysical', 'cashTransfer',
+  'cashReceipt', 'cashOther', 'draw', 'prepaid', 'service', 'otherDiscount', 'discount',
+  'visitTeams', 'visitGuests', 'chinaTeams', 'chinaGuests', 'japanTeams', 'japanGuests',
+  'westTeams', 'westGuests', 'reviewTeams', 'reviewGuests'];
+const noteKeys = ['complaints', 'soldOut', 'broken', 'notes', 'staff', 'crew'];
+const countKeys = ['teams', 'guests', 'naver', 'google', 'map', 'friend'];
+const reportKeys = ['sales', 'closing', 'event'];
+const maxReport = 64_000;
+let writes = Promise.resolve();
+
+function validDate(day) {
+  return isDay(day) && day <= today.format();
+}
+
+function pick(source, keys, isValid) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+  const selected = {};
+  for (const key of keys) {
+    if (!Object.hasOwn(source, key)) continue;
+    if (!isValid(source[key])) return null;
+    selected[key] = source[key];
+  }
+  return selected;
+}
+
+const numeric = value => (typeof value === 'string' || typeof value === 'number') && /^\d{0,12}$/.test(String(value));
+const numberStrings = fields => Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, String(value)]));
+const text = limit => value => typeof value === 'string' && value.length <= limit;
+
+function closingDraft(body) {
+  const numbers = pick(body?.fields, numberKeys, numeric);
+  const notes = pick(body?.fields, noteKeys, text(maxReport));
+  const edits = pick(body?.edits, reportKeys, text(maxReport));
+  if (!numbers || !notes || !edits || !Array.isArray(body?.entries) || body.entries.length > 500) return null;
+  const entries = [];
+  for (const entry of body.entries) {
+    const counts = pick(entry, countKeys, numeric);
+    const name = pick(entry, ['name'], text(80));
+    if (!counts || !name) return null;
+    entries.push({ ...name, ...numberStrings(counts) });
+  }
+  return { fields: { ...numberStrings(numbers), ...notes }, entries, edits };
+}
+
+async function readDay(day) {
+  const records = await readSales();
+  return records[day] || {};
+}
+
+async function latestClosing() {
+  const records = await readSales();
+  const day = Object.keys(records).filter(day => records[day].closing).sort().at(-1);
+  return day ? { date: day, closing: records[day].closing, lunch: records[day].lunch || null } : null;
+}
+
+function saveReport(day, type, body) {
+  const write = writes.then(async () => {
+    const records = await readSales();
+    const current = records[day] || {};
+    let data;
+    if (type === 'lunch') {
+      const fields = pick(body?.fields, lunchKeys, numeric);
+      if (!fields || !lunchKeys.every(key => fields[key] !== undefined && fields[key] !== '')) return { status: 400 };
+      data = { fields: numberStrings(fields) };
+    } else {
+      const draft = closingDraft(body?.draft);
+      const report = body?.report;
+      if (!draft || !text(maxReport)(report) || !report.trim()) return { status: 400 };
+      data = { draft, report };
+    }
+    const existing = current[type];
+    if (existing && Object.entries(data).every(([key, value]) => JSON.stringify(value) === JSON.stringify(existing[key]))) {
+      return { status: 200, record: current };
+    }
+    if (type === 'closing' && (body.lunchVersion !== (current.lunch?.savedAt || null) ||
+        body.closingVersion !== (current.closing?.savedAt || null))) return { status: 409, record: current };
+    const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
+    records[day] = { ...current, [type]: { ...data, savedAt } };
+    await writeData(file, records);
+    return { status: 200, record: records[day] };
+  });
+  writes = write.catch(() => {});
+  return write;
+}
+
+module.exports = { validDate, readDay, latestClosing, saveReport };

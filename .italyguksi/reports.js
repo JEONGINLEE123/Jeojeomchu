@@ -13,6 +13,20 @@ function money(value) {
   return digits(value) === '' ? '' : currency.format(number(value));
 }
 
+function lunchLines(fields) {
+  return [
+    '■ 런치',
+    '런치 : ' + money(fields.lunchSales),
+    '테이블 수 : ' + digits(fields.lunchTables),
+    '고객 수 : ' + digits(fields.lunchGuests),
+  ];
+}
+
+export function formatLunch(date, fields) {
+  const [, month, day] = date.split('-').map(Number);
+  return [month + '/' + day + ' 점심 매출입니다.', ...lunchLines(fields)].join('\n');
+}
+
 function sum(values) {
   return values.some(value => digits(value) !== '') ? values.reduce((total, value) => total + number(value), 0) : '';
 }
@@ -64,10 +78,7 @@ export function formatReports(date, draft) {
   return {
     sales: [
       month + '/' + day + ' 매출입니다.',
-      '■ 런치',
-      '런치 : ' + money(f.lunchSales),
-      '테이블 수 : ' + digits(f.lunchTables),
-      '고객 수 : ' + digits(f.lunchGuests),
+      ...lunchLines(f),
       '■ 디너',
       '디너 : ' + money(f.dinnerSales),
       '테이블 수 : ' + digits(f.dinnerTables),

@@ -24,6 +24,7 @@
   </header>
   <main class="shell dashboard">
     <nav class="switcher task-nav" id="task-menu" aria-label="업무 메뉴">
+      <button type="button" data-view="lunch" aria-controls="lunch" aria-pressed="false">점심 매출</button>
       <button type="button" data-view="orders" aria-controls="orders" aria-pressed="true">발주 목록</button>
       <button type="button" data-view="search" aria-controls="search" aria-pressed="false"><span class="search-icon" aria-hidden="true"></span>품목 검색</button>
       <button type="button" data-view="closing" aria-controls="closing" aria-pressed="false">마감 작성</button>
@@ -41,6 +42,33 @@
     </section>
     <p id="storage-note" class="storage-note" role="status">공유 발주 목록을 불러오는 중입니다.</p>
     <p id="local-storage-note" class="storage-note error" role="status" hidden></p>
+    <section id="lunch" aria-labelledby="lunch-title" hidden>
+      <header class="section-header">
+        <div>
+          <h2 id="lunch-title">점심 매출</h2>
+          <p>런치 수치를 저장하면 같은 날짜의 저녁 마감에 자동으로 반영됩니다.</p>
+        </div>
+      </header>
+      <div class="closing-layout">
+        <form id="lunch-form" class="copy-card lunch-card">
+          <div class="field-grid shift-fields">
+            <div class="field"><label for="lunchSales">매출액 (원)</label><input id="lunchSales" inputmode="numeric" maxlength="12" required></div>
+            <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="12" required></div>
+            <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="12" required></div>
+          </div>
+          <div class="copy-actions">
+            <button id="save-lunch" class="primary" type="submit">저장하고 밴드 문안 복사</button>
+          </div>
+          <p id="lunch-status" class="feedback" role="status"></p>
+        </form>
+        <div class="copy-card">
+          <div class="field">
+            <label for="lunch-report">밴드 · 점심 매출</label>
+            <textarea id="lunch-report" rows="6" readonly></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
     <div id="order-workspace">
       <section id="orders" aria-labelledby="order-title">
         <header class="section-header order-heading">
@@ -90,11 +118,11 @@
           <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
         </div>
         <div class="section-actions">
-          <button id="example-button" class="quiet" type="button">11/27 예시 열기</button>
+          <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
           <a href="#copy-card" class="quiet">복사 문안 보기 ↓</a>
         </div>
       </header>
-      <p id="example-status" class="feedback" role="status" hidden></p>
+      <p id="latest-closing-status" class="feedback" role="status"></p>
       <div class="closing-layout">
         <div id="closing-fields" class="closing-fields"></div>
         <section class="copy-card" id="copy-card" aria-labelledby="copy-title">
