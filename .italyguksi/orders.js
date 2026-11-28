@@ -1,0 +1,351 @@
+const categories = ['음료', '육류', '대창,곱창', '수산물', '아워홈', '인터넷', '숯', '냉동트러플', '야채'];
+const endpoint = '/italyguksi/orders';
+const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
+
+export function initOrders({ byId, state, today, date, save, element }) {
+  const categoriesNode = byId('categories');
+  const finishButton = byId('finish-order');
+  const status = byId('order-status');
+  const dialog = byId('edit-item');
+  const editName = byId('item-name');
+  const expanded = new Set();
+  const inputs = new Map();
+  const counters = new Map();
+  const records = new Map();
+  let historyState = 'loading';
+  let historyLimit = 20;
+  let editing;
+  let sending = false;
+  let statusDate = '';
+
+  function orderDraft(day = date()) {
+    return state.orderDrafts[day] ||= { items: {}, pending: null };
+  }
+
+  function catalog(category) {
+    return state.catalog[category] ||= [];
+  }
+
+  function sortedRecords() {
+    return [...records.values()].sort((a, b) => b.date.localeCompare(a.date) || b.savedAt.localeCompare(a.savedAt));
+  }
+
+  function announce(message, error = false, day = date()) {
+    if (day !== date()) return;
+    statusDate = day;
+    status.textContent = message;
+    status.classList.toggle('error', error);
+  }
+
+  function updateLastOrders() {
+    const byItem = new Map();
+    const byName = new Map();
+    const key = (category, name) => category + '/' + name.trim().toLowerCase();
+    for (const record of sortedRecords()) {
+      for (const item of record.items) {
+        if (!byItem.has(item.id)) byItem.set(item.id, record.date);
+        const nameKey = key(item.category, item.name);
+        if (!byName.has(nameKey)) byName.set(nameKey, record.date);
+      }
+    }
+    const current = new Date(today() + 'T00:00:00Z');
+    for (const [id, row] of inputs) {
+      const sameItem = byItem.get(id) || '';
+      const sameName = byName.get(key(row.category, row.item.name)) || '';
+      const last = sameItem > sameName ? sameItem : sameName;
+      if (!last) {
+        row.last.textContent = historyState === 'ready' ? '발주 기록 없음' : '발주 기록 확인 중';
+        if (historyState === 'error') row.last.textContent = '발주 기록을 불러오지 못했습니다.';
+        row.last.removeAttribute('title');
+        continue;
+      }
+      const days = Math.round((current - new Date(last + 'T00:00:00Z')) / 86_400_000);
+      row.last.textContent = days === 0 ? '오늘 발주' : days + '일 전 발주';
+      row.last.title = last;
+    }
+  }
+
+  function updateProgress() {
+    const current = orderDraft();
+    let count = 0;
+    let length = 0;
+    let unsaved = 0;
+    for (const category of categories) {
+      const items = catalog(category);
+      const checked = items.filter(item => current.items[item.id]?.checked).length;
+      counters.get(category).textContent = items.length ? checked + '/' + items.length + ' 체크' : '품목 없음';
+      count += checked;
+      length += items.length;
+      unsaved += items.filter(item => current.items[item.id]?.checked && !current.items[item.id].saved).length;
+    }
+    byId('order-count').textContent = count + ' / ' + length + ' 체크';
+    byId('order-progress').max = length || 1;
+    byId('order-progress').value = count;
+    finishButton.disabled = sending || (!unsaved && !current.pending) || date() > today();
+    finishButton.textContent = sending ? '기록 저장 중…' : current.pending ? '발주완료 다시 시도' : '발주완료';
+  }
+
+  function itemRow(item, category, current) {
+    const values = current.items[item.id] ||= { checked: false, quantity: '' };
+    const row = element('li', 'order-row');
+    const label = element('label', 'order-check');
+    const check = element('input');
+    check.type = 'checkbox';
+    check.checked = values.checked;
+    check.disabled = Boolean(values.saved || current.pending || sending);
+    const details = element('span', 'item-details');
+    const last = element('small', 'last-order');
+    details.append(element('span', 'item-name', item.name), last);
+    if (values.saved) details.append(element('small', 'saved-tag', '기록됨'));
+    label.append(check, details);
+
+    const quantity = element('input', 'order-quantity');
+    quantity.type = 'text';
+    quantity.placeholder = '수량';
+    quantity.maxLength = 40;
+    quantity.autocomplete = 'off';
+    quantity.value = values.quantity;
+    quantity.disabled = check.disabled;
+    quantity.setAttribute('aria-label', item.name + ' 수량');
+
+    check.addEventListener('change', () => {
+      values.checked = check.checked;
+      save();
+      updateProgress();
+      announce('');
+    });
+    quantity.addEventListener('input', () => {
+      values.quantity = quantity.value;
+      quantity.removeAttribute('aria-invalid');
+      save();
+    });
+
+    const action = element('button', 'quiet item-action', values.saved ? '추가 발주' : '편집');
+    action.type = 'button';
+    action.disabled = Boolean(current.pending || sending);
+    action.setAttribute('aria-label', item.name + (values.saved ? ' 추가 발주' : ' 편집'));
+    action.addEventListener('click', () => {
+      if (values.saved) {
+        Object.assign(values, { saved: false, checked: true, quantity: '' });
+        save();
+        render();
+        inputs.get(item.id).quantity.focus();
+      } else {
+        editing = { item, category };
+        editName.value = item.name;
+        dialog.showModal();
+        editName.focus();
+      }
+    });
+
+    inputs.set(item.id, { quantity, last, category, item });
+    row.append(label, quantity, action);
+    return row;
+  }
+
+  function render() {
+    inputs.clear();
+    if (statusDate !== date()) announce('');
+    const current = orderDraft();
+    const sections = categories.map((category, index) => {
+      const section = element('details', 'accordion order-category');
+      section.open = expanded.has(category);
+      section.addEventListener('toggle', () => {
+        if (!section.isConnected) return;
+        if (section.open) expanded.add(category);
+        else expanded.delete(category);
+      });
+      const summary = element('summary');
+      const count = element('span', 'category-count');
+      counters.set(category, count);
+      summary.append(element('span', 'category-name', category), count);
+      const body = element('div', 'accordion-body');
+      const items = element('ul', 'order-items');
+      for (const item of catalog(category)) items.append(itemRow(item, category, current));
+      if (items.childElementCount) body.append(items);
+
+      const form = element('form', 'add-item');
+      const name = element('input');
+      name.type = 'text';
+      name.placeholder = '품목명';
+      name.maxLength = 80;
+      name.id = 'new-item-' + index;
+      name.required = true;
+      name.disabled = Boolean(current.pending || sending);
+      name.setAttribute('aria-label', category + ' 새 품목명');
+      name.addEventListener('input', () => name.setCustomValidity(''));
+      const add = element('button', 'quiet', '+ 품목 추가');
+      add.disabled = name.disabled;
+      add.type = 'submit';
+      form.append(name, add);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const value = name.value.trim();
+        if (!value || catalog(category).some(item => item.name.toLowerCase() === value.toLowerCase())) {
+          name.setCustomValidity(value ? '이미 등록된 품목입니다.' : '품목명을 입력하세요.');
+          name.reportValidity();
+          return;
+        }
+        catalog(category).push({ id: crypto.randomUUID(), name: value });
+        expanded.add(category);
+        save();
+        render();
+        byId(name.id).focus();
+      });
+      body.append(form);
+      section.append(summary, body);
+      return section;
+    });
+    categoriesNode.replaceChildren(...sections);
+    updateProgress();
+    updateLastOrders();
+  }
+
+  function renderHistory() {
+    const history = byId('order-history');
+    const historyStatus = byId('history-status');
+    const sorted = sortedRecords();
+    const recent = sorted.slice(0, historyLimit);
+    byId('more-history').hidden = sorted.length <= historyLimit;
+    historyStatus.classList.toggle('error', historyState === 'error');
+    if (historyState === 'loading') historyStatus.textContent = '발주 기록을 불러오는 중입니다.';
+    if (historyState === 'error') historyStatus.textContent = '발주 기록을 불러오지 못했습니다. 새로고침해 주세요.';
+    if (historyState === 'ready') historyStatus.textContent = sorted.length ? '총 ' + sorted.length + '건' : '아직 완료한 발주가 없습니다.';
+    history.replaceChildren(...recent.map(record => {
+      const details = element('details', 'accordion history-record');
+      const summary = element('summary');
+      summary.append(element('span', '', allDates.format(new Date(record.date + 'T00:00:00Z'))),
+        element('span', 'category-count', record.items.length + '개 품목'));
+      const items = element('ul', 'history-items');
+      record.items.forEach(item => {
+        const row = element('li');
+        row.append(element('span', 'history-category', item.category), element('span', '', item.name),
+          element('strong', '', item.quantity));
+        items.append(row);
+      });
+      details.append(summary, items);
+      return details;
+    }));
+  }
+
+  async function load() {
+    byId('refresh-history').disabled = true;
+    renderHistory();
+    try {
+      const response = await fetch(endpoint + '/read', { method: 'POST' });
+      if (response.status === 401) {
+        location.assign('/italyguksi/');
+        return;
+      }
+      if (!response.ok) throw new Error();
+      (await response.json()).forEach(record => records.set(record.id, record));
+      historyState = 'ready';
+    } catch {
+      historyState = 'error';
+    } finally {
+      byId('refresh-history').disabled = false;
+      updateLastOrders();
+      renderHistory();
+    }
+  }
+
+  finishButton.addEventListener('click', async () => {
+    const day = date();
+    const current = orderDraft(day);
+    if (!current.pending) {
+      const items = [];
+      for (const category of categories) {
+        for (const item of catalog(category)) {
+          const checked = current.items[item.id];
+          if (!checked?.checked || checked.saved) continue;
+          if (!checked.quantity.trim()) {
+            const input = inputs.get(item.id).quantity;
+            input.closest('details').open = true;
+            expanded.add(category);
+            input.setAttribute('aria-invalid', 'true');
+            input.focus();
+            announce('체크한 품목의 수량을 입력하세요.', true);
+            return;
+          }
+          items.push({ ...item, category, quantity: checked.quantity.trim() });
+        }
+      }
+      if (!items.length) return;
+      if (items.length > 500) {
+        announce('한 번에 500개 품목까지 완료할 수 있습니다. 일부 품목의 체크를 해제하고 나눠서 저장하세요.', true);
+        return;
+      }
+      current.pending = { id: crypto.randomUUID(), date: day, items };
+      save();
+    }
+    const pending = current.pending;
+    sending = true;
+    announce('');
+    render();
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pending),
+      });
+      if (response.status === 401) {
+        location.assign('/italyguksi/');
+        return;
+      }
+      if (response.status === 400 || response.status === 413) {
+        current.pending = null;
+        save();
+        announce('발주 날짜와 품목 수량을 확인하고 다시 시도해 주세요.', true, day);
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const completed = await response.json();
+      records.set(completed.id, completed);
+      completed.items.forEach(item => {
+        current.items[item.id] = { checked: true, saved: true, quantity: item.quantity };
+      });
+      current.pending = null;
+      save();
+      announce(completed.items.length + '개 품목의 발주 기록을 저장했습니다.', false, day);
+      renderHistory();
+    } catch {
+      announce('발주 기록 저장을 확인하지 못했습니다. 다시 시도해 주세요.', true, day);
+    } finally {
+      sending = false;
+      render();
+    }
+  });
+
+  byId('edit-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const value = editName.value.trim();
+    if (!value || catalog(editing.category).some(item => item !== editing.item && item.name.toLowerCase() === value.toLowerCase())) {
+      editName.setCustomValidity(value ? '이미 등록된 품목입니다.' : '품목명을 입력하세요.');
+      editName.reportValidity();
+      return;
+    }
+    editing.item.name = value;
+    dialog.close();
+    save();
+    render();
+  });
+  editName.addEventListener('input', () => editName.setCustomValidity(''));
+  dialog.addEventListener('close', () => editName.setCustomValidity(''));
+  byId('cancel-edit').addEventListener('click', () => dialog.close());
+  byId('remove-item').addEventListener('click', () => {
+    if (!window.confirm(editing.item.name + ' 품목을 발주 목록에서 삭제할까요?')) return;
+    const items = catalog(editing.category);
+    items.splice(items.indexOf(editing.item), 1);
+    for (const day of Object.values(state.orderDrafts)) delete day.items[editing.item.id];
+    dialog.close();
+    save();
+    render();
+  });
+  byId('refresh-history').addEventListener('click', load);
+  byId('more-history').addEventListener('click', () => {
+    historyLimit += 20;
+    renderHistory();
+  });
+
+  return { render, load };
+}

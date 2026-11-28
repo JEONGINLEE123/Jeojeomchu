@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jjc-v7';
+const CACHE_NAME = 'jjc-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -26,6 +26,9 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+
+  // Keep the restaurant's authenticated pages outside this app's cache.
+  if (/^\/italyguksi(?:\/|$)/i.test(url.pathname)) return;
 
   // Never intercept API calls (backend proxy or upstream)
   if (url.pathname.startsWith('/api/') || url.hostname === 'api.anthropic.com') return;

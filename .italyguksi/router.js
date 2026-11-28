@@ -1,0 +1,134 @@
+const express = require('express');
+const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
+const { orderFrom, readOrders, saveOrder } = require('./order-history');
+
+const router = express.Router();
+const base = '/italyguksi';
+const password = process.env.ITALYGUKSI_PASSWORD;
+const sessionKey = process.env.ITALYGUKSI_SESSION_KEY;
+const example = process.env.ITALYGUKSI_EXAMPLE;
+const cookieName = 'italyguksi_session';
+const sessionLifetime = 12 * 60 * 60 * 1000;
+const attemptWindow = 10 * 60 * 1000;
+const attempts = new Map();
+const passwordHash = password && hash(password);
+let nextCleanup = 0;
+
+function hash(value) {
+  return createHash('sha256').update(value).digest();
+}
+
+function signature(value) {
+  return createHmac('sha256', sessionKey).update(value).digest('base64url');
+}
+
+function authorized(req) {
+  const cookie = (req.headers.cookie || '').split(';')
+    .map(value => value.trim()).find(value => value.startsWith(cookieName + '='));
+  const token = cookie?.slice(cookieName.length + 1) || '';
+  const [expires, nonce, signatureValue] = token.split('.');
+  if (!/^\d{13}\.[\w-]{24}\.[\w-]{43}$/.test(token) || Number(expires) <= Date.now()) return false;
+  return timingSafeEqual(Buffer.from(signatureValue), Buffer.from(signature(expires + '.' + nonce)));
+}
+
+function cookieOptions(req) {
+  return {
+    path: base,
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: req.secure || Boolean(process.env.RAILWAY_ENVIRONMENT_ID),
+  };
+}
+
+function canTry(req, now) {
+  if (now >= nextCleanup) {
+    for (const [address, record] of attempts) {
+      if (record.until <= now) attempts.delete(address);
+    }
+    nextCleanup = now + 60_000;
+  }
+  const address = process.env.RAILWAY_ENVIRONMENT_ID
+    ? req.get('x-forwarded-for')?.split(',').at(-1).trim() || req.ip
+    : req.ip;
+  const record = attempts.get(address);
+  if (record && record.until > now) return { address, record };
+  if (attempts.size >= 10_000) return null;
+  const fresh = { count: 0, until: now + attemptWindow };
+  attempts.set(address, fresh);
+  return { address, record: fresh };
+}
+
+function page(res, file) {
+  return res.sendFile(file, { root: __dirname, cacheControl: false, lastModified: false });
+}
+
+router.use((_req, res, next) => {
+  res.set({
+    'Cache-Control': 'no-store, private',
+    'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex, nofollow',
+  });
+  next();
+});
+
+router.get('/style.css', (_req, res) => page(res, 'style.css'));
+router.get('/', (req, res) => {
+  if (!req.originalUrl.startsWith(base + '/')) return res.redirect(base + '/');
+  if (!passwordHash || !sessionKey) return res.status(503).send('이태리국시 운영표의 접속 설정이 필요합니다.');
+  return page(res, authorized(req) ? 'index.html' : 'login.html');
+});
+router.get('/login.js', (_req, res) => page(res, 'login.js'));
+router.post('/login', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
+  if (!passwordHash || !sessionKey) return res.sendStatus(503);
+  const now = Date.now();
+  const attempt = canTry(req, now);
+  if (!attempt || attempt.record.count >= 8) return res.redirect(303, base + '/?error=retry');
+  const entered = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!timingSafeEqual(hash(entered), passwordHash)) {
+    attempt.record.count += 1;
+    return res.redirect(303, base + '/?error=password');
+  }
+  attempts.delete(attempt.address);
+  const value = (now + sessionLifetime) + '.' + randomBytes(18).toString('base64url');
+  res.cookie(cookieName, value + '.' + signature(value), { ...cookieOptions(req), maxAge: sessionLifetime });
+  return res.redirect(303, base + '/');
+});
+router.post('/logout', (req, res) => {
+  res.clearCookie(cookieName, cookieOptions(req));
+  res.redirect(303, base + '/');
+});
+
+router.use((req, res, next) => {
+  if (!passwordHash || !sessionKey || !authorized(req)) return res.sendStatus(401);
+  next();
+});
+router.get('/app.js', (_req, res) => page(res, 'app.js'));
+router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
+router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
+router.post('/example', (_req, res) => {
+  if (!example) return res.sendStatus(404);
+  return res.type('json').send(example);
+});
+router.post('/orders/read', async (_req, res) => {
+  try {
+    return res.json(await readOrders());
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot read order history:', error.message);
+    return res.sendStatus(503);
+  }
+});
+router.post('/orders', express.json({ limit: '160kb' }), async (req, res) => {
+  const order = orderFrom(req.body);
+  if (!order) return res.sendStatus(400);
+  try {
+    return res.json(await saveOrder(order));
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot save order:', error.message);
+    return res.sendStatus(503);
+  }
+});
+router.use((_req, res) => res.sendStatus(404));
+
+module.exports = router;

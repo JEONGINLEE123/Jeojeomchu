@@ -24,6 +24,7 @@ if (!KAKAO_KEY) {
 }
 
 const app = express();
+app.use('/italyguksi', require('./.italyguksi/router'));
 app.use(express.json({ limit: '12mb' })); // base64 images can be ~5MB
 app.set('etag', false);
 
@@ -214,6 +215,7 @@ app.get('/api/local', async (req, res) => {
 
 // Static files
 app.use(express.static(__dirname, {
+  dotfiles: 'ignore',
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('service-worker.js')) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
