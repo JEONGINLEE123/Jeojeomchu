@@ -163,6 +163,7 @@ function fields(list, wide = false) {
 
 function accordion(key, title, children) {
   const details = element('details', 'accordion closing-section');
+  details.dataset.section = key;
   details.open = expanded.has(key);
   details.addEventListener('toggle', () => {
     if (!details.isConnected) return;
