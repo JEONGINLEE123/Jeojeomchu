@@ -2,7 +2,10 @@ const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
 const path = require('node:path');
 
-const categories = ['음료', '와인', '육류', '대창,곱창', '수산물', '아워홈', '인터넷', '숯', '냉동트러플', '야채'];
+const categories = [
+  '음료', '와인', '맥주', '에이드 액상', '보드카',
+  '육류', '대창,곱창', '수산물', '아워홈', '인터넷', '숯', '냉동트러플', '야채',
+];
 const dataDirectory = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ITALYGUKSI_DATA_DIR;
 const filename = dataDirectory && path.join(dataDirectory, 'italyguksi-orders.json');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;

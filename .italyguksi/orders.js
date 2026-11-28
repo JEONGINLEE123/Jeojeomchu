@@ -1,4 +1,7 @@
-const categories = ['음료', '와인', '육류', '대창,곱창', '수산물', '아워홈', '인터넷', '숯', '냉동트러플', '야채'];
+const categories = [
+  '음료', '와인', '맥주', '에이드 액상', '보드카',
+  '육류', '대창,곱창', '수산물', '아워홈', '인터넷', '숯', '냉동트러플', '야채',
+];
 const endpoint = '/italyguksi/orders';
 const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
 
