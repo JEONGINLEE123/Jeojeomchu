@@ -73,13 +73,15 @@ router.use((_req, res, next) => {
   next();
 });
 
-router.get('/style.css', (_req, res) => page(res, 'style.css'));
+for (const file of ['style.css', 'login.js', 'install.js', 'app-icon-180.png', 'app-icon-192.png', 'app-icon-512.png']) {
+  router.get('/' + file, (_req, res) => page(res, file));
+}
+router.get('/manifest.webmanifest', (_req, res) => page(res.type('application/manifest+json'), 'manifest.webmanifest'));
 router.get('/', (req, res) => {
   if (!req.originalUrl.startsWith(base + '/')) return res.redirect(base + '/');
   if (!passwordHash || !sessionKey) return res.status(503).send('이태리국시 운영표의 접속 설정이 필요합니다.');
   return page(res, authorized(req) ? 'index.html' : 'login.html');
 });
-router.get('/login.js', (_req, res) => page(res, 'login.js'));
 router.post('/login', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
   if (!passwordHash || !sessionKey) return res.sendStatus(503);
   const now = Date.now();
