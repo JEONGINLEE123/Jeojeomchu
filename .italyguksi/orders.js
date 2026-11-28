@@ -8,12 +8,13 @@ const endpoint = '/italyguksi/orders';
 const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
 const searchKey = text => text.normalize('NFKC').toLowerCase().replace(/[\s,·._-]+/g, '');
 
-export function initOrders({ byId, today, date, element, legacy, imported, showCategories }) {
+export function initOrders({ byId, today, date, element, legacy, imported }) {
   const categoriesNode = byId('categories');
   const searchInput = byId('item-search');
   const searchResults = byId('search-results');
   const clearSearch = byId('clear-search');
   const finishButton = byId('finish-order');
+  const orderCount = byId('order-count');
   const status = byId('order-status');
   const reorderStatus = byId('reorder-status');
   const dialog = byId('edit-item');
@@ -62,7 +63,7 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
     showStatus(state) {
       const messages = {
         ready: Object.values(shared.catalog).some(items => items.length)
-          ? '발주 목록과 체크 상태는 모두에게 공유됩니다. 마감 초안은 이 기기에 저장됩니다.'
+          ? '발주 목록과 입력한 수량은 모두에게 공유됩니다. 마감 초안은 이 기기에 저장됩니다.'
           : '공유 목록이 비어 있습니다. 기존 품목이 있으면 등록했던 브라우저에서 이 페이지를 다시 열어 주세요.',
         'read-error': '공유 발주 목록을 불러오지 못했습니다. 연결되면 다시 불러옵니다.',
         'write-error': '변경사항을 공유 서버에 저장하지 못했습니다.',
@@ -78,7 +79,7 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
     }
     const result = await sync.change(day, action);
     if (!result) announce('변경사항을 저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.', true, day);
-    if (result?.status === 409) announce('다른 기기에서 목록이나 체크 상태를 변경했습니다. 현재 목록을 확인하고 다시 시도해 주세요.', true, day);
+    if (result?.status === 409) announce('다른 기기에서 품목이나 수량을 변경했습니다. 현재 목록을 확인하고 다시 시도해 주세요.', true, day);
     return result?.status === 200 ? result : null;
   }
 
@@ -125,37 +126,54 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
     }
   }
 
-  function updateProgress() {
+  function updateOrderSummary() {
     const current = shared.items;
-    let count = 0;
-    let length = 0;
-    let unsaved = 0;
+    let totalPending = 0;
     for (const category of categories) {
       const items = catalog(category);
-      const checked = items.filter(item => current[item.id]?.checked).length;
+      let pending = 0;
+      let completed = 0;
+      for (const item of items) {
+        const value = current[item.id];
+        if (value?.saved) completed += 1;
+        else if (value?.quantity?.trim()) pending += 1;
+      }
       const counter = counters.get(category);
-      if (counter) counter.textContent = items.length ? checked + '/' + items.length + ' 체크' : '품목 없음';
-      count += checked;
-      length += items.length;
-      unsaved += items.filter(item => current[item.id]?.checked && !current[item.id].saved).length;
+      if (counter) {
+        const labels = [pending && pending + '개 입력', completed && completed + '개 완료'].filter(Boolean);
+        counter.textContent = labels.join(' · ') || (items.length ? items.length + '개 품목' : '품목 없음');
+      }
+      totalPending += pending;
     }
-    byId('order-count').textContent = count + ' / ' + length + ' 체크';
-    byId('order-progress').max = length || 1;
-    byId('order-progress').value = count;
-    finishButton.disabled = sending || !unsaved || date() > today();
+    const summary = totalPending ? '발주 대기 ' + totalPending + '개' : '';
+    if (orderCount.textContent !== summary) orderCount.textContent = summary;
+    finishButton.disabled = sending || !totalPending || date() > today();
     finishButton.textContent = sending ? '기록 저장 중…' : '발주완료';
   }
 
   function itemRow(item, category, current, canReorder) {
     const day = date();
-    const values = current[item.id] || { checked: false, quantity: '', orderId: null };
+    const values = current[item.id] || { quantity: '', orderId: null };
     const row = element('li', 'order-row');
     row.dataset.itemId = item.id;
+    row.classList.toggle('has-quantity', !values.saved && Boolean(values.quantity.trim()));
+    row.classList.toggle('is-saved', Boolean(values.saved));
     const heading = element('div', 'order-item-heading');
     if (mode === 'search') {
       row.classList.add('search-result');
       heading.append(element('span', 'result-category', category));
-    } else {
+    }
+    const itemDetails = element('div', 'item-details');
+    const quantityId = 'order-quantity-' + item.id;
+    const label = element('label', 'item-name', item.name);
+    label.htmlFor = quantityId;
+    const last = element('small', 'last-order');
+    const metadata = element('div', 'item-meta');
+    metadata.append(last);
+    if (values.saved) metadata.append(element('small', 'saved-tag', '기록됨'));
+    itemDetails.append(label, metadata);
+    heading.append(itemDetails);
+    if (mode !== 'search') {
       const handle = element('button', 'order-handle');
       handle.type = 'button';
       handle.disabled = !canReorder;
@@ -166,33 +184,16 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
       handle.append(bars);
       heading.append(handle);
     }
-    const label = element('label', 'order-check');
-    const check = element('input');
-    check.type = 'checkbox';
-    check.checked = values.checked;
-    check.disabled = Boolean(values.saved || sending);
-    const details = element('span', 'item-details');
-    const last = element('small', 'last-order');
-    details.append(element('span', 'item-name', item.name), last);
-    if (values.saved) details.append(element('small', 'saved-tag', '기록됨'));
-    label.append(check, details);
-
     const quantity = element('input', 'order-quantity');
+    quantity.id = quantityId;
     quantity.type = 'text';
     quantity.placeholder = '수량';
     quantity.maxLength = 40;
     quantity.autocomplete = 'off';
     quantity.value = values.quantity;
-    quantity.disabled = check.disabled;
+    quantity.disabled = Boolean(values.saved || sending);
     quantity.setAttribute('aria-label', item.name + ' 수량');
 
-    check.addEventListener('change', () => {
-      values.checked = check.checked;
-      shared.items[item.id] = values;
-      updateProgress();
-      announce('');
-      change(day, { action: 'draft', category, id: item.id, orderId: values.orderId, checked: values.checked });
-    });
     const editKey = day + '/' + item.id;
     function flushQuantity() {
       const pending = quantityEdits.get(editKey);
@@ -204,7 +205,9 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
     quantity.addEventListener('input', () => {
       values.quantity = quantity.value;
       shared.items[item.id] = values;
-      quantity.removeAttribute('aria-invalid');
+      row.classList.toggle('has-quantity', Boolean(values.quantity.trim()));
+      updateOrderSummary();
+      if (status.textContent) announce('');
       clearTimeout(quantityEdits.get(editKey)?.timer);
       quantityEdits.set(editKey, { timer: setTimeout(flushQuantity, 250), flush: flushQuantity });
     });
@@ -227,7 +230,6 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
     });
 
     inputs.set(item.id, { quantity, last, category, item });
-    heading.append(label);
     row.append(heading, quantity, action);
     return row;
   }
@@ -429,8 +431,7 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
       searchResults.replaceChildren();
       searchResults.hidden = true;
       byId('search-summary').textContent = '';
-      byId('order-count').textContent = '';
-      byId('order-progress').value = 0;
+      orderCount.textContent = '';
       finishButton.disabled = true;
       return;
     }
@@ -443,7 +444,7 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
       searchResults.replaceChildren();
       renderCategories(current);
     }
-    updateProgress();
+    updateOrderSummary();
     updateLastOrders();
   }
 
@@ -500,26 +501,9 @@ export function initOrders({ byId, today, date, element, legacy, imported, showC
     const items = [];
     for (const category of categories) {
       for (const item of catalog(category)) {
-        const checked = shared.items[item.id];
-        if (!checked?.checked || checked.saved) continue;
-        if (!checked.quantity.trim()) {
-          if (!inputs.has(item.id)) {
-            expanded.add(category);
-            showCategories();
-          }
-          const input = inputs.get(item.id).quantity;
-          const details = input.closest('details');
-          if (details) {
-            details.open = true;
-            expanded.add(category);
-          }
-          input.setAttribute('aria-invalid', 'true');
-          input.scrollIntoView({ block: 'nearest' });
-          input.focus();
-          announce('체크한 품목의 수량을 입력하세요.', true);
-          return;
-        }
-        items.push({ ...item, category, quantity: checked.quantity.trim() });
+        const value = shared.items[item.id];
+        const quantity = value?.quantity?.trim();
+        if (quantity && !value.saved) items.push({ ...item, category, quantity });
       }
     }
     if (!items.length) return;

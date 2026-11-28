@@ -13,7 +13,7 @@ function completedItems(orders, day) {
   for (const order of orders) {
     if (order.date !== day) continue;
     for (const item of order.items) {
-      const value = { checked: true, quantity: item.quantity, saved: true, orderId: order.id };
+      const value = { quantity: item.quantity, saved: true, orderId: order.id };
       byId.set(item.id, value);
       byName.set(nameKey(item.category, item.name), value);
     }
@@ -29,8 +29,9 @@ function snapshot(workspace, orders, day) {
       const saved = completed(category, item);
       const draft = workspace.drafts[day]?.[item.id];
       // A new history record supersedes the exact draft it completed, even after an interrupted request.
-      if (draft && draft.orderId === (saved?.orderId || null)) items[item.id] = draft;
-      else if (saved) items[item.id] = saved;
+      if (draft && draft.orderId === (saved?.orderId || null)) {
+        items[item.id] = { quantity: draft.quantity, orderId: draft.orderId };
+      } else if (saved) items[item.id] = saved;
     }
   }
   return { catalog: workspace.catalog, items, latestOrder: orders.at(-1)?.id || null };
@@ -63,11 +64,11 @@ function importLegacy(workspace, orders, payload) {
     const completed = completedItems(orders, day);
     for (const [id, values] of Object.entries(draft?.items || {})) {
       const match = matches.get(id);
-      if (!match || values?.saved || (!values?.checked && !values?.quantity) ||
-          typeof values.quantity !== 'string' || values.quantity.length > 40 ||
+      if (!match || values?.saved || typeof values?.quantity !== 'string' ||
+          !values.quantity.trim() || values.quantity.length > 40 ||
           completed(match.category, match.item)) continue;
       const items = workspace.drafts[day] ||= {};
-      items[match.item.id] ??= { checked: values.checked === true, quantity: values.quantity, orderId: null };
+      items[match.item.id] ??= { quantity: values.quantity, orderId: null };
     }
   }
 }
@@ -120,14 +121,11 @@ function updateDraft(workspace, orders, day, body) {
   if (body.orderId !== orderId || (saved && !hasDraft && body.action !== 'reopen')) return 409;
   if (body.action === 'reopen') {
     if (!saved) return 409;
-    if (!hasDraft) draft[item.id] = { checked: true, quantity: '', orderId };
+    if (!hasDraft) draft[item.id] = { quantity: '', orderId };
     return 200;
   }
-  const value = hasDraft ? current : { checked: false, quantity: '', orderId };
-  if (typeof body.checked === 'boolean') value.checked = body.checked;
-  else if (typeof body.quantity === 'string' && body.quantity.length <= 40) value.quantity = body.quantity;
-  else return 400;
-  draft[item.id] = value;
+  if (typeof body.quantity !== 'string' || body.quantity.length > 40) return 400;
+  draft[item.id] = { quantity: body.quantity, orderId };
   return 200;
 }
 
@@ -142,7 +140,7 @@ async function finish(workspace, orders, day, payload) {
   for (const category of categories) {
     for (const item of workspace.catalog[category] || []) {
       const value = items[item.id];
-      if (!value?.checked || value.saved) continue;
+      if (value?.saved || !value?.quantity?.trim()) continue;
       count += 1;
       const request = selected.get(item.id);
       if (request?.name !== item.name || request.category !== category ||

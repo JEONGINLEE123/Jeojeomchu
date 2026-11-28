@@ -44,7 +44,7 @@ const legacy = !state.sharedOrdersImported && Object.values(state.catalog || {})
   ? { catalog: state.catalog, drafts: state.orderDrafts }
   : null;
 const orders = initOrders({
-  byId, today, date: () => date, element, legacy, showCategories: () => switchView('orders'),
+  byId, today, date: () => date, element, legacy,
   imported() {
     state.sharedOrdersImported = true;
     save();
