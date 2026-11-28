@@ -186,6 +186,122 @@ function renderEntries() {
   });
 }
 
+function workLogRows(text) {
+  if (!text) return [{}];
+  return text.split('\n').map(line => {
+    const entry = /^\s*-\s*([^:]+?)\s*:\s*(.*)$/.exec(line);
+    return entry ? { name: entry[1], detail: entry[2], original: line } : { detail: line, original: line };
+  });
+}
+
+function workLogEditor(key, group) {
+  const section = element('section', 'work-group');
+  const title = element('h3', '', group + ' 근무일지');
+  title.id = 'work-title-' + key;
+  section.setAttribute('aria-labelledby', title.id);
+  const list = element('div', 'work-entries');
+  const add = element('button', 'quiet', '+ ' + group + ' 추가');
+  add.type = 'button';
+  const entries = workLogRows(draft().fields[key]);
+
+  function saveWorkLog() {
+    draft().fields[key] = entries.map(entry => {
+      if (entry.original !== undefined) return entry.original;
+      const name = entry.name?.trim();
+      const detail = entry.detail?.trim().replace(/\s*[\r\n]+\s*/g, ' ') || '';
+      return name ? '- ' + name + ' : ' + detail : detail;
+    }).join('\n');
+    save();
+    updateClosing();
+  }
+
+  function renderWorkRows() {
+    list.replaceChildren(...entries.map((entry, index) => {
+      const row = element('fieldset', 'work-entry');
+      const label = group + ' ' + (index + 1);
+      row.append(element('legend', 'visually-hidden', label));
+      const prefix = key + '-shift-' + index;
+      const edit = property => value => {
+        entry[property] = value;
+        delete entry.original;
+        saveWorkLog();
+      };
+      const name = field(prefix + '-name', '이름', entry.name, edit('name'), 'text');
+      const detail = field(prefix + '-detail', '근무 내용', entry.detail, edit('detail'), 'memo');
+      detail.querySelector('textarea').rows = 2;
+      const remove = element('button', 'quiet', '삭제');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', label + ' 삭제');
+      remove.addEventListener('click', () => {
+        entries.splice(index, 1);
+        if (!entries.length) entries.push({});
+        saveWorkLog();
+        renderWorkRows();
+        add.focus();
+      });
+      name.append(remove);
+      row.append(name, detail);
+      return row;
+    }));
+  }
+
+  add.addEventListener('click', () => {
+    entries.push({});
+    saveWorkLog();
+    renderWorkRows();
+    byId(key + '-shift-' + (entries.length - 1) + '-name').focus();
+  });
+  renderWorkRows();
+  section.append(title, list, add);
+  return section;
+}
+
+async function loadExample() {
+  const response = await fetch('/italyguksi/example', { method: 'POST' });
+  if (!response.ok) throw new Error();
+  return response.json();
+}
+
+function workLogExample() {
+  const wrapper = element('div', 'work-example');
+  const button = element('button', 'quiet', '11/27 근무 예시 넣기');
+  button.type = 'button';
+  button.id = 'work-example';
+  const status = element('p', 'feedback');
+  status.id = 'work-example-status';
+  status.setAttribute('role', 'status');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.textContent = '';
+    try {
+      const sample = await loadExample();
+      if (!button.isConnected) return;
+      const fields = draft().fields;
+      const inserted = [];
+      for (const [key, group] of [['staff', '직원'], ['crew', '스탭']]) {
+        if (fields[key]?.trim() || !sample.fields[key]) continue;
+        fields[key] = sample.fields[key];
+        inserted.push(group);
+      }
+      if (!inserted.length) {
+        status.textContent = '이미 두 근무일지에 입력한 내용이 있습니다.';
+        return;
+      }
+      expanded.add('work-log');
+      save();
+      renderClosing();
+      byId(status.id).textContent = inserted.join('·') + ' 근무일지에 예시를 넣었습니다.';
+      byId(button.id).focus();
+    } catch {
+      status.textContent = '근무 예시를 불러오지 못했습니다. 다시 시도해 주세요.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+  wrapper.append(button, status);
+  return wrapper;
+}
+
 function renderClosing() {
   const shiftTotals = element('p', 'field-note');
   shiftTotals.id = 'shift-totals';
@@ -239,14 +355,13 @@ function renderClosing() {
         ['reviewTeams', '체험단팀 팀'], ['reviewGuests', '체험단팀 명'],
       ]),
     ]),
-    accordion('notes', '특이사항 · 근무일지', [
+    accordion('notes', '특이사항', [
       fields([
         ['complaints', '컴플레인', 'memo'], ['soldOut', '품절메뉴', 'memo'],
         ['broken', '깨진기물', 'memo'], ['notes', '특이사항(남은 메뉴 등 보고사항)', 'memo'],
-        ['staff', '직원 근무일지', 'memo', '- 이름 : 10:30-21:10(브타 14:20-16:30 130분)'],
-        ['crew', '스탭 근무일지', 'memo', '- 이름 : D/O'],
       ], true),
     ]),
+    accordion('work-log', '근무일지', [workLogExample(), workLogEditor('staff', '직원'), workLogEditor('crew', '스탭')]),
   );
   renderEntries();
   updateClosing();
@@ -316,13 +431,12 @@ byId('example-button').addEventListener('click', async event => {
   button.disabled = true;
   status.hidden = true;
   try {
-    const response = await fetch('/italyguksi/example', { method: 'POST' });
-    if (!response.ok) throw new Error();
-    const sample = await response.json();
+    const sample = await loadExample();
     const existing = state.closing[sample.date];
     const hasDraft = existing && (Object.keys(existing.fields).length || existing.entries.length || Object.keys(existing.edits).length);
     if (!hasDraft) state.closing[sample.date] = { fields: sample.fields, entries: sample.entries, edits: {} };
     if (view === 'closing') {
+      expanded.add('work-log');
       selectDate(sample.date);
       status.textContent = hasDraft ? '11/27에 저장한 마감 초안을 열었습니다.' : '11/27 예시를 열었습니다.';
       status.hidden = false;

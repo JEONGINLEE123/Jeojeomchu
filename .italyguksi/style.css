@@ -287,6 +287,14 @@ progress { display: block; width: 100%; height: .48rem; margin-top: 5px; accent-
 .event-entry + .event-entry { margin-top: 8px; }
 .event-entry legend { font-size: .88rem; font-weight: 700; }
 .event-entry .quiet { margin-top: 8px; font-size: .85rem; }
+.work-group, .work-entries { display: grid; gap: 8px; }
+.work-group + .work-group { border-top: 1px solid var(--line); padding-top: 13px; }
+.work-group > .quiet { justify-self: start; }
+.work-entry { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 9px; border: 1px solid var(--line); border-radius: 8px; }
+.work-entry .field { grid-template-columns: 4.1rem minmax(0, 1fr); align-items: center; gap: 6px; }
+.work-entry .field:first-of-type { grid-template-columns: 4.1rem minmax(0, 1fr) auto; }
+.work-entry .quiet { padding-inline: 9px; font-size: .85rem; }
+.work-entry textarea { field-sizing: content; }
 .copy-card { padding: 15px; }
 .report-switcher { margin-block: 10px; }
 #report-text { margin-block: 5px 8px; font-size: .91rem; line-height: 1.65; background: #fbfaf5; }
