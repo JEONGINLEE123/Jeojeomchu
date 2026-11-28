@@ -149,7 +149,9 @@ export function initOrders({ byId, state, today, date, save, element }) {
     });
 
     inputs.set(item.id, { quantity, last, category, item });
-    row.append(handle, label, quantity, action);
+    const heading = element('div', 'order-item-heading');
+    heading.append(handle, label);
+    row.append(heading, quantity, action);
     return row;
   }
 
@@ -167,13 +169,20 @@ export function initOrders({ byId, state, today, date, save, element }) {
       reorderStatus.textContent = sorted[index].name + ' 품목을 ' + (index + 1) + '번째로 옮겼습니다.';
     }
 
-    function movePreview({ row, y }) {
-      const before = Array.from(list.children).find(other => {
-        if (other === row) return false;
-        const bounds = other.getBoundingClientRect();
-        return y < bounds.top + bounds.height / 2;
-      });
-      if (row.nextElementSibling !== (before || null)) list.insertBefore(row, before || null);
+    function movePreview({ row, x, y }) {
+      const tiles = Array.from(list.children);
+      const bounds = list.getBoundingClientRect();
+      const column = x < bounds.left + bounds.width / 2 ? 0 : 1;
+      const from = tiles.indexOf(row);
+      let to = tiles.length - 1;
+      for (let index = 0; index < tiles.length; index += 2) {
+        const next = tiles[index + 2];
+        if (next && y >= next.getBoundingClientRect().top) continue;
+        to = Math.min(index + column, to);
+        break;
+      }
+      if (to < from) tiles[to].before(row);
+      if (to > from) tiles[to].after(row);
     }
 
     function autoScroll() {
@@ -196,7 +205,7 @@ export function initOrders({ byId, state, today, date, save, element }) {
       if (active) {
         row.classList.remove('is-dragging');
         if (commit) {
-          movePreview({ row, y: event.clientY });
+          movePreview({ row, x: event.clientX, y: event.clientY });
           if (row.nextElementSibling !== next) saveOrder(row);
         } else {
           list.insertBefore(row, next);
@@ -208,14 +217,16 @@ export function initOrders({ byId, state, today, date, save, element }) {
       const handle = event.target.closest('.order-handle');
       if (!handle || handle.disabled || !event.isPrimary || event.button !== 0 || drag) return;
       const row = handle.closest('.order-row');
-      drag = { row, next: row.nextElementSibling, pointerId: event.pointerId, start: event.clientY, y: event.clientY };
+      const { clientX: x, clientY: y } = event;
+      drag = { row, next: row.nextElementSibling, pointerId: event.pointerId, startX: x, startY: y, x, y };
       list.setPointerCapture(event.pointerId);
     });
     list.addEventListener('pointermove', event => {
       if (event.pointerId !== drag?.pointerId) return;
+      drag.x = event.clientX;
       drag.y = event.clientY;
       if (!drag.active) {
-        if (Math.abs(drag.y - drag.start) < 5) return;
+        if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 5) return;
         drag.active = true;
         drag.row.classList.add('is-dragging');
         frame = requestAnimationFrame(autoScroll);
@@ -231,13 +242,14 @@ export function initOrders({ byId, state, today, date, save, element }) {
 
     list.addEventListener('keydown', event => {
       const handle = event.target.closest('.order-handle');
-      if (!handle || handle.disabled || drag || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key];
+      if (!handle || handle.disabled || drag || !offset) return;
       event.preventDefault();
       const row = handle.closest('.order-row');
-      const up = event.key === 'ArrowUp';
-      const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+      const tiles = Array.from(list.children);
+      const neighbor = tiles[tiles.indexOf(row) + offset];
       if (!neighbor) return;
-      if (up) neighbor.before(row);
+      if (offset < 0) neighbor.before(row);
       else neighbor.after(row);
       saveOrder(row);
       handle.focus();
