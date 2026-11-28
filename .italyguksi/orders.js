@@ -4,9 +4,13 @@ const categories = [
 ];
 const endpoint = '/italyguksi/orders';
 const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
+const searchKey = text => text.normalize('NFKC').toLowerCase().replace(/[\s,·._-]+/g, '');
 
-export function initOrders({ byId, state, today, date, save, element }) {
+export function initOrders({ byId, state, today, date, save, element, showCategories }) {
   const categoriesNode = byId('categories');
+  const searchInput = byId('item-search');
+  const searchResults = byId('search-results');
+  const clearSearch = byId('clear-search');
   const finishButton = byId('finish-order');
   const status = byId('order-status');
   const reorderStatus = byId('reorder-status');
@@ -21,6 +25,7 @@ export function initOrders({ byId, state, today, date, save, element }) {
   let editing;
   let sending = false;
   let statusDate = '';
+  let mode = 'orders';
 
   function orderDraft(day = date()) {
     return state.orderDrafts[day] ||= { items: {}, pending: null };
@@ -77,7 +82,8 @@ export function initOrders({ byId, state, today, date, save, element }) {
     for (const category of categories) {
       const items = catalog(category);
       const checked = items.filter(item => current.items[item.id]?.checked).length;
-      counters.get(category).textContent = items.length ? checked + '/' + items.length + ' 체크' : '품목 없음';
+      const counter = counters.get(category);
+      if (counter) counter.textContent = items.length ? checked + '/' + items.length + ' 체크' : '품목 없음';
       count += checked;
       length += items.length;
       unsaved += items.filter(item => current.items[item.id]?.checked && !current.items[item.id].saved).length;
@@ -93,14 +99,21 @@ export function initOrders({ byId, state, today, date, save, element }) {
     const values = current.items[item.id] ||= { checked: false, quantity: '' };
     const row = element('li', 'order-row');
     row.dataset.itemId = item.id;
-    const handle = element('button', 'order-handle');
-    handle.type = 'button';
-    handle.disabled = !canReorder;
-    handle.setAttribute('aria-label', item.name + ' 순서 이동');
-    handle.setAttribute('aria-describedby', 'reorder-help');
-    const bars = element('span');
-    bars.setAttribute('aria-hidden', 'true');
-    handle.append(bars);
+    const heading = element('div', 'order-item-heading');
+    if (mode === 'search') {
+      row.classList.add('search-result');
+      heading.append(element('span', 'result-category', category));
+    } else {
+      const handle = element('button', 'order-handle');
+      handle.type = 'button';
+      handle.disabled = !canReorder;
+      handle.setAttribute('aria-label', item.name + ' 순서 이동');
+      handle.setAttribute('aria-describedby', 'reorder-help');
+      const bars = element('span');
+      bars.setAttribute('aria-hidden', 'true');
+      handle.append(bars);
+      heading.append(handle);
+    }
     const label = element('label', 'order-check');
     const check = element('input');
     check.type = 'checkbox';
@@ -152,8 +165,7 @@ export function initOrders({ byId, state, today, date, save, element }) {
     });
 
     inputs.set(item.id, { quantity, last, category, item });
-    const heading = element('div', 'order-item-heading');
-    heading.append(handle, label);
+    heading.append(label);
     row.append(heading, quantity, action);
     return row;
   }
@@ -259,10 +271,8 @@ export function initOrders({ byId, state, today, date, save, element }) {
     });
   }
 
-  function render() {
-    inputs.clear();
-    if (statusDate !== date()) announce('');
-    const current = orderDraft();
+  function renderCategories(current) {
+    counters.clear();
     const sections = categories.map((category, index) => {
       const section = element('details', 'accordion order-category');
       section.open = expanded.has(category);
@@ -316,6 +326,44 @@ export function initOrders({ byId, state, today, date, save, element }) {
       return section;
     });
     categoriesNode.replaceChildren(...sections);
+  }
+
+  function renderSearch(current) {
+    const terms = searchInput.value.trim().split(/\s+/).map(searchKey).filter(Boolean);
+    const matches = [];
+    if (terms.length) {
+      for (const category of categories) {
+        const group = searchKey(category);
+        for (const item of catalog(category)) {
+          const name = searchKey(item.name);
+          if (terms.every(term => (name + group).includes(term) || (group + name).includes(term))) {
+            matches.push(itemRow(item, category, current, false));
+          }
+        }
+      }
+    }
+    searchResults.replaceChildren(...matches);
+    searchResults.hidden = matches.length === 0;
+    clearSearch.hidden = !searchInput.value;
+    const summary = byId('search-summary');
+    summary.classList.toggle('empty-search', !matches.length);
+    if (!terms.length) summary.textContent = '품목명이나 카테고리를 입력해 주세요.';
+    else summary.textContent = matches.length ? '검색 결과 ' + matches.length + '개' : '검색 결과가 없습니다.';
+  }
+
+  function render(nextMode = mode) {
+    mode = nextMode;
+    inputs.clear();
+    if (statusDate !== date()) announce('');
+    const current = orderDraft();
+    if (mode === 'search') {
+      counters.clear();
+      categoriesNode.replaceChildren();
+      renderSearch(current);
+    } else {
+      searchResults.replaceChildren();
+      renderCategories(current);
+    }
     updateProgress();
     updateLastOrders();
   }
@@ -378,10 +426,18 @@ export function initOrders({ byId, state, today, date, save, element }) {
           const checked = current.items[item.id];
           if (!checked?.checked || checked.saved) continue;
           if (!checked.quantity.trim()) {
+            if (!inputs.has(item.id)) {
+              expanded.add(category);
+              showCategories();
+            }
             const input = inputs.get(item.id).quantity;
-            input.closest('details').open = true;
-            expanded.add(category);
+            const details = input.closest('details');
+            if (details) {
+              details.open = true;
+              expanded.add(category);
+            }
             input.setAttribute('aria-invalid', 'true');
+            input.scrollIntoView({ block: 'nearest' });
             input.focus();
             announce('체크한 품목의 수량을 입력하세요.', true);
             return;
@@ -461,6 +517,12 @@ export function initOrders({ byId, state, today, date, save, element }) {
     render();
   });
   byId('refresh-history').addEventListener('click', load);
+  searchInput.addEventListener('input', () => render());
+  clearSearch.addEventListener('click', () => {
+    searchInput.value = '';
+    render();
+    searchInput.focus();
+  });
   byId('more-history').addEventListener('click', () => {
     historyLimit += 20;
     renderHistory();

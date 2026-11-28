@@ -39,13 +39,16 @@ const dates = state.lastUsedOn === today() && state.dates ? state.dates : { orde
 let date = dates.orders;
 dateInput.value = date;
 let view = 'orders';
-const orders = initOrders({ byId, state, today, date: () => date, save, element });
+const orders = initOrders({ byId, state, today, date: () => date, save, element, showCategories: () => switchView('orders') });
 
 function switchView(next) {
+  const scrolled = byId('storage-note').getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
+  const ordering = next === 'orders' || next === 'search';
   view = next;
   byId('date-control').hidden = next === 'history';
+  byId('order-workspace').hidden = !ordering;
   if (next !== 'history') {
-    date = dates[next];
+    date = dates[ordering ? 'orders' : 'closing'];
     dateInput.value = date;
   }
   document.querySelectorAll('[data-view]').forEach(button => {
@@ -54,24 +57,28 @@ function switchView(next) {
     byId(button.dataset.view).hidden = !active;
   });
   if (next === 'closing') renderClosing();
-  if (next === 'orders') orders.render();
+  if (ordering) orders.render(next);
   if (next === 'history') orders.load();
+  if (scrolled) byId('storage-note').scrollIntoView({ block: 'start' });
 }
 
 function selectDate(next) {
   date = next;
   dateInput.value = date;
-  dates[view] = date;
+  dates[view === 'closing' ? 'closing' : 'orders'] = date;
   state.lastUsedOn = today();
   state.dates = dates;
   save();
   byId('example-status').hidden = true;
-  if (view === 'orders') orders.render();
+  if (view === 'orders' || view === 'search') orders.render();
   if (view === 'closing') renderClosing();
 }
 
 document.querySelectorAll('[data-view]').forEach(button => {
-  button.addEventListener('click', () => switchView(button.dataset.view));
+  button.addEventListener('click', () => {
+    switchView(button.dataset.view);
+    if (button.dataset.view === 'search') byId('item-search').focus();
+  });
 });
 dateInput.addEventListener('change', () => {
   if (dateInput.checkValidity()) selectDate(dateInput.value);
