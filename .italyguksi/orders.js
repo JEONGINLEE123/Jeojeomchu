@@ -158,7 +158,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     row.classList.toggle('is-saved', Boolean(values.saved));
     const heading = element('div', 'order-item-heading');
     if (mode === 'search') {
-      row.classList.add('search-result');
       heading.append(element('span', 'result-category', category));
     }
     const quantityId = 'order-quantity-' + item.id;

@@ -257,9 +257,9 @@ input[aria-invalid="true"] { border-color: var(--error); }
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: 1fr auto;
-  gap: 5px 5px;
+  gap: 2px 5px;
   min-width: 0;
-  padding: 8px;
+  padding: 5px 7px;
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
   background: var(--surface);
@@ -271,12 +271,11 @@ input[aria-invalid="true"] { border-color: var(--error); }
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: center;
-  min-height: 44px;
   text-align: center;
-  gap: 3px;
+  gap: 2px;
 }
 .item-name { display: block; font-size: .96rem; line-height: 1.25; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
-.item-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 4px; }
+.item-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 4px; line-height: 1.25; }
 .last-order { color: var(--muted); font-size: .73rem; word-break: keep-all; overflow-wrap: anywhere; }
 .saved-tag { color: var(--deep); background: var(--soft); border-radius: 4px; padding: 1px 4px; font-size: .71rem; font-weight: 650; }
 .item-action { min-width: 44px; padding-inline: 6px; background: transparent; font-size: .78rem; white-space: nowrap; }
@@ -314,11 +313,11 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .search-summary { margin-block: 12px 8px; color: var(--muted); font-size: .88rem; font-weight: 640; }
 .search-summary.empty-search { margin-block: 15px; font-weight: 500; }
 .search-results { gap: 8px; }
-.search-result { padding: 9px; }
 .result-category {
   color: var(--deep);
   font-size: .74rem;
   font-weight: 680;
+  line-height: 1.25;
 }
 .add-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .add-item .quiet { padding-inline: 8px; font-size: .87rem; }
@@ -393,7 +392,6 @@ dialog form { display: grid; gap: 9px; }
 @media (min-width: 690px) {
   .workspace { grid-template-columns: minmax(0, 1fr) auto; padding-block: 22px 7px; }
   .date-control { width: 318px; }
-  .search-result { padding: 9px; }
   .closing-layout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
   .copy-card { position: sticky; top: calc(56px + env(safe-area-inset-top)); }
 }
