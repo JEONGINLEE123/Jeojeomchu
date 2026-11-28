@@ -222,6 +222,11 @@ progress { display: block; width: 100%; height: .48rem; margin-top: 5px; accent-
 .saved-tag { color: var(--deep); background: var(--soft); border-radius: 5px; padding: 1px 4px; font-weight: 650; }
 .item-action { padding-inline: 7px; font-size: .78rem; white-space: nowrap; }
 .order-quantity { text-align: center; }
+.reorder-toolbar, .reorder-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.reorder-toolbar { margin-bottom: 9px; }
+.reorder-controls { grid-column: 1 / -1; }
+.reorder-toolbar .quiet, .reorder-controls .quiet { font-size: .85rem; }
+.reorder-status { margin-right: auto; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .add-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .add-item .quiet { padding-inline: 8px; font-size: .87rem; }
 .order-footer {

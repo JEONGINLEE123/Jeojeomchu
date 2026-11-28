@@ -15,6 +15,7 @@ export function initOrders({ byId, state, today, date, save, element }) {
   let historyState = 'loading';
   let historyLimit = 20;
   let editing;
+  let reorderingCategory;
   let sending = false;
   let statusDate = '';
 
@@ -143,6 +144,39 @@ export function initOrders({ byId, state, today, date, save, element }) {
     return row;
   }
 
+  function setMoveButtons(list) {
+    for (const row of list.children) {
+      row.querySelector('[data-move="up"]').disabled = row === list.firstElementChild;
+      row.querySelector('[data-move="down"]').disabled = row === list.lastElementChild;
+    }
+  }
+
+  function moveControls(item, category, row, list, feedback) {
+    const controls = element('div', 'reorder-controls');
+    for (const [direction, offset, label] of [['up', -1, '위로'], ['down', 1, '아래로']]) {
+      const button = element('button', 'quiet', label);
+      button.type = 'button';
+      button.dataset.move = direction;
+      button.setAttribute('aria-label', item.name + ' ' + label + ' 이동');
+      button.addEventListener('click', () => {
+        const products = catalog(category);
+        const from = products.indexOf(item);
+        const to = from + offset;
+        const neighbor = list.children[to];
+        if (!neighbor) return;
+        [products[from], products[to]] = [products[to], products[from]];
+        if (offset < 0) neighbor.before(row);
+        else neighbor.after(row);
+        save();
+        setMoveButtons(list);
+        feedback.textContent = item.name + ' · ' + (to + 1) + '/' + products.length + '번째';
+        (button.disabled ? controls.querySelector('button:not(:disabled)') : button)?.focus({ preventScroll: true });
+      });
+      controls.append(button);
+    }
+    return controls;
+  }
+
   function render() {
     inputs.clear();
     if (statusDate !== date()) announce('');
@@ -161,7 +195,32 @@ export function initOrders({ byId, state, today, date, save, element }) {
       summary.append(element('span', 'category-name', category), count);
       const body = element('div', 'accordion-body');
       const items = element('ul', 'order-items');
-      for (const item of catalog(category)) items.append(itemRow(item, category, current));
+      const products = catalog(category);
+      const reordering = reorderingCategory === category && products.length > 1;
+      const feedback = element('span', 'reorder-status');
+      if (products.length > 1) {
+        const toolbar = element('div', 'reorder-toolbar');
+        const toggle = element('button', 'quiet', reordering ? '순서 변경 완료' : '순서 변경');
+        toggle.id = 'reorder-' + index;
+        toggle.type = 'button';
+        toggle.setAttribute('aria-controls', 'items-' + index);
+        toggle.addEventListener('click', () => {
+          expanded.add(category);
+          reorderingCategory = reordering ? undefined : category;
+          render();
+          byId(toggle.id).focus();
+        });
+        feedback.setAttribute('role', 'status');
+        toolbar.append(feedback, toggle);
+        body.append(toolbar);
+      }
+      items.id = 'items-' + index;
+      for (const item of products) {
+        const row = itemRow(item, category, current);
+        if (reordering) row.append(moveControls(item, category, row, items, feedback));
+        items.append(row);
+      }
+      if (reordering) setMoveButtons(items);
       if (items.childElementCount) body.append(items);
 
       const form = element('form', 'add-item');
