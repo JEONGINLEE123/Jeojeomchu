@@ -53,9 +53,13 @@ const orders = initOrders({
 });
 
 function switchView(next) {
-  const scrolled = byId('storage-note').getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
+  const orderNote = byId('storage-note');
+  const workspaceHeading = byId('workspace-title');
+  const currentAnchor = orderNote.hidden ? workspaceHeading : orderNote;
+  const scrolled = currentAnchor.getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
   const ordering = next === 'orders' || next === 'search';
   view = next;
+  orderNote.hidden = !ordering;
   byId('date-control').hidden = next === 'history';
   byId('order-workspace').hidden = !ordering;
   if (next !== 'history') {
@@ -73,7 +77,7 @@ function switchView(next) {
     orders.refresh(true);
   }
   if (next === 'history') orders.load();
-  if (scrolled) byId('storage-note').scrollIntoView({ block: 'start' });
+  if (scrolled) (ordering ? orderNote : workspaceHeading).scrollIntoView({ block: 'start' });
 }
 
 function selectDate(next, refresh = true) {

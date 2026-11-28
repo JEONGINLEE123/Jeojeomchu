@@ -447,7 +447,7 @@ dialog form { display: grid; gap: 9px; }
   .task-nav .search-icon { display: none; }
 }
 @media (max-width: 350px) {
-  .task-nav button { white-space: normal; font-size: .8rem; }
+  .task-nav button { white-space: normal; word-break: keep-all; font-size: .8rem; }
   .date-control { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
