@@ -1,4 +1,5 @@
-import { formatMonthlyClose, monthlyMenu, monthlySalesFields } from './monthly-model.mjs';
+import { formatMonthlyClose, monthlyMenu, monthlyPayments, monthlySalesFields } from './monthly-model.mjs';
+import { amount, showCalculatedAmount } from './sales-calculation.mjs';
 import { copyText, requestSales } from './sales.js';
 import { initBandShare } from './band-share.js';
 
@@ -13,6 +14,8 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const photo = byId('monthly-photo-open');
   const photoStatus = byId('monthly-photo-status');
   const inputs = new Map();
+  const menuSummaries = new Map();
+  const numberFormat = new Intl.NumberFormat('ko-KR');
   let active;
   const band = initBandShare({
     root: byId('monthly-band'), element, feedback,
@@ -38,7 +41,19 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const visibleFields = (fields = {}) => Object.fromEntries(Object.entries(fields).filter(([key]) => inputs.has(key)));
 
   function renderPreview(sheet) {
-    preview.value = formatMonthlyClose(sheet.period, sheet.fields);
+    const calculated = monthlyPayments(sheet.fields);
+    for (const [key] of monthlySalesFields) showCalculatedAmount(inputs.get(key), sheet.fields[key], calculated[key]);
+    let total = 0;
+    let entered = false;
+    for (const [category, items] of monthlyMenu) {
+      const quantities = items.map(([key]) => amount(sheet.fields[key])).filter(value => value !== null);
+      const subtotal = quantities.reduce((sum, value) => sum + value, 0);
+      menuSummaries.get(category).textContent = quantities.length ? category + ' · ' + numberFormat.format(subtotal) + '개' : category;
+      total += subtotal;
+      entered ||= quantities.length > 0;
+    }
+    byId('monthly-quantity-total').textContent = entered ? '입력 수량 합계 ' + numberFormat.format(total) + '개' : '';
+    preview.value = formatMonthlyClose(sheet.period, sheet.fields, calculated);
     copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사';
     band.refresh();
   }
@@ -90,7 +105,9 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     const details = element('details', 'accordion closing-section');
     const body = element('div', 'accordion-body monthly-rows');
     body.append(...items.map(([key, label]) => numericRow(key, label)));
-    details.append(element('summary', '', category), body);
+    const summary = element('summary', '', category);
+    menuSummaries.set(category, summary);
+    details.append(summary, body);
     byId('monthly-menu-fields').append(details);
   }
 

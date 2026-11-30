@@ -6,7 +6,23 @@ const categories = [
 ];
 const endpoint = '/italyguksi/orders';
 const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
+const quantityFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 });
 const searchKey = text => text.normalize('NFKC').toLowerCase().replace(/[\s,·._-]+/g, '');
+
+function quantitySummary(items) {
+  const quantities = new Map();
+  let counted = 0;
+  for (const { quantity } of items) {
+    const match = /^(\d{1,8}(?:\.\d{1,3})?)\s*(개|병|봉|포|팩|통|캔|박스|상자|망|단|판|근|kg|g|l|ml)?$/iu.exec(quantity.normalize('NFKC').trim());
+    if (!match) continue;
+    const unit = match[2]?.toLowerCase() || '개';
+    const key = ({ l: 'L', ml: 'mL' })[unit] || unit;
+    quantities.set(key, (quantities.get(key) || 0) + Math.round(Number(match[1]) * 1000));
+    counted += 1;
+  }
+  const values = [...quantities].map(([unit, value]) => quantityFormat.format(value / 1000) + unit);
+  return values.length ? (counted === items.length ? '수량 ' : '합산 가능한 수량 ') + values.join(' / ') : '';
+}
 
 export function initOrders({ byId, today, date, element, legacy, imported }) {
   const categoriesNode = byId('categories');
@@ -126,7 +142,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
 
   function updateOrderSummary() {
     const current = shared.items;
-    let totalPending = 0;
+    const pendingItems = [];
     for (const category of categories) {
       const items = catalog(category);
       let pending = 0;
@@ -134,16 +150,20 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       for (const item of items) {
         const value = current[item.id];
         if (value?.saved) completed += 1;
-        else if (value?.quantity?.trim()) pending += 1;
+        else if (value?.quantity?.trim()) {
+          pending += 1;
+          pendingItems.push(value);
+        }
       }
       const counter = counters.get(category);
       if (counter) {
         const labels = [pending && pending + '개 입력', completed && completed + '개 완료'].filter(Boolean);
         counter.textContent = labels.join(' · ') || (items.length ? items.length + '개 품목' : '품목 없음');
       }
-      totalPending += pending;
     }
-    const summary = totalPending ? '발주 대기 ' + totalPending + '개' : '';
+    const totalPending = pendingItems.length;
+    const breakdown = quantitySummary(pendingItems);
+    const summary = totalPending ? ['발주 대기 ' + totalPending + '개', breakdown].filter(Boolean).join(' · ') : '';
     if (orderCount.textContent !== summary) orderCount.textContent = summary;
     finishButton.disabled = sending || !totalPending || date() > today();
     finishButton.textContent = sending ? '기록 저장 중…' : '발주완료';
@@ -347,7 +367,10 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
           element('strong', '', item.quantity));
         items.append(row);
       });
-      details.append(summary, items);
+      details.append(summary);
+      const breakdown = quantitySummary(record.items);
+      if (breakdown) details.append(element('p', 'field-note history-quantity', breakdown));
+      details.append(items);
       return details;
     }));
   }

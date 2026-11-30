@@ -112,6 +112,7 @@ router.use((req, res, next) => {
 });
 router.get('/app.js', (_req, res) => page(res, 'app.js'));
 router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
+router.get('/sales-calculation.mjs', (_req, res) => page(res.type('js'), 'sales-calculation.mjs'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));

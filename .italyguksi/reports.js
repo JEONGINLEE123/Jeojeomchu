@@ -1,3 +1,5 @@
+import { amount, calculateAmounts, calculatePayments } from './sales-calculation.mjs';
+
 const currency = new Intl.NumberFormat('ko-KR');
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -10,19 +12,26 @@ function number(value) {
 }
 
 function money(value) {
-  return digits(value) === '' ? '' : currency.format(number(value));
+  const numeric = amount(value);
+  return numeric === null ? '' : currency.format(numeric);
 }
 
 export function accumulatedSales(fields) {
-  const yesterday = digits(fields.yesterdaySales);
-  const today = digits(fields.todaySales);
-  return yesterday !== '' && today !== '' ? Number(yesterday) + Number(today) : null;
+  const yesterday = amount(fields.yesterdaySales);
+  const today = amount(dailySales(fields));
+  return yesterday !== null && today !== null ? yesterday + today : null;
 }
 
 export function dinnerDifference(fields) {
   const today = digits(fields.todaySales);
   const lunch = digits(fields.lunchSales);
   return today !== '' && lunch !== '' ? Number(today) - Number(lunch) : null;
+}
+
+function dailySales(fields) {
+  const difference = dinnerDifference(fields);
+  if (difference !== null && difference < 0) return '';
+  return calculateAmounts(fields, [['todaySales', 'lunchSales', 'dinnerSales']]).todaySales ?? '';
 }
 
 function lunchLines(fields) {
@@ -47,19 +56,24 @@ export function totals(fields) {
   const difference = dinnerDifference(fields);
   const invalid = difference !== null && difference < 0;
   const dinnerSales = difference === null ? fields.dinnerSales : invalid ? '' : String(difference);
-  const sales = invalid ? '' : digits(fields.todaySales) || sum([fields.lunchSales, dinnerSales]);
-  const tables = sum([fields.lunchTables, fields.dinnerTables]);
-  const guests = sum([fields.lunchGuests, fields.dinnerGuests]);
-  const net = fields.net || sales;
-  const discount = fields.discount || sum([fields.draw, fields.prepaid, fields.service, fields.otherDiscount]);
+  const sales = invalid ? '' : dailySales(fields);
+  const counts = calculateAmounts(fields, [
+    ['todayTables', 'lunchTables', 'dinnerTables'],
+    ['todayGuests', 'lunchGuests', 'dinnerGuests'],
+  ]);
+  const settlement = { ...fields, net: amount(fields.net) === null ? sales : fields.net };
+  const payments = calculatePayments(settlement);
+  const detailDiscount = sum([fields.draw, fields.prepaid, fields.service, fields.otherDiscount]);
+  const resolved = amount(payments.discount) === null && detailDiscount !== ''
+    ? calculatePayments({ ...settlement, discount: String(detailDiscount) }) : payments;
   return {
+    ...resolved,
     sales,
     dinnerSales,
-    tables,
-    guests,
-    net,
-    discount,
-    gross: fields.gross || sum([net, discount]),
+    dinnerTables: counts.dinnerTables ?? '',
+    dinnerGuests: counts.dinnerGuests ?? '',
+    tables: counts.todayTables ?? '',
+    guests: counts.todayGuests ?? '',
   };
 }
 
@@ -91,8 +105,8 @@ export function formatReports(date, draft) {
   const accumulated = accumulatedSales(f);
   const s = summarizeEvent(draft.entries);
   const text = key => (f[key] || '').trim();
-  const visitTeams = f.visitTeams || total.tables;
-  const visitGuests = f.visitGuests || total.guests;
+  const visitTeams = amount(f.visitTeams) ?? total.tables;
+  const visitGuests = amount(f.visitGuests) ?? total.guests;
   const event = [
     '■ ' + (year % 100) + '년 ' + month + '월 ' + day + '일 뽑기 이벤트 현황',
     '방문팀수 / 방문인원수 : ' + number(visitTeams) + '팀/' + number(visitGuests) + '명',
@@ -106,8 +120,8 @@ export function formatReports(date, draft) {
       ...lunchLines(f),
       '■ 디너',
       '디너 : ' + money(total.dinnerSales),
-      '테이블 수 : ' + digits(f.dinnerTables),
-      '고객수 : ' + digits(f.dinnerGuests),
+      '테이블 수 : ' + total.dinnerTables,
+      '고객수 : ' + total.dinnerGuests,
       '■ 토탈',
       '점심매출 : ' + money(f.lunchSales),
       '저녁매출 : ' + money(total.dinnerSales),
@@ -120,13 +134,13 @@ export function formatReports(date, draft) {
       '(' + (accumulated === null ? money(f.accumulated) : currency.format(accumulated)) + ')',
       '• 총매출액 : ' + money(total.gross),
       '• 순매출액 : ' + money(total.net),
-      '• 카드매출 : ' + money(f.card),
-      '• 현금매출 : ' + money(f.cash),
+      '• 카드매출 : ' + money(total.card),
+      '• 현금매출 : ' + money(total.cash),
       '                 - 실물 : ' + money(f.cashPhysical),
       '                 - 계좌이체 : ' + money(f.cashTransfer),
       '                 - 현금영수증 : ' + money(f.cashReceipt),
       '                 - 일반현금 : ' + money(f.cashOther),
-      '• 간편결제 : ' + money(f.easyPay),
+      '• 간편결제 : ' + money(total.easyPay),
       '• 할인내역 : ' + money(total.discount),
       '                 - 뽑기 : ' + money(f.draw),
       '                 - 선결제 할인 : ' + money(f.prepaid),

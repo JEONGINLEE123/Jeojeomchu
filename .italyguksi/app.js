@@ -1,4 +1,5 @@
 import { accumulatedSales, digits, dinnerDifference, formatLunch, formatReports, summarizeEvent, totals, updateDailySalesAmounts } from './reports.js';
+import { amount, showCalculatedAmount } from './sales-calculation.mjs';
 import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
 import { initStaffMeal } from './staff-meal.js';
@@ -190,12 +191,22 @@ async function refreshSales(day) {
   }
 }
 
+function updateLunchPreview(values) {
+  const sales = amount(values.lunchSales);
+  const averages = [['lunchTables', '테이블당'], ['lunchGuests', '고객 1인당']].flatMap(([key, label]) => {
+    const count = amount(values[key]);
+    return sales !== null && count > 0 ? [label + ' ' + numberFormat.format(Math.round(sales / count)) + '원'] : [];
+  });
+  byId('lunch-averages').textContent = averages.join(' · ');
+  lunchReport.value = formatLunch(date, values);
+  lunchBand.refresh();
+}
+
 function renderLunch() {
   const record = salesByDate.get(date)?.lunch;
   const values = { ...state.closing[date]?.fields, ...record?.fields, ...state.lunchDrafts[date] };
   for (const key of lunchKeys) byId(key).value = values[key] ?? '';
-  lunchReport.value = formatLunch(date, values);
-  lunchBand.refresh();
+  updateLunchPreview(values);
   saveLunch.disabled = savingLunch || date > today();
   feedback(lunchStatus, date > today() ? '미래 날짜에는 매출을 저장할 수 없습니다.' :
     record && !state.lunchDrafts[date] ? '저장된 점심 매출입니다.' : '');
@@ -208,8 +219,7 @@ for (const key of lunchKeys) {
     const fields = state.lunchDrafts[date] ||= {};
     fields[key] = input.value;
     save();
-    lunchReport.value = formatLunch(date, Object.fromEntries(lunchKeys.map(name => [name, byId(name).value])));
-    lunchBand.refresh();
+    updateLunchPreview(Object.fromEntries(lunchKeys.map(name => [name, byId(name).value])));
     feedback(lunchStatus, '');
   });
 }
@@ -456,16 +466,18 @@ function renderClosing() {
       lunch,
       fields([['todaySales', '오늘매출'], ['dinnerSales', '저녁매출']]),
       dinnerStatus,
-      fields([['dinnerTables', '테이블 수'], ['dinnerGuests', '고객 수']]),
+      fields([['todayTables', '하루 테이블 수'], ['dinnerTables', '저녁 테이블 수'],
+        ['todayGuests', '하루 고객 수'], ['dinnerGuests', '저녁 고객 수']]),
       shiftTotals,
     ]),
     accordion('payments', '매출 정산 · 할인', [
       fields([
         ['yesterdaySales', '어제매출', 'number', '어제까지의 누적매출'],
         ['accumulated', '누적 매출', 'number', '어제매출과 오늘매출을 자동으로 합산합니다.'], ['card', '카드매출'],
-        ['gross', '총매출액', 'number', '비워두면 순매출액 + 할인합계'], ['net', '순매출액', 'number', '비워두면 런치 + 디너'],
+        ['gross', '총매출액'], ['net', '순매출액'],
         ['cash', '현금매출 합계'], ['easyPay', '간편결제'],
       ]),
+      element('p', 'field-note', '매출·할인·결제 금액으로 계산한 값은 빈칸에 표시됩니다. 금액이 없으면 0을 입력하세요.'),
       element('h3', '', '현금매출 상세'),
       fields([['cashPhysical', '실물'], ['cashTransfer', '계좌이체'], ['cashReceipt', '현금영수증'], ['cashOther', '일반현금']]),
       element('h3', '', '할인 상세'),
@@ -539,11 +551,24 @@ function updateClosing() {
   const accumulatedValue = accumulated === null ? String(current.fields.accumulated ?? '') : numberFormat.format(accumulated);
   accumulatedInput.readOnly = accumulated !== null;
   if (accumulatedInput.value !== accumulatedValue) accumulatedInput.value = accumulatedValue;
+  const autofill = {
+    ...total,
+    todaySales: total.sales,
+    todayTables: total.tables,
+    todayGuests: total.guests,
+    visitTeams: total.tables,
+    visitGuests: total.guests,
+  };
+  for (const key of ['todaySales', 'todayTables', 'todayGuests', 'dinnerTables', 'dinnerGuests',
+    'gross', 'net', 'discount', 'card', 'cash', 'easyPay', 'visitTeams', 'visitGuests']) {
+    showCalculatedAmount(byId(key), current.fields[key], autofill[key]);
+  }
   const s = summarizeEvent(current.entries);
   updateLunchSummary();
-  byId('shift-totals').textContent = total.sales === '' && total.tables === '' && total.guests === ''
-    ? '런치와 디너를 입력하면 합계가 표시됩니다.'
-    : '일일 합계 ' + numberFormat.format(Number(total.sales)) + '원 · ' + (total.tables || 0) + '테이블 · ' + (total.guests || 0) + '명';
+  const shiftSummary = [[total.sales, '원'], [total.tables, '테이블'], [total.guests, '명']]
+    .filter(([value]) => value !== '').map(([value, unit]) => numberFormat.format(Number(value)) + unit);
+  byId('shift-totals').textContent = shiftSummary.length ? '일일 합계 ' + shiftSummary.join(' · ') :
+    '런치와 디너를 입력하면 합계가 표시됩니다.';
   byId('event-totals').textContent = '참여 합계 ' + s.teams + '팀 · ' + s.guests + '명';
   updateReport();
 }

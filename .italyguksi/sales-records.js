@@ -6,7 +6,7 @@ const monthlyModel = import('./monthly-model.mjs');
 const readSales = () => readData(file, {});
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
 const lunchKeys = ['lunchSales', 'lunchTables', 'lunchGuests'];
-const numberKeys = [...lunchKeys, 'dinnerSales', 'dinnerTables', 'dinnerGuests',
+const numberKeys = [...lunchKeys, 'dinnerSales', 'dinnerTables', 'dinnerGuests', 'todayTables', 'todayGuests',
   'yesterdaySales', 'todaySales', 'accumulated', 'card', 'gross', 'net', 'cash', 'easyPay', 'cashPhysical', 'cashTransfer',
   'cashReceipt', 'cashOther', 'draw', 'prepaid', 'service', 'otherDiscount', 'discount',
   'visitTeams', 'visitGuests', 'chinaTeams', 'chinaGuests', 'japanTeams', 'japanGuests',

@@ -109,6 +109,8 @@ export function initStaffMeal({ byId, element }) {
     status.textContent = sheet.message || (!sheet.record ? '직원식 발주를 불러오는 중입니다.' :
       sheet.pending.length ? '저장하는 중입니다.' : '');
     status.classList.toggle('error', sheet.failed || Boolean(sheet.invalid));
+    const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
+    byId('staff-live-total').textContent = entries.length ? '이번 달 ' + entries.length + '건 · ' + won(total) : '';
     renderNameSuggestions(sheet, entries);
 
     byId('staff-entry-table').hidden = !entries.length;

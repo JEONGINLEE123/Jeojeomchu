@@ -58,6 +58,7 @@
             <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="12" required></div>
             <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="12" required></div>
           </div>
+          <p id="lunch-averages" class="field-note" role="status"></p>
           <div id="lunch-band" class="band-attachment"></div>
           <div class="copy-actions">
             <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
@@ -92,6 +93,7 @@
         <ul id="staff-name-options"></ul>
         <button id="staff-name-more" class="quiet" type="button" hidden>제안 더 보기</button>
       </section>
+      <p id="staff-live-total" class="field-note" role="status"></p>
       <div class="staff-actions">
         <p id="staff-status" class="feedback" role="status"></p>
         <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
@@ -209,7 +211,9 @@
           <details class="accordion closing-section" open>
             <summary>매출</summary>
             <div id="monthly-sales-fields" class="accordion-body monthly-rows"></div>
+            <p class="field-note accordion-body">매출·할인·결제 금액으로 계산한 값은 빈칸에 표시됩니다. 금액이 없으면 0을 입력하세요.</p>
           </details>
+          <p id="monthly-quantity-total" class="field-note" role="status"></p>
           <div id="monthly-menu-fields" class="closing-fields"></div>
           <div class="copy-actions"><a class="quiet" href="#monthly-copy-card">복사 문안 보기 ↓</a></div>
         </div>

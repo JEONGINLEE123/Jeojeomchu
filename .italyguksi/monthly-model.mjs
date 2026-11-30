@@ -1,3 +1,5 @@
+import { calculatePayments } from './sales-calculation.mjs';
+
 export const monthlySalesFields = [
   ['gross', '총매출'], ['net', '순매출'], ['card', '카드'],
   ['cash', '현금'], ['easy-pay', '간편결제'], ['discount', '할인'],
@@ -75,8 +77,9 @@ export const isMonthlyPeriod = month => /^20\d\d-(0[1-9]|1[0-2])$/.test(month);
 const numberFormat = new Intl.NumberFormat('ko-KR');
 const paymentLabels = ['카   드', '현   금', '간편결제', '할   인'];
 
-export function formatMonthlyClose(month, fields) {
-  const value = key => fields[key] === undefined || fields[key] === '' ? '' : ' ' + numberFormat.format(Number(fields[key]));
+export function formatMonthlyClose(month, fields, calculated = monthlyPayments(fields)) {
+  const value = key => calculated[key] === undefined || calculated[key] === ''
+    ? '' : ' ' + numberFormat.format(Number(calculated[key]));
   const sales = monthlySalesFields.map(([key, label], index) => {
     const name = index < 2 ? '• ' + label : '               ' + paymentLabels[index - 2];
     return name + ' :' + value(key);
@@ -84,4 +87,8 @@ export function formatMonthlyClose(month, fields) {
   const menus = monthlyMenu.map(([title, items]) =>
     ['[' + title + ']', ...items.map(([key, label]) => label + ':' + value(key))].join('\n'));
   return ['이태리국시 대전점 ' + Number(month.slice(5)) + '월 월말정산입니다.\n' + sales.join('\n'), ...menus].join('\n\n');
+}
+
+export function monthlyPayments(fields) {
+  return calculatePayments(fields, 'easy-pay');
 }
