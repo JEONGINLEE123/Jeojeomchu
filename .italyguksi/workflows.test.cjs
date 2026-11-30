@@ -74,12 +74,14 @@ test('a daily snapshot restores the same records to a new directory', async () =
 
 test('Gemini response maps the two printed option labels and drops the unsplit total', async () => {
   const old = global.fetch, key = process.env.GEMINI_API_KEY;
+  const openAIKey = process.env.OPENAI_API_KEY;
   const values = [
     { key: 'pasta-jangjorim-spicy', value: '24', sourceLabel: '안맵게', rowBox: [720, 100, 740, 800] },
     { key: 'pasta-jangjorim-mild', value: '18', sourceLabel: '기본(매콤)' },
     { key: 'pasta-jangjorim-mild', value: '42', sourceLabel: '장조림버터파스타' },
   ];
   try {
+    delete process.env.OPENAI_API_KEY;
     process.env.GEMINI_API_KEY = 'test';
     global.fetch = async (url, options) => {
       assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
@@ -96,5 +98,50 @@ test('Gemini response maps the two printed option labels and drops the unsplit t
     global.fetch = old;
     if (key === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = key;
+    if (openAIKey !== undefined) process.env.OPENAI_API_KEY = openAIKey;
   }
+});
+
+test('GPT photo reader uses the Responses API and never sends a changed provider or retries through Claude', async t => {
+  const before = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'test-secret';
+  t.after(() => {
+    if (before === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = before;
+  });
+  const { photoProvider, readClosingPhoto } = require('./photo-reader');
+  assert.equal(photoProvider(), 'openai');
+
+  const image = '/9j/2Q==';
+  let incomplete = false;
+  const fetch = t.mock.method(global, 'fetch', async (url, request) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    assert.equal(request.headers.Authorization, 'Bearer test-secret');
+    const body = JSON.parse(request.body);
+    assert.equal(body.model, 'gpt-6.2-sol');
+    assert.equal(body.store, false);
+    assert.deepEqual(body.input[0].content[1], { type: 'input_image', image_url: 'data:image/jpeg;base64,' + image, detail: 'high' });
+    assert.equal(body.text.format.strict, true);
+    assert.deepEqual(body.text.format.schema.properties.values.items.required, ['key', 'value', 'sourceLabel', 'rowBox']);
+    const values = [
+      { key: 'pasta-jangjorim-spicy', value: '24', sourceLabel: '안맵게', rowBox: [720, 100, 740, 800] },
+      { key: 'pasta-jangjorim-mild', value: '18', sourceLabel: '기본(매콤)', rowBox: [] },
+    ];
+    return Response.json({
+      status: incomplete ? 'incomplete' : 'completed',
+      output: [{ type: 'reasoning' }, { type: 'message', role: 'assistant', content: [
+        { type: 'output_text', text: JSON.stringify({ period: '2026-11', values }) },
+      ] }],
+    });
+  });
+  const request = { images: [image], provider: 'openai' };
+  assert.equal((await readClosingPhoto('monthly', { ...request, provider: 'claude' })).status, 409);
+  assert.equal(fetch.mock.callCount(), 0);
+  const result = await readClosingPhoto('monthly', request);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.record.fields, { 'pasta-jangjorim-spicy': '18', 'pasta-jangjorim-mild': '24' });
+  assert.deepEqual(result.record.evidence['pasta-jangjorim-mild'].box, [720, 100, 740, 800]);
+  incomplete = true;
+  assert.equal((await readClosingPhoto('monthly', request)).status, 503);
+  assert.equal(fetch.mock.callCount(), 2);
 });

@@ -97,8 +97,8 @@ export function initClosingPhoto({ byId, element, feedback }) {
     active = { mode, period, values, canReplace, onApply, turns: 0, providerRequest };
     providerRequest.then(provider => {
       if (active?.providerRequest !== providerRequest) return;
-      info.textContent = provider === 'gemini' ? 'Gemini로 사진을 읽습니다.' : provider === 'claude' ?
-        '현재 판독 서비스는 Claude입니다. 사진 읽기를 누르면 전송됩니다.' : '판독 서비스 연결을 확인해 주세요.';
+      const providerName = { openai: 'OpenAI GPT‑6.2 Sol', gemini: 'Gemini', claude: 'Claude' }[provider];
+      info.textContent = providerName ? '사진 읽기를 누르면 ' + providerName + '에 전송됩니다.' : '판독 서비스 연결을 확인해 주세요.';
     });
     byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심매출' : '마감정산') + ' 사진 업로드';
     byId('photo-period').textContent = '입력 대상 ' + period;
@@ -251,6 +251,10 @@ export function initClosingPhoto({ byId, element, feedback }) {
       if (active !== context) return;
       if (response.status === 401) {
         location.assign('/italyguksi/');
+        return;
+      }
+      if (response.status === 409) {
+        feedback(status, '판독 서비스가 변경됐습니다. 창을 닫고 사진을 다시 선택해 주세요.', true);
         return;
       }
       if (!response.ok) throw new Error('Photo read failed');

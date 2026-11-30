@@ -6,12 +6,18 @@ const resultSchema = {
     period: { type: 'string' },
     values: {
       type: 'array', items: {
-        type: 'object', additionalProperties: false, required: ['key', 'value', 'sourceLabel'],
+        type: 'object', additionalProperties: false, required: ['key', 'value', 'sourceLabel', 'rowBox'],
         properties: { key: { type: 'string' }, value: { type: 'string' }, sourceLabel: { type: 'string' }, rowBox: { type: 'array', items: { type: 'integer' } } },
       },
     },
   },
 };
+
+function photoProvider() {
+  if (process.env.OPENAI_API_KEY?.trim()) return 'openai';
+  if (process.env.GEMINI_API_KEY) return 'gemini';
+  return process.env.ANTHROPIC_API_KEY ? 'claude' : null;
+}
 
 function isImage(data) {
   if (typeof data !== 'string' || data.length > 1_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return false;
@@ -34,6 +40,30 @@ function monthlyKey(key, sourceLabel) {
   return key;
 }
 
+async function openAIPhoto(images, instructions) {
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY.trim()}` },
+    signal: AbortSignal.timeout(90_000),
+    body: JSON.stringify({
+      model: 'gpt-6.2-sol', store: false, reasoning: { effort: 'low' }, max_output_tokens: 6500,
+      input: [{
+        role: 'user',
+        content: [
+          { type: 'input_text', text: instructions },
+          ...images.map(data => ({ type: 'input_image', image_url: `data:image/jpeg;base64,${data}`, detail: 'high' })),
+        ],
+      }],
+      text: { format: { type: 'json_schema', name: 'italyguksi_receipt', strict: true, schema: resultSchema } },
+    }),
+  });
+  if (!response.ok) { console.error('[ITALYGUKSI] OpenAI photo status:', response.status); return null; }
+  const result = await response.json();
+  if (result.status !== 'completed') return null;
+  return (result.output || []).filter(item => item.type === 'message' && item.role === 'assistant')
+    .flatMap(item => item.content || []).filter(part => part.type === 'output_text').map(part => part.text).join('');
+}
+
 async function geminiPhoto(images, instructions) {
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'POST',
@@ -52,7 +82,7 @@ async function geminiPhoto(images, instructions) {
   return content.filter(part => part.type === 'text').map(part => part.text).join('');
 }
 
-async function existingPhoto(images, instructions) {
+async function claudePhoto(images, instructions) {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -78,12 +108,14 @@ async function existingPhoto(images, instructions) {
   return result.stop_reason === 'end_turn' ? result.content?.find(block => block.type === 'text')?.text : null;
 }
 
+const readPhotoByProvider = { openai: openAIPhoto, gemini: geminiPhoto, claude: claudePhoto };
+
 async function readClosingPhoto(mode, body) {
   const { photoFields, photoMoney, photoValue } = await fieldsModule;
   if (!Object.hasOwn(photoFields, mode) || !Array.isArray(body?.images) || !body.images.length ||
       body.images.length > 5 || !body.images.every(isImage)) return { status: 400 };
-  const provider = process.env.GEMINI_API_KEY ? 'gemini' : 'claude';
-  if (provider === 'claude' && !process.env.ANTHROPIC_API_KEY) return { status: 503 };
+  const provider = photoProvider();
+  if (!provider) return { status: 503 };
   if (body.provider && body.provider !== provider) return { status: 409 };
   const definitions = photoFields[mode];
   const monthly = mode === 'monthly';
@@ -112,12 +144,12 @@ async function readClosingPhoto(mode, body) {
     'sourceLabel에는 숫자와 같은 줄에 실제로 인쇄된 항목명을 적는다. 양식의 이름으로 고쳐 쓰지 않는다. 바로 앞이나 다음 줄의 G/ 접두어를 가져오지 않는다.',
     '매출 기간이 한 달 전체라면 일자 없이 월만 쓴다. 하루치 자료에서 명시된 일자를 월로 바꾸거나 그 반대로 바꾸지 않는다.',
     '조회기간이 20261101 - 20261130처럼 월 첫날부터 말일까지 명시되면 period는 2026-11이다.',
-    '월말 메뉴의 옵션이나 와인 또는 혼동되는 행은 첫 전체 이미지 기준 원문 행을 감싸는 rowBox [위,왼쪽,아래,오른쪽](0~1000)를 함께 반환한다. 상품명과 수량을 모두 포함한다.',
+    '월말 메뉴의 옵션이나 와인 또는 혼동되는 행의 위치를 확인할 수 있으면 첫 전체 이미지 기준 원문 행을 감싸는 rowBox [위,왼쪽,아래,오른쪽](0~1000)를 반환한다. 상품명과 수량을 모두 포함한다. 위치를 확인하기 어렵거나 필요 없는 항목의 rowBox는 빈 배열로 반환한다.',
     ...(mode === 'lunch' ? ['점심 판매 화면에서는 실매출을 점심 매출로 읽는다. 거래 건수로 인원이나 테이블 수를 추정하지 않는다.'] : []),
     ...rules, '각 품목은 자신의 줄에 보이는 값만 읽는다. 제출 직전에 일치하는 줄을 빠뜨리지 않았는지 확인한다.', labels,
   ].join('\n');
 
-  const output = process.env.GEMINI_API_KEY ? await geminiPhoto(body.images, instructions) : await existingPhoto(body.images, instructions);
+  const output = await readPhotoByProvider[provider](body.images, instructions);
   if (!output) return { status: 503 };
   const { period, values } = JSON.parse(output);
   if (!Array.isArray(values)) return { status: 503 };
@@ -141,4 +173,4 @@ async function readClosingPhoto(mode, body) {
   return { status: 200, record: { period: sourcePeriod, fields, evidence } };
 }
 
-module.exports = { readClosingPhoto };
+module.exports = { photoProvider, readClosingPhoto };

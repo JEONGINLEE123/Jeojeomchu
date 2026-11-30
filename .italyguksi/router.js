@@ -4,7 +4,7 @@ const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
 const { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
-const { readClosingPhoto } = require('./photo-reader');
+const { photoProvider, readClosingPhoto } = require('./photo-reader');
 
 const router = express.Router();
 const base = '/italyguksi';
@@ -120,7 +120,7 @@ router.get('/monthly.js', (_req, res) => page(res, 'monthly.js'));
 router.get('/monthly-model.mjs', (_req, res) => page(res.type('js'), 'monthly-model.mjs'));
 router.get('/photo-fields.mjs', (_req, res) => page(res.type('js'), 'photo-fields.mjs'));
 router.get('/photo-import.js', (_req, res) => page(res, 'photo-import.js'));
-router.get('/sales/photo-provider', (_req, res) => res.json({ provider: process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : null }));
+router.get('/sales/photo-provider', (_req, res) => res.json({ provider: photoProvider() }));
 router.post('/sales/photo/:mode', express.json({ limit: '6mb' }), async (req, res) => {
   try {
     const { status, record } = await readClosingPhoto(req.params.mode, req.body);
