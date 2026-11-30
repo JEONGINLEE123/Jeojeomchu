@@ -11,9 +11,47 @@ import { initBandShare } from './band-share.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
+const emptyClosing = '[[],[],[]]';
+const workTime = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'short', timeZone: 'Asia/Seoul' });
 const dateInput = byId('work-date');
 const todayLabel = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
 const today = () => todayLabel.format();
+let overview;
+let overviewRequest;
+const overviewStatus = byId('daily-overview');
+
+function renderOverview() {
+  if (!overview || overview.day !== today()) return;
+  const { lunchAt, closingAt, draftAt, pendingOrders } = overview;
+  const local = state.closing[overview.day];
+  const closing = draftAt ? '마감 공유 초안' : closingAt ? '마감 저장 ' + workTime.format(new Date(closingAt)) :
+    local && draftSignature(local) !== emptyClosing ? '마감 작성 중' : '마감 미작성';
+  const text = [
+    lunchAt ? '점심 저장 ' + workTime.format(new Date(lunchAt)) : '점심 미저장',
+    '발주 대기 ' + pendingOrders + '품목',
+    closing,
+  ].join(' · ');
+  if (overviewStatus.textContent !== text) overviewStatus.textContent = text;
+}
+
+function refreshOverview() {
+  if (document.hidden || overviewRequest) return;
+  const day = today();
+  overviewRequest = (async () => {
+    try {
+      const response = await fetch('/italyguksi/overview/' + day);
+      if (!response.ok) throw new Error();
+      const summary = await response.json();
+      if (day !== today()) return;
+      overview = { ...summary, day };
+      renderOverview();
+    } catch {
+      overviewStatus.textContent = '오늘 업무 상태를 확인하지 못했습니다.';
+    } finally {
+      overviewRequest = null;
+    }
+  })();
+}
 let state = { catalog: {}, orderDrafts: {}, closing: {}, lunchDrafts: {} };
 
 function storageError() {
@@ -35,6 +73,7 @@ function save() {
   } catch {
     storageError();
   }
+  renderOverview();
 }
 
 function element(tag, className, text) {
@@ -52,7 +91,7 @@ const legacy = !state.sharedOrdersImported && Object.values(state.catalog || {})
   ? { catalog: state.catalog, drafts: state.orderDrafts }
   : null;
 const orders = initOrders({
-  byId, today, date: () => date, element, legacy,
+  byId, today, date: () => date, element, legacy, onActivity: refreshOverview,
   imported() {
     state.sharedOrdersImported = true;
     save();
@@ -84,7 +123,7 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty('--task-menu-height', height + 'px');
 }).observe(taskMenu);
 
-function switchView(next) {
+function switchView(next, chosenDate) {
   const orderNote = byId('storage-note');
   const scrolled = taskMenu.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(taskMenu).top) + 1;
   const ordering = next === 'orders';
@@ -94,7 +133,8 @@ function switchView(next) {
   byId('date-control').hidden = !usesWorkDate;
   byId('order-workspace').hidden = !ordering;
   if (usesWorkDate) {
-    date = next === 'staff' ? dates.staff || today() : dates[ordering ? 'orders' : 'closing'];
+    date = chosenDate || dates[next] || today();
+    if (chosenDate) rememberDate();
     dateInput.value = date;
   }
   document.querySelectorAll('[data-view]').forEach(button => {
@@ -102,6 +142,7 @@ function switchView(next) {
     button.setAttribute('aria-pressed', active);
     byId(button.dataset.view).hidden = !active;
   });
+  updateWorkDateNote();
   if (next === 'lunch' || next === 'closing') renderSalesView();
   if (ordering) {
     orders.render();
@@ -117,16 +158,27 @@ function switchView(next) {
   if (scrolled) byId(next).scrollIntoView({ block: 'start' });
 }
 
-function selectDate(next, refresh = true) {
-  date = next;
-  dateInput.value = date;
-  const dateKey = view === 'staff' ? 'staff' : view === 'orders' ? 'orders' : 'closing';
-  dates[dateKey] = date;
+function rememberDate() {
+  dates[view] = date;
   state.lastUsedOn = today();
   state.dates = dates;
   save();
+}
+
+function updateWorkDateNote() {
+  const note = byId('work-date-note');
+  note.hidden = byId('date-control').hidden || date === today();
+  if (!note.hidden) note.textContent = '선택한 업무 날짜: ' + date + ' · 오늘 날짜로 돌아가려면 ‘오늘’을 누르세요.';
+}
+
+function selectDate(next, refresh = true) {
+  date = next;
+  dateInput.value = date;
+  rememberDate();
+  updateWorkDateNote();
   byId('latest-closing-status').textContent = '';
   byId('closing-photo-status').textContent = '';
+  feedback(sharedClosingStatus, '');
   if (view === 'orders') {
     orders.render();
     orders.refresh(true);
@@ -154,6 +206,10 @@ const expanded = new Set(['shifts']);
 let report = 'sales';
 let savingLunch = false;
 let savingClosing = false;
+let sharingClosing = false;
+const shareClosingButton = byId('share-closing-draft');
+const loadClosingButton = byId('load-closing-draft');
+const sharedClosingStatus = byId('shared-closing-status');
 const salesByDate = new Map();
 function restoreClosing(day, record) {
   const stored = record.closing;
@@ -206,7 +262,10 @@ function feedback(node, message, error = false) {
 
 function renderSalesView(refresh = true) {
   if (view === 'lunch') renderLunch();
-  else renderClosing();
+  else {
+    feedback(sharedClosingStatus, '');
+    renderClosing();
+  }
   if (refresh) refreshSales(date);
 }
 
@@ -214,7 +273,10 @@ async function refreshSales(day) {
   const token = Symbol();
   salesReads.set(day, token);
   if (view === 'lunch') feedback(lunchStatus, '저장한 점심 매출을 확인하는 중입니다.');
-  if (view === 'closing') updateLunchSummary();
+  if (view === 'closing') {
+    updateLunchSummary();
+    updateSharedClosing();
+  }
   try {
     const { record } = await requestSales(day);
     if (salesReads.get(day) !== token) return;
@@ -234,7 +296,7 @@ async function refreshSales(day) {
     if (salesReads.get(day) !== token) return;
     salesReads.delete(day);
     if (day === date && view === 'lunch') feedback(lunchStatus, '저장된 점심 매출을 확인하지 못했습니다. 다시 열어 주세요.', true);
-    if (day === date && view === 'closing') updateLunchSummary();
+    if (day === date && view === 'closing') { updateLunchSummary(); updateSharedClosing(); }
   }
 }
 
@@ -310,6 +372,7 @@ byId('lunch-form').addEventListener('submit', async event => {
     if (state.lunchDrafts[day] === local) delete state.lunchDrafts[day];
     save();
     stored = true;
+    refreshOverview();
     const merged = formatLunch(day, record.lunch.fields);
     if (merged !== text && day === date && view === 'lunch') {
       renderLunch(); bandDraft = lunchBand.snapshot(merged);
@@ -522,7 +585,7 @@ function renderClosing() {
   const openLunch = element('button', 'quiet', '점심 매출 열기');
   openLunch.type = 'button';
   openLunch.addEventListener('click', () => {
-    switchView('lunch');
+    switchView('lunch', date);
     byId('lunchSales').focus();
   });
   lunch.append(lunchSummary, openLunch);
@@ -620,7 +683,18 @@ function updateLunchSummary() {
   }
 }
 
+function updateSharedClosing() {
+  const record = salesByDate.get(date);
+  const shared = record?.sharedDraft;
+  const busy = sharingClosing || savingClosing || salesReads.has(date);
+  if (sharingClosing && report === 'closing') byId('copy-report').disabled = true;
+  shareClosingButton.disabled = busy || date > today() || draftSignature(draft()) === emptyClosing;
+  loadClosingButton.disabled = busy || date > today();
+  loadClosingButton.textContent = shared ? '공유 초안 불러오기 · ' + workTime.format(new Date(shared.savedAt)) : '공유 초안 불러오기';
+}
+
 function updateClosing() {
+  updateSharedClosing();
   const current = reportDraft();
   const total = totals(current.fields);
   const difference = dinnerDifference(current.fields);
@@ -755,7 +829,7 @@ function updateReport() {
 }
 
 function closingCopyBlocked(fields) {
-  return (report === 'closing' && (date > today() || draftSignature(draft()) === '[[],[],[]]')) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
+  return (report === 'closing' && (sharingClosing || date > today() || draftSignature(draft()) === emptyClosing)) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
 }
 
 function selectReport(next) {
@@ -803,6 +877,7 @@ byId('copy-report').addEventListener('click', async event => {
     }
   }
   const final = kind === 'closing';
+  if (final && sharingClosing) return;
   const before = salesByDate.get(day);
   if (final && (!before || salesReads.has(day))) {
     if (salesReads.has(day)) feedback(status, '점심 매출을 확인 중입니다. 잠시 후 다시 눌러 주세요.');
@@ -816,14 +891,19 @@ byId('copy-report').addEventListener('click', async event => {
     feedback(status, '저장할 마감정산 문안을 입력해 주세요.', true);
     return;
   }
+  const sharedVersion = before?.sharedDraft?.savedAt || null;
+  if (final && sharedVersion && draft().sharedVersion !== sharedVersion &&
+      !window.confirm('다른 기기에서 공유한 마감 초안이 있습니다. 지금 화면의 내용으로 마감하고 공유 초안을 닫을까요?')) return;
   const bandDraft = kind !== 'event' ? closingBand.snapshot(text) : null;
   const completeCopy = final ? prepareSavedCopy() : null;
   let clipboard = final ? null : copyText(text);
   let saved = false;
   let conflict = false;
+  let draftConflict = false;
   if (final) {
     savingClosing = true;
     updateClosingPhoto();
+    updateSharedClosing();
     button.disabled = true;
     feedback(status, '마감정산을 저장하는 중입니다.');
     try {
@@ -832,6 +912,7 @@ byId('copy-report').addEventListener('click', async event => {
         draft: reportDraft(),
         lunchVersion: before.lunch?.savedAt || null,
         closingVersion: draft().version || null,
+        sharedDraftVersion: sharedVersion,
       });
       salesReads.delete(day);
       salesByDate.set(day, { ...record, previousClose: record.previousClose ?? salesByDate.get(day)?.previousClose });
@@ -841,11 +922,14 @@ byId('copy-report').addEventListener('click', async event => {
         return;
       }
       conflict = code === 409;
+      draftConflict = conflict && sharedVersion !== (record.sharedDraft?.savedAt || null);
       saved = !conflict;
       if (conflict) completeCopy(null);
       if (saved) {
         state.closing[day].version = record.closing.savedAt;
+        delete state.closing[day].sharedVersion;
         save();
+        refreshOverview();
         clipboard = completeCopy(record.closing.report);
       }
     } catch {
@@ -853,6 +937,7 @@ byId('copy-report').addEventListener('click', async event => {
     } finally {
       savingClosing = false;
       updateClosingPhoto();
+      if (view === 'closing') updateSharedClosing();
       button.disabled = closingCopyBlocked(reportDraft().fields);
     }
   }
@@ -860,12 +945,13 @@ byId('copy-report').addEventListener('click', async event => {
   if (view !== 'closing' || day !== date || kind !== report) return;
   if (conflict) {
     const current = salesByDate.get(day);
-    if (current.closing && window.confirm('다른 마감 저장본이 있습니다. 이 기기의 초안을 서버 기록으로 바꿔 확인할까요?')) {
+    if (!draftConflict && current.closing && window.confirm('다른 마감 저장본이 있습니다. 이 기기의 초안을 서버 기록으로 바꿔 확인할까요?')) {
       restoreClosing(day, current);
       renderClosing();
     }
     updateClosing();
-    feedback(status, '다른 기기에서 점심 매출 또는 마감정산을 저장했습니다. 최신 수치와 문안을 확인하고 다시 눌러 주세요.', true);
+    feedback(status, draftConflict ? '다른 기기에서 공유 초안을 변경했습니다. 내용을 확인한 뒤 다시 눌러 주세요.' :
+      '다른 기기에서 점심 매출 또는 마감정산을 저장했습니다. 최신 수치와 문안을 확인하고 다시 눌러 주세요.', true);
     return;
   }
   if (!copied) {
@@ -886,6 +972,118 @@ function draftSignature(value) {
   return JSON.stringify([fields, value.entries.map(present).filter(entry => entry.length), present(value.edits)]);
 }
 
+shareClosingButton.addEventListener('click', async () => {
+  const day = date;
+  const current = draft();
+  const fingerprint = draftSignature(current);
+  if (sharingClosing || savingClosing || day > today() || fingerprint === emptyClosing) return;
+  const snapshot = structuredClone(current);
+  const payload = {
+    draft: snapshot,
+    version: current.sharedVersion || null,
+    closingVersion: current.version || null,
+  };
+  sharingClosing = true;
+  updateSharedClosing();
+  feedback(sharedClosingStatus, '공유 초안을 저장하는 중입니다.');
+  const stillEditing = () => date === day && view === 'closing';
+  const receive = result => {
+    if (!result.record) return;
+    salesReads.delete(day);
+    salesByDate.set(day, { ...result.record, previousClose: result.record.previousClose ?? salesByDate.get(day)?.previousClose });
+  };
+  try {
+    let result = await requestSales(day + '/draft', payload);
+    receive(result);
+    if (result.status === 409 && stillEditing() && draft() === current && draftSignature(current) === fingerprint &&
+        payload.closingVersion === (result.record?.closing?.savedAt || null) &&
+        window.confirm('다른 기기에서 공유 초안을 저장했습니다. 이 기기의 입력으로 공유 초안을 교체할까요?')) {
+      result = await requestSales(day + '/draft', { ...payload, version: result.record.sharedDraft?.savedAt || null });
+      receive(result);
+    }
+    if (result.status === 200 && state.closing[day] === current) {
+      current.sharedVersion = result.record.sharedDraft.savedAt;
+      save();
+      refreshOverview();
+    }
+    if (!stillEditing()) return;
+    const success = result.status === 200;
+    feedback(sharedClosingStatus, success ? '공유 초안을 저장했습니다. 다른 기기에서 이어서 작성할 수 있습니다.' :
+      result.status === 409 ? '공유 초안이나 마감 저장본이 바뀌었습니다. 최신 내용을 확인해 주세요.' :
+      '공유할 내용을 먼저 입력해 주세요.', !success);
+  } catch {
+    if (stillEditing()) feedback(sharedClosingStatus, '초안을 공유하지 못했습니다. 다시 시도해 주세요.', true);
+  } finally {
+    sharingClosing = false;
+    if (view === 'closing') {
+      updateSharedClosing();
+      byId('copy-report').disabled = savingClosing || closingCopyBlocked(reportDraft().fields);
+    }
+  }
+});
+
+loadClosingButton.addEventListener('click', async () => {
+  const day = date;
+  const loaded = await refreshSales(day);
+  if (day !== date || view !== 'closing') return;
+  if (!loaded) {
+    feedback(sharedClosingStatus, '공유 초안을 확인하지 못했습니다. 다시 시도해 주세요.', true);
+    return;
+  }
+  const shared = salesByDate.get(day)?.sharedDraft;
+  if (!shared) {
+    feedback(sharedClosingStatus, '이 날짜에 공유된 초안이 없습니다.');
+    return;
+  }
+  const current = draftSignature(draft());
+  if (current !== emptyClosing && current !== draftSignature(shared.draft) &&
+      !window.confirm('이 기기에 입력한 내용을 공유 초안으로 바꿀까요?')) return;
+  state.closing[date] = {
+    ...structuredClone(shared.draft), version: shared.closingVersion, sharedVersion: shared.savedAt,
+  };
+  save();
+  renderClosing();
+  feedback(sharedClosingStatus, '공유 초안을 불러왔습니다.');
+});
+
+const savedClosingReview = byId('saved-closing-review');
+let reviewedClosing;
+byId('copy-saved-closing').addEventListener('click', async () => {
+  const field = byId('saved-closing-text');
+  const copied = await copyText(field.value);
+  if (!savedClosingReview.open) return;
+  if (!copied) { field.focus(); field.select(); }
+  feedback(byId('saved-closing-status'), copied ? '문안을 복사했습니다.' : '선택된 문안을 기기 메뉴에서 복사하세요.');
+});
+savedClosingReview.addEventListener('close', async () => {
+  const reviewed = reviewedClosing;
+  reviewedClosing = null;
+  if (!reviewed || date !== reviewed.day || view !== 'closing') return;
+  const { record, day } = reviewed;
+  if (savedClosingReview.returnValue === 'carry') {
+    const loaded = await refreshSales(day);
+    if (day !== date || view !== 'closing' || savingClosing || sharingClosing) return;
+    if (!loaded && !salesByDate.has(day)) {
+      feedback(byId('latest-closing-status'), '현재 초안을 확인하지 못했습니다. 다시 시도해 주세요.', true);
+      return;
+    }
+    state.closing[day] = carryClosingTemplate(day, draft(), record);
+    save();
+    renderClosing();
+    selectReport('closing');
+    feedback(byId('latest-closing-status'), record.date + ' 마감에서 ' + day + ' 초안의 빈칸을 채웠습니다.');
+    return;
+  }
+  if (savedClosingReview.returnValue !== 'edit') return;
+  const existing = state.closing[record.date];
+  if (existing && draftSignature(existing) !== emptyClosing && draftSignature(existing) !== draftSignature(record.closing.draft) &&
+      !window.confirm('이 날짜에 기기 초안이 있습니다. 저장된 마감정산으로 바꿀까요?')) return;
+  restoreClosing(record.date, record);
+  salesByDate.set(record.date, record);
+  selectDate(record.date);
+  selectReport('closing');
+});
+
 byId('latest-closing').addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = byId('latest-closing-status');
@@ -894,21 +1092,19 @@ byId('latest-closing').addEventListener('click', async event => {
   button.disabled = true;
   feedback(status, '최근 마감정산을 불러오는 중입니다.');
   try {
-    const [{ record }, loaded] = await Promise.all([
-      requestSales('latest?before=' + encodeURIComponent(day)),
-      refreshSales(day),
-    ]);
+    const { record } = await requestSales('latest?before=' + encodeURIComponent(day));
     if (day !== date || view !== 'closing' || savingClosing) return;
-    if (!loaded && !salesByDate.has(day)) throw new Error('Current closing has not loaded');
     if (!record) {
       feedback(status, '선택한 날짜보다 앞서 저장된 마감정산이 없습니다.');
       return;
     }
-    state.closing[day] = carryClosingTemplate(day, draft(), record);
-    save();
-    renderClosing();
-    selectReport('closing');
-    feedback(status, record.date + ' 마감을 바탕으로 ' + day + ' 초안을 채웠습니다.');
+    reviewedClosing = { record, day };
+    byId('saved-closing-date').textContent = record.date + ' 업무일';
+    byId('saved-closing-text').value = record.closing.report;
+    feedback(byId('saved-closing-status'), '');
+    feedback(status, '');
+    savedClosingReview.returnValue = '';
+    savedClosingReview.showModal();
   } catch {
     if (day === date && view === 'closing') feedback(status, '최근 마감정산을 불러오지 못했습니다. 다시 시도해 주세요.', true);
   } finally {
@@ -917,8 +1113,13 @@ byId('latest-closing').addEventListener('click', async event => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && (view === 'lunch' || view === 'closing')) refreshSales(date);
+  if (document.hidden) return;
+  refreshOverview();
+  if (view === 'lunch' || view === 'closing') refreshSales(date);
 });
 
+window.setInterval(refreshOverview, 12000);
+updateWorkDateNote();
+refreshOverview();
 orders.render();
 orders.refresh(true);

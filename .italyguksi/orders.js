@@ -7,6 +7,9 @@ const categories = [
 ];
 const endpoint = '/italyguksi/orders';
 const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
+const receiptTime = new Intl.DateTimeFormat('ko-KR', {
+  dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Seoul',
+});
 const quantityFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 });
 const searchKey = text => text.normalize('NFKC').toLowerCase().replace(/[\s,·._-]+/g, '');
 
@@ -25,7 +28,7 @@ function quantitySummary(items) {
   return values.length ? (counted === items.length ? '수량 ' : '합산 가능한 수량 ') + values.join(' / ') : '';
 }
 
-export function initOrders({ byId, today, date, element, legacy, imported }) {
+export function initOrders({ byId, today, date, element, legacy, imported, onActivity }) {
   const categoriesNode = byId('categories');
   const searchInput = byId('item-search');
   const searchResults = byId('search-results');
@@ -34,6 +37,12 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   const clearSearch = byId('clear-search');
   const finishButton = byId('finish-order');
   const orderCount = byId('order-count');
+  const reviewDialog = byId('order-review');
+  const history = byId('order-history');
+  const retryHistory = byId('refresh-history');
+  const historyNodes = new Map();
+  let review;
+  let reviewing = false;
   const status = byId('order-status');
   const dialog = byId('edit-item');
   const editName = byId('item-name');
@@ -47,7 +56,9 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   let loadedDay;
   let historyState = 'loading';
   let historyTotal = 0;
-  let historyRequest = 0;
+  let historyLoading = false;
+  let historyLatest = null;
+  let historyCursor = null;
   let editing;
   let sending = false;
   let statusDate = '';
@@ -80,6 +91,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
         if (current.quantity === edit.quantity) delete pending[key];
         else current.previous = edit.quantity;
         persist();
+        if (edit.day === today()) onActivity();
       }
     })();
     inFlight.set(key, job);
@@ -200,8 +212,8 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       const edit = pending[date() + '/' + id];
       row.delivery.textContent = edit ? (edit.conflict ? '서버 수량 ' + (edit.server || '빈칸') + ' · 충돌' : '저장 대기') : '';
     }
-    finishButton.disabled = sending || !totalPending || date() > today();
-    finishButton.textContent = sending ? '기록 저장 중…' : '발주완료';
+    finishButton.disabled = sending || reviewing || !totalPending || date() > today();
+    finishButton.textContent = sending ? '기록 저장 중…' : '발주 확인';
   }
 
   function itemRow(item, category, current, showCategory = false) {
@@ -391,93 +403,138 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     updateLastOrders();
   }
 
+  function orderItemsList(items) {
+    const list = element('ul', 'history-items');
+    for (const item of items) {
+      const row = element('li');
+      row.append(element('span', 'history-category', item.category), element('span', '', item.name),
+        element('strong', '', item.quantity));
+      list.append(row);
+    }
+    return list;
+  }
+
+  function historyRecord(record) {
+    const details = element('details', 'accordion history-record');
+    const summary = element('summary');
+    const title = element('span', 'history-record-title');
+    title.append(element('span', '', allDates.format(new Date(record.date + 'T00:00:00Z'))));
+    const time = new Date(record.savedAt);
+    if (Number.isFinite(time.getTime())) title.append(element('span', 'history-record-preview', receiptTime.format(time) + ' 저장'));
+    const names = record.items.slice(0, 3).map(item => item.name).join(', ');
+    title.append(element('span', 'history-record-preview', names + (record.items.length > 3 ? ' 외 ' + (record.items.length - 3) + '개' : '')));
+    summary.append(title, element('span', 'category-count', record.items.length + '개 품목'));
+    details.append(summary);
+    const breakdown = quantitySummary(record.items);
+    if (breakdown) details.append(element('p', 'field-note history-quantity', breakdown));
+    details.append(orderItemsList(record.items));
+    return details;
+  }
+
   function renderHistory() {
-    const history = byId('order-history');
-    const historyStatus = byId('history-status');
+    const status = byId('history-status');
     const sorted = sortedRecords();
-    const recent = sorted;
-    byId('more-history').hidden = sorted.length >= historyTotal;
-    byId('more-history').disabled = historyState === 'loading';
-    historyStatus.classList.toggle('error', historyState === 'error');
-    if (historyState === 'loading') historyStatus.textContent = '발주 기록을 불러오는 중입니다.';
-    if (historyState === 'error') historyStatus.textContent = '발주 기록을 불러오지 못했습니다. 새로고침해 주세요.';
-    if (historyState === 'ready') historyStatus.textContent = sorted.length ? '총 ' + historyTotal + '건' : '아직 완료한 발주가 없습니다.';
-    history.replaceChildren(...recent.map(record => {
-      const details = element('details', 'accordion history-record');
-      const summary = element('summary');
-      summary.append(element('span', '', allDates.format(new Date(record.date + 'T00:00:00Z'))),
-        element('span', 'category-count', record.items.length + '개 품목'));
-      const items = element('ul', 'history-items');
-      record.items.forEach(item => {
-        const row = element('li');
-        row.append(element('span', 'history-category', item.category), element('span', '', item.name),
-          element('strong', '', item.quantity));
-        items.append(row);
-      });
-      details.append(summary);
-      const breakdown = quantitySummary(record.items);
-      if (breakdown) details.append(element('p', 'field-note history-quantity', breakdown));
-      details.append(items);
-      return details;
-    }));
+    const more = byId('more-history');
+    more.hidden = sorted.length >= historyTotal || !historyCursor;
+    more.disabled = historyLoading;
+    retryHistory.hidden = historyState !== 'error';
+    retryHistory.disabled = historyLoading;
+    const message = historyState === 'error' ? '발주 기록을 갱신하지 못했습니다.' :
+      historyState === 'loading' ? '발주 기록을 불러오는 중입니다.' :
+      sorted.length ? '총 ' + historyTotal + '건' : '아직 완료한 발주가 없습니다.';
+    if (status.textContent !== message) status.textContent = message;
+    status.classList.toggle('error', historyState === 'error');
+    for (const [id, node] of historyNodes) {
+      if (records.has(id)) continue;
+      node.remove();
+      historyNodes.delete(id);
+    }
+    sorted.forEach((record, index) => {
+      let node = historyNodes.get(record.id);
+      if (!node) {
+        node = historyRecord(record);
+        historyNodes.set(record.id, node);
+      }
+      if (history.children[index] !== node) history.insertBefore(node, history.children[index] || null);
+    });
   }
 
   async function load(more = false) {
-    const token = ++historyRequest;
-    historyState = 'loading';
-    byId('refresh-history').disabled = true;
+    if (historyLoading) return;
+    const after = more ? historyCursor : null;
+    const since = !after && historyLatest;
+    const query = after ? '?after=' + encodeURIComponent(after) : since ? '?since=' + encodeURIComponent(since) : '';
+    historyLoading = true;
     renderHistory();
     try {
-      const after = more === true && sortedRecords().at(-1)?.id;
-      const response = await fetch(endpoint + '/history' + (after ? '?after=' + encodeURIComponent(after) : ''));
-      if (response.status === 401) {
-        location.assign('/italyguksi/');
-        return;
-      }
+      const response = await fetch(endpoint + '/history' + query);
+      if (response.status === 401) { location.assign('/italyguksi/'); return; }
       if (!response.ok) throw new Error();
       const page = await response.json();
-      if (token !== historyRequest) return;
-      if (!after) records.clear();
-      page.records.forEach(record => records.set(record.id, record));
+      if (!after && !page.incremental) records.clear();
+      for (const record of page.records) records.set(record.id, record);
+      if (!page.incremental) historyCursor = page.records.at(-1)?.id || null;
+      if (!after) historyLatest = page.latest;
       historyTotal = page.total;
       historyState = 'ready';
     } catch {
       historyState = 'error';
     } finally {
-      byId('refresh-history').disabled = false;
+      historyLoading = false;
       updateLastOrders();
       renderHistory();
     }
   }
 
   finishButton.addEventListener('click', async () => {
+    if (reviewing || sending) return;
     const day = date();
-    for (const edit of quantityEdits.values()) edit.flush();
-    await Promise.all(pendingFor(day).map(([key]) => transmit(key)));
-    if (date() !== day || sending) return;
-    if (pendingFor(day).length) { announce('미전송 수량을 먼저 확인해 주세요.', true); return; }
-    const items = [];
-    for (const category of categories) {
-      for (const item of catalog(category)) {
-        const value = shared.items[item.id];
-        const quantity = value?.quantity?.trim();
-        if (isOrderQuantity(quantity) && !value.saved) items.push({ ...item, category, quantity });
+    reviewing = true;
+    updateOrderSummary();
+    try {
+      for (const edit of quantityEdits.values()) edit.flush();
+      await Promise.all(pendingFor(day).map(([key]) => transmit(key)));
+      if (date() !== day || byId('order-workspace').hidden) return;
+      if (pendingFor(day).length) { announce('미전송 수량을 먼저 확인해 주세요.', true); return; }
+      const items = [];
+      for (const category of categories) {
+        for (const item of catalog(category)) {
+          const value = shared.items[item.id];
+          const quantity = value?.quantity?.trim();
+          if (isOrderQuantity(quantity) && !value.saved) items.push({ ...item, category, quantity });
+        }
       }
+      if (!items.length) return;
+      if (items.length > 500) {
+        announce('한 번에 500개 품목까지 완료할 수 있습니다. 품목을 나눠서 저장하세요.', true);
+        return;
+      }
+      review = { id: crypto.randomUUID(), date: day, items };
+      byId('order-review-date').textContent = allDates.format(new Date(day + 'T00:00:00Z')) + ' · ' + items.length + '개 품목';
+      byId('order-review-items').replaceChildren(orderItemsList(items));
+      reviewDialog.returnValue = '';
+      reviewDialog.showModal();
+    } finally {
+      reviewing = false;
+      updateOrderSummary();
     }
-    if (!items.length) return;
-    if (items.length > 500) {
-      announce('한 번에 500개 품목까지 완료할 수 있습니다. 품목을 나눠서 저장하세요.', true);
-      return;
-    }
+  });
+
+  reviewDialog.addEventListener('close', async () => {
+    const order = review;
+    review = null;
+    if (reviewDialog.returnValue !== 'confirm' || !order || date() !== order.date || sending) return;
     sending = true;
     announce('');
     render();
     try {
-      const result = await change(day, { action: 'finish', order: { id: crypto.randomUUID(), date: day, items } });
+      const result = await change(order.date, { action: 'finish', order });
       if (!result) return;
       const { completed } = result;
+      if (!records.has(completed.id)) historyTotal += 1;
       records.set(completed.id, completed);
-      announce(completed.items.length + '개 품목의 발주 기록을 저장했습니다.', false, day);
+      announce(completed.items.length + '개 품목의 발주 기록을 저장했습니다.', false, order.date);
+      onActivity();
       renderHistory();
     } finally {
       sending = false;
@@ -504,7 +561,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     dialog.close();
     change(editing.day, { action: 'remove', category: editing.category, id: editing.item.id });
   });
-  byId('refresh-history').addEventListener('click', load);
+  retryHistory.addEventListener('click', () => load());
   function updateSearch() {
     const pinned = searchBar.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(searchBar).top) + 1;
     render();
@@ -541,6 +598,11 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     sync.refresh(true);
   });
 
+  function pollHistory() {
+    if (!document.hidden && !byId('history').hidden) load();
+  }
+  window.setInterval(pollHistory, 12000);
+  window.addEventListener('focus', pollHistory);
   function poll() {
     if (document.hidden || byId('order-workspace').hidden) return;
     for (const [key, edit] of pendingFor(date())) if (!edit.conflict && !quantityEdits.has(key)) transmit(key);
@@ -553,6 +615,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       for (const edit of quantityEdits.values()) edit.flush();
     } else {
       poll();
+      pollHistory();
     }
   });
 

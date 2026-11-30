@@ -34,6 +34,35 @@ test('lunch merges independent fields and rejects changes to the same field', as
   assert.equal((await save('lunchTables', '9')).status, 409);
 });
 
+test('closing handoff stays separate, detects other editors and clears on final save', async () => {
+  await sandbox;
+  const day = '2026-11-24';
+  const draft = { fields: { dinnerSales: '46000', lunchSales: '20000' }, entries: [],
+    edits: { closing: '직원 메모' }, editBases: { closing: '기존 문안' } };
+  const body = { draft, version: null, closingVersion: null };
+  const first = await records.shareClosingDraft(day, body);
+  assert.equal(first.status, 200);
+  assert.equal(first.record.closing, undefined);
+  assert.equal(first.record.sharedDraft.draft.fields.lunchSales, undefined);
+  assert.equal(first.record.sharedDraft.draft.editBases.closing, '기존 문안');
+  assert.deepEqual(await records.shareClosingDraft(day, body), first);
+
+  const next = { ...draft, fields: { dinnerSales: '50000' } };
+  assert.equal((await records.shareClosingDraft(day, { ...body, draft: next })).status, 409);
+  const updated = await records.shareClosingDraft(day, { ...body, version: first.record.sharedDraft.savedAt, draft: next });
+  assert.equal(updated.status, 200);
+  const { sharedDraft } = await records.readDay(day);
+  assert.equal(sharedDraft.draft.fields.dinnerSales, '50000');
+  const final = { draft: next, report: '마감', lunchVersion: null, closingVersion: null };
+  assert.equal((await records.saveReport(day, 'closing', final)).status, 409);
+  assert.equal((await records.saveReport(day, 'closing', { ...final, sharedDraftVersion: first.record.sharedDraft.savedAt })).status, 409);
+  const completed = await records.saveReport(day, 'closing', { ...final, sharedDraftVersion: sharedDraft.savedAt });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.record.sharedDraft, undefined);
+  assert.equal(completed.record.closing.report, '마감');
+  assert.equal((await records.shareClosingDraft(day, body)).status, 409);
+});
+
 test('an empty closing never replaces a completed record', async () => {
   await sandbox;
   const day = '2026-11-22';

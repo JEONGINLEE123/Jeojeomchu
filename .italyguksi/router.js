@@ -2,7 +2,7 @@ const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
-const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport } = require('./sales-records');
+const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport, shareClosingDraft } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
 const { photoProvider, readClosingPhoto } = require('./photo-reader');
 
@@ -193,6 +193,25 @@ router.get('/sales/monthly-years', async (_req, res) => {
   try { res.json(await monthlyYears()); }
   catch { res.sendStatus(503); }
 });
+router.get('/overview/:day', async (req, res) => {
+  const { day } = req.params;
+  if (!validDate(day)) return res.sendStatus(400);
+  try {
+    const [sales, orders, { isOrderQuantity }] = await Promise.all([
+      readDay(day), readOrderWorkspace(day), import('./order-quantity.mjs'),
+    ]);
+    const pendingOrders = Object.values(orders.items).filter(item => !item.saved && isOrderQuantity(item.quantity)).length;
+    return res.json({
+      lunchAt: sales.lunch?.savedAt || null,
+      closingAt: sales.closing?.savedAt || null,
+      draftAt: sales.sharedDraft?.savedAt || null,
+      pendingOrders,
+    });
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot read daily overview:', error.message);
+    return res.sendStatus(503);
+  }
+});
 router.get('/sales/:day', async (req, res) => {
   if (!isDay(req.params.day)) return res.sendStatus(400);
   try {
@@ -204,9 +223,11 @@ router.get('/sales/:day', async (req, res) => {
 });
 router.put('/sales/:day/:type', express.json({ limit: '1mb' }), async (req, res) => {
   const { day, type } = req.params;
-  if (!validDate(day) || !['lunch', 'closing'].includes(type)) return res.sendStatus(400);
+  if (!validDate(day) || !['lunch', 'closing', 'draft'].includes(type)) return res.sendStatus(400);
   try {
-    const { status, record } = await saveReport(day, type, req.body);
+    const { status, record } = type === 'draft'
+      ? await shareClosingDraft(day, req.body)
+      : await saveReport(day, type, req.body);
     return res.status(status).json(record || null);
   } catch (error) {
     console.error('[ITALYGUKSI] Cannot save sales:', error.message);
@@ -248,9 +269,16 @@ router.post('/orders/read', async (_req, res) => {
 });
 router.get('/orders/history', async (req, res) => {
   try {
-    const rows = (await readOrders()).sort((a, b) => b.date.localeCompare(a.date) || b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id));
+    const rows = await readOrders();
+    const latest = rows.at(-1)?.id || null;
+    const total = rows.length;
+    if (typeof req.query.since === 'string') {
+      const index = rows.findIndex(row => row.id === req.query.since);
+      if (index >= 0) return res.json({ records: rows.slice(index + 1), total, latest, incremental: true });
+    }
+    rows.sort((a, b) => b.date.localeCompare(a.date) || b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id));
     const cursor = typeof req.query.after === 'string' ? rows.findIndex(row => row.id === req.query.after) + 1 : 0;
-    res.json({ records: rows.slice(cursor, cursor + 20), total: rows.length });
+    return res.json({ records: rows.slice(cursor, cursor + 20), total, latest });
   } catch { res.sendStatus(503); }
 });
 router.use((_req, res) => res.sendStatus(404));

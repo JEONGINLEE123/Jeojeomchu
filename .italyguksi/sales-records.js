@@ -115,6 +115,40 @@ function saveMonthly(month, body) {
   return write;
 }
 
+function shareClosingDraft(day, body) {
+  const write = writes.then(async () => {
+    const draft = closingDraft(body?.draft);
+    const editBases = pick(body?.draft?.editBases || {}, reportKeys, text(maxReport));
+    if (!draft || !editBases) return { status: 400 };
+    for (const key of lunchKeys) delete draft.fields[key];
+    draft.editBases = editBases;
+    const carry = body.draft.carry;
+    if (isDay(carry?.date) && carry.date < day && numeric(carry.accumulated)) {
+      draft.carry = { date: carry.date, accumulated: String(carry.accumulated) };
+    }
+    if (isDay(body.draft.templateDate) && body.draft.templateDate < day) draft.templateDate = body.draft.templateDate;
+    const hasInput = [draft.fields, ...draft.entries, draft.edits]
+      .some(values => Object.values(values).some(value => String(value).trim()));
+    if (!hasInput) return { status: 422 };
+    const records = await readSales();
+    const current = records[day] || {};
+    const closingVersion = current.closing?.savedAt || null;
+    const existing = current.sharedDraft;
+    if (body.closingVersion !== closingVersion ||
+        (body.version !== (existing?.savedAt || null) &&
+          JSON.stringify(existing?.draft) !== JSON.stringify(draft))) {
+      return { status: 409, record: current };
+    }
+    if (existing && JSON.stringify(existing.draft) === JSON.stringify(draft)) return { status: 200, record: current };
+    const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
+    records[day] = { ...current, sharedDraft: { draft, closingVersion, savedAt } };
+    await writeData(file, records);
+    return { status: 200, record: records[day] };
+  });
+  writes = write.catch(() => {});
+  return write;
+}
+
 function saveReport(day, type, body) {
   const write = writes.then(async () => {
     const records = await readSales();
@@ -131,7 +165,15 @@ function saveReport(day, type, body) {
       data = { draft, report };
     }
     const existing = current[type];
+    const sharedVersion = current.sharedDraft?.savedAt || null;
+    if (type === 'closing' && sharedVersion && body.sharedDraftVersion !== sharedVersion) {
+      return { status: 409, record: current };
+    }
     if (existing && Object.entries(data).every(([key, value]) => JSON.stringify(value) === JSON.stringify(existing[key]))) {
+      if (type === 'closing' && sharedVersion) {
+        delete current.sharedDraft;
+        await writeData(file, records);
+      }
       return { status: 200, record: current };
     }
     if (type === 'lunch' && existing && body.version !== existing.savedAt) {
@@ -151,9 +193,13 @@ function saveReport(day, type, body) {
       if (!meaningful) return { status: 422, record: current };
     }
     if (type === 'closing' && (body.lunchVersion !== (current.lunch?.savedAt || null) ||
-        body.closingVersion !== (current.closing?.savedAt || null))) return { status: 409, record: current };
+        body.closingVersion !== (current.closing?.savedAt || null) ||
+        (Object.hasOwn(body, 'sharedDraftVersion') && body.sharedDraftVersion !== sharedVersion))) {
+      return { status: 409, record: current };
+    }
     const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
     records[day] = { ...current, [type]: { ...data, savedAt } };
+    if (type === 'closing') delete records[day].sharedDraft;
     await writeData(file, records);
     return { status: 200, record: records[day] };
   });
@@ -161,4 +207,4 @@ function saveReport(day, type, body) {
   return write;
 }
 
-module.exports = { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport };
+module.exports = { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport, shareClosingDraft };
