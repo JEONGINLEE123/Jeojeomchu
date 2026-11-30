@@ -82,7 +82,7 @@ test('Gemini response maps the two printed option labels and drops the unsplit t
   ];
   try {
     process.env.OPENAI_API_KEY = 'test-only';
-    process.env.ANTHROPIC_API_KEY = 'test-only';
+    delete process.env.ANTHROPIC_API_KEY;
     process.env.GEMINI_API_KEY = 'test';
     global.fetch = async (url, options) => {
       assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
@@ -160,8 +160,8 @@ test('GPT photo reader uses the Responses API and never sends a changed provider
   assert.equal(fetch.mock.callCount(), 5);
 });
 
-test('Claude Sonnet 5.5 is selected with both production keys configured', async t => {
-  for (const name of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) {
+test('Claude Haiku 5.5 is selected with all production keys configured', async t => {
+  for (const name of ['ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY']) {
     const before = process.env[name];
     process.env[name] = 'test-only';
     t.after(() => {
@@ -174,7 +174,7 @@ test('Claude Sonnet 5.5 is selected with both production keys configured', async
   t.mock.method(global, 'fetch', async (url, { body }) => {
     assert.equal(url, 'https://api.anthropic.com/v1/messages');
     const request = JSON.parse(body);
-    assert.equal(request.model, 'claude-sonnet-5-5');
+    assert.equal(request.model, 'claude-haiku-5-5');
     assert.equal(request.output_config.effort, 'medium');
     assert.equal(request.output_config.format.type, 'json_schema');
     assert.equal(request.temperature, undefined);

@@ -14,8 +14,8 @@ const resultSchema = {
 };
 
 function photoProvider() {
-  if (process.env.GEMINI_API_KEY?.trim()) return 'gemini';
   if (process.env.ANTHROPIC_API_KEY?.trim()) return 'claude';
+  if (process.env.GEMINI_API_KEY?.trim()) return 'gemini';
   return process.env.OPENAI_API_KEY?.trim() ? 'openai' : null;
 }
 
@@ -109,7 +109,7 @@ async function claudePhoto(images, instructions) {
     },
     signal: AbortSignal.timeout(85_000),
     body: JSON.stringify({
-      model: 'claude-sonnet-5-5', max_tokens: 6500,
+      model: 'claude-haiku-5-5', max_tokens: 6500,
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: resultSchema } },
       messages: [{ role: 'user', content: [
         ...images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
