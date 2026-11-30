@@ -60,6 +60,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const rotate = byId('photo-rotate');
   const read = byId('photo-read');
   const apply = byId('photo-apply');
+  const selectChanges = byId('photo-select-changes');
   const status = byId('photo-status');
   const list = byId('photo-results');
   const format = new Intl.NumberFormat('ko-KR');
@@ -69,6 +70,8 @@ export function initClosingPhoto({ byId, element, feedback }) {
     list.replaceChildren();
     list.hidden = true;
     apply.hidden = true;
+    apply.textContent = '선택한 값 적용';
+    selectChanges.hidden = true;
   }
 
   function reset() {
@@ -85,9 +88,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
     feedback(status, '');
   }
 
-  function open({ mode, period, values, onApply }) {
+  function open({ mode, period, values, canReplace, onApply }) {
     reset();
-    active = { mode, period, values, onApply, turns: 0 };
+    active = { mode, period, values, canReplace, onApply, turns: 0 };
     byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : '마감정산') + ' 사진 업로드';
     byId('photo-period').textContent = '입력 대상 ' + period;
     dialog.showModal();
@@ -135,40 +138,68 @@ export function initClosingPhoto({ byId, element, feedback }) {
     redraw();
   });
 
+  const textValue = value => isBlank(value) ? '' : String(value).trim();
+  const display = (value, type) => type === 'text' ? value : format.format(Number(value));
+
   function showResults(context, { period, fields }) {
+    clearResults();
     if (!matchesPeriod(period, context.period)) {
       feedback(status, '사진에 표시된 기간(' + period + ')이 입력 대상(' + context.period + ')과 다릅니다.', true);
       return;
     }
     const current = context.values();
     if (!current) return;
+    context.result = { period, fields };
     const rows = [];
-    context.proposed = {};
-    let skipped = 0;
+    context.proposed = new Map();
+    let unchanged = 0;
+    let protectedCount = 0;
+    let fills = 0;
+    let changes = 0;
     for (const [key, label, type] of photoFields[context.mode]) {
       const value = photoValue(fields?.[key], type);
       if (value === null) continue;
-      if (!isBlank(current[key])) {
-        skipped++;
+      const before = textValue(current[key]);
+      const previous = photoValue(before, type);
+      if (previous !== null && (type === 'text' ? previous === value : Number(previous) === Number(value))) {
+        unchanged++;
         continue;
       }
-      context.proposed[key] = value;
+      if (context.canReplace && !context.canReplace(key)) {
+        protectedCount++;
+        continue;
+      }
+      context.proposed.set(key, { before, value });
+      if (before) changes++;
+      else fills++;
       const row = element('label', 'photo-row');
       const checked = element('input');
       checked.type = 'checkbox';
-      checked.checked = true;
+      checked.checked = !before;
       checked.value = key;
-      row.append(checked, element('span', '', label), element('strong', '', type === 'text' ? value : format.format(Number(value))));
+      const comparison = element('span', 'photo-comparison');
+      if (before) comparison.append(element('small', '', '기존 ' + (previous === null ? before : display(previous, type))));
+      comparison.append(element('strong', '', (before ? '새 값 ' : '') + display(value, type)));
+      row.append(checked, element('span', '', label), comparison);
       rows.push(row);
     }
     if (!rows.length) {
-      feedback(status, skipped ? '읽은 값은 이미 입력되어 있습니다.' : '채울 수 있는 값을 찾지 못했습니다. 글자가 선명한 사진으로 다시 시도해 주세요.', !skipped);
+      if (unchanged || protectedCount) {
+        apply.hidden = apply.disabled = false;
+        apply.textContent = '사진만 첨부';
+        feedback(status, unchanged ? '사진의 값이 현재 입력값과 같습니다. 사진만 첨부할 수 있습니다.' : '사진만 첨부할 수 있습니다.');
+      } else {
+        feedback(status, '입력할 값을 찾지 못했습니다. 글자가 선명한 사진으로 다시 시도해 주세요.', true);
+      }
       return;
     }
     list.replaceChildren(...rows);
     list.hidden = apply.hidden = false;
-    apply.disabled = false;
-    feedback(status, rows.length + '개 값을 읽었습니다. 확인하고 빈칸에 적용하세요.' + (skipped ? ' 입력된 ' + skipped + '개는 건너뛰었습니다.' : ''));
+    apply.disabled = !fills;
+    selectChanges.hidden = !changes;
+    feedback(status, [fills && '빈칸 ' + fills + '개', changes && '변경 ' + changes + '개', unchanged && '같은 값 ' + unchanged + '개',
+      protectedCount && '저장·계산된 값 ' + protectedCount + '개 제외'].filter(Boolean).join(' · ') +
+      (changes ? '. 교체할 값을 선택해 주세요.' : '. 확인 후 적용하세요.'));
   }
 
   read.addEventListener('click', async () => {
@@ -204,6 +235,12 @@ export function initClosingPhoto({ byId, element, feedback }) {
   list.addEventListener('change', () => {
     apply.disabled = !list.querySelector('input:checked');
   });
+  selectChanges.addEventListener('click', () => {
+    for (const input of list.querySelectorAll('input')) {
+      if (active.proposed.get(input.value).before) input.checked = true;
+    }
+    apply.disabled = !list.querySelector('input:checked');
+  });
   apply.addEventListener('click', () => {
     const current = active.values();
     if (!current) {
@@ -211,11 +248,13 @@ export function initClosingPhoto({ byId, element, feedback }) {
       return;
     }
     const selected = [...list.querySelectorAll('input:checked')].map(input => input.value);
-    const fields = Object.fromEntries(selected.filter(key => isBlank(current[key])).map(key => [key, active.proposed[key]]));
-    if (!Object.keys(fields).length) {
-      feedback(status, '선택한 칸에 이미 값이 들어 있습니다.');
+    if (selected.some(key => active.proposed.get(key).before !== textValue(current[key]) ||
+        (active.canReplace && !active.canReplace(key)))) {
+      showResults(active, active.result);
+      feedback(status, '입력값이 바뀌었습니다. 새 변경 내용을 확인하고 다시 적용해 주세요.', true);
       return;
     }
+    const fields = Object.fromEntries(selected.map(key => [key, active.proposed.get(key).value]));
     active.onApply(fields, active.sourceFile);
     dialog.close();
   });

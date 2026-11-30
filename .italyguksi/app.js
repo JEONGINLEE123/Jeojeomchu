@@ -541,6 +541,10 @@ byId('closing-photo-open').addEventListener('click', () => {
   feedback(status, '');
   closingPhoto.open({
     mode: 'closing', period: day,
+    canReplace(key) {
+      if (key === 'accumulated') return accumulatedSales(reportDraft().fields) === null;
+      return !lunchKeys.includes(key) || (isBlank(salesByDate.get(day)?.lunch?.fields[key]) && isBlank(state.lunchDrafts[day]?.[key]));
+    },
     values() {
       if (view !== 'closing' || day !== date) return null;
       const values = reportDraft().fields;
@@ -553,11 +557,14 @@ byId('closing-photo-open').addEventListener('click', () => {
       return values;
     },
     onApply(fields, photo) {
-      Object.assign(draft().fields, fields);
-      if (photo) closingBand.addPhotos(bandScope, [photo]);
-      save();
-      renderClosing();
-      feedback(status, Object.keys(fields).length + '개 빈칸을 채웠습니다.');
+      const count = Object.keys(fields).length;
+      if (count) {
+        Object.assign(draft().fields, fields);
+        save();
+        renderClosing();
+      }
+      if (photo) closingBand.setReadPhoto(bandScope, photo);
+      feedback(status, count ? count + '개 값을 반영했습니다.' : '최신 사진을 첨부했습니다.');
     },
   });
 });

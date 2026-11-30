@@ -145,12 +145,15 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
       mode: 'monthly', period: sheet.period,
       values: () => active === sheet && !sheet.saving && !isConflict(sheet) ? sheet.fields : null,
       onApply(fields, image) {
-        Object.assign(sheet.fields, fields);
-        if (image) band.addPhotos(sheet.period, [image]);
-        drafts[sheet.period] = { fields: sheet.fields, version: sheet.version };
-        save();
+        const count = Object.keys(fields).length;
+        if (count) {
+          Object.assign(sheet.fields, fields);
+          drafts[sheet.period] = { fields: sheet.fields, version: sheet.version };
+          save();
+        }
+        if (image) band.setReadPhoto(sheet.period, image);
         renderControls(sheet);
-        feedback(photoStatus, Object.keys(fields).length + '개 빈칸을 채웠습니다.');
+        feedback(photoStatus, count ? count + '개 값을 반영했습니다.' : '최신 사진을 첨부했습니다.');
       },
     });
   });

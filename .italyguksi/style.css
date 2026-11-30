@@ -450,6 +450,8 @@ dialog form { display: grid; gap: 9px; }
 .photo-row input { width: 18px; height: 18px; accent-color: var(--accent); }
 .photo-row span, .photo-row strong { word-break: keep-all; overflow-wrap: anywhere; }
 .photo-row strong { max-width: min(38vw, 160px); text-align: right; white-space: pre-wrap; }
+.photo-comparison { display: grid; text-align: right; gap: 2px; max-width: min(38vw, 160px); }
+.photo-comparison small { color: var(--muted); white-space: pre-wrap; }
 .install-dialog { word-break: keep-all; }
 .install-dialog > * + * { margin-top: 10px; }
 

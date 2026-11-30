@@ -29,6 +29,7 @@ function sameFile(a, b) {
 
 export function initBandShare({ root, element, feedback, getScope, getText }) {
   const attachments = new Map();
+  const readPhotos = new Map();
   const empty = [];
   const filesFor = scope => attachments.get(scope) || empty;
   let prepared;
@@ -76,6 +77,7 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
       remove.setAttribute('aria-label', file.name + ' 첨부 삭제');
       remove.addEventListener('click', () => {
         attachments.set(scope, selected.filter(item => item !== file));
+        if (readPhotos.get(scope) === file) readPhotos.delete(scope);
         clearPrepared();
         refresh();
       });
@@ -97,6 +99,14 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
       clearPrepared();
       refresh();
     }
+  }
+
+  function setReadPhoto(scope, file) {
+    const prior = readPhotos.get(scope);
+    if (prior) attachments.set(scope, filesFor(scope).filter(item => item !== prior));
+    if (filesFor(scope).some(item => sameFile(item, file))) readPhotos.delete(scope);
+    else readPhotos.set(scope, file);
+    addPhotos(scope, [file]);
   }
 
   function snapshot(text) {
@@ -144,5 +154,5 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
   });
   open.addEventListener('click', () => { if (prepared) launch(prepared); });
   refresh();
-  return { addPhotos, openPrepared, refresh, snapshot };
+  return { openPrepared, refresh, setReadPhoto, snapshot };
 }
