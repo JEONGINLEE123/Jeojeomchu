@@ -42,199 +42,201 @@
       <button type="button" data-view="monthly" aria-controls="monthly" aria-pressed="false" aria-label="월말정산"><span class="task-label">월말 정산</span></button>
       <button type="button" data-view="history" aria-controls="history" aria-pressed="false"><span class="task-label">발주 기록</span></button>
     </nav>
-    <p id="storage-note" class="storage-note" role="status">공유 발주 목록을 불러오는 중입니다.</p>
-    <p id="local-storage-note" class="storage-note error" role="status" hidden></p>
-    <section id="lunch" aria-labelledby="lunch-title" hidden>
-      <header class="section-header">
-        <div>
-          <h2 id="lunch-title">점심 매출</h2>
-          <p>런치 수치를 저장하면 같은 날짜의 저녁 마감에 자동으로 반영됩니다.</p>
-        </div>
-      </header>
-      <div class="closing-layout">
-        <form id="lunch-form" class="copy-card lunch-card">
-          <div class="field-grid shift-fields">
-            <div class="field"><label for="lunchSales">매출액 (원)</label><input id="lunchSales" inputmode="numeric" maxlength="12" required></div>
-            <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="12" required></div>
-            <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="12" required></div>
-          </div>
-          <button type="button" id="lunch-photo-open" class="quiet">사진에서 숫자 읽기</button>
-          <div id="lunch-band" class="band-attachment"></div>
-          <div class="copy-actions">
-            <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
-          </div>
-          <p id="lunch-status" class="feedback" role="status"></p>
-        </form>
-        <div class="copy-card">
-          <div class="field">
-            <label for="lunch-report">밴드 · 점심 매출</label>
-            <textarea id="lunch-report" rows="6" readonly></textarea>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section id="staff" aria-labelledby="staff-title" hidden>
-      <header class="section-header staff-heading"><h2 id="staff-title">직원식 발주</h2><span id="staff-month" class="field-note"></span></header>
-      <div class="switcher staff-suppliers" role="group" aria-label="직원식 공급처">
-        <button type="button" data-staff-supplier="ourhome" aria-pressed="true">아워홈</button>
-        <button type="button" data-staff-supplier="vegetables" aria-pressed="false">야채</button>
-        <button type="button" data-staff-supplier="unassigned" aria-pressed="false" hidden>미분류</button>
-      </div>
-      <p id="staff-legacy-note" class="field-note" hidden>기존 품목마다 공급처를 선택해 옮길 수 있습니다.</p>
-      <form id="staff-entry-form" class="staff-entry-form">
-        <label for="staff-entry">발주일 · 품목명 · 수량 · 총금액(원)</label>
-        <p id="staff-entry-help" class="field-note">발주일은 선택한 달 기준입니다. 생략하면 업무 날짜로 기록됩니다. Enter로 추가하거나 여러 줄을 붙여넣으세요.</p>
-        <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="30 삼겹살 2kg 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
-        <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
-      </form>
-      <section id="staff-name-suggestions" class="staff-name-suggestions" aria-labelledby="staff-name-suggestions-title" hidden>
-        <h3 id="staff-name-suggestions-title">품목명 통일 제안</h3>
-        <p class="field-note">같은 상품이라면 이름을 바꿔 주세요.</p>
-        <ul id="staff-name-options"></ul>
-        <button id="staff-name-more" class="quiet" type="button" hidden>제안 더 보기</button>
-      </section>
-      <p id="staff-live-total" class="field-note" role="status"></p>
-      <div class="staff-actions">
-        <p id="staff-status" class="feedback" role="status"></p>
-        <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
-        <button id="staff-calculate" class="primary" type="button" disabled>계산 완료</button>
-      </div>
-      <section id="staff-receipt" class="staff-receipt" aria-labelledby="staff-receipt-title" hidden>
-        <div class="staff-receipt-heading">
-          <h3 id="staff-receipt-title">직원식 발주 영수증</h3>
-          <span id="staff-receipt-date"></span>
-        </div>
-        <table class="staff-table" aria-label="직원식 영수증 내역">
-          <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th></tr></thead>
-          <tbody id="staff-receipt-rows"></tbody>
-        </table>
-        <div class="staff-receipt-total"><span>월 합계</span><strong id="staff-receipt-total"></strong></div>
-        <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
-      </section>
-      <details id="staff-edit-list" open><summary>내역 수정</summary>
-      <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
-        <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
-        <tbody id="staff-entry-rows"></tbody>
-      </table>
-      <button id="staff-show-more" class="quiet" type="button" hidden>품목 더 보기</button>
-      </details>
-    </section>
-    <div id="order-workspace">
-      <section id="orders" aria-labelledby="order-title">
-        <header class="section-header order-heading">
+    <div class="workspace-panels">
+      <p id="storage-note" class="storage-note" role="status">공유 발주 목록을 불러오는 중입니다.</p>
+      <p id="local-storage-note" class="storage-note error" role="status" hidden></p>
+      <section id="lunch" aria-labelledby="lunch-title" hidden>
+        <header class="section-header">
           <div>
-            <h2 id="order-title">발주 목록</h2>
-            <p>수량을 입력한 품목만 발주에 포함됩니다.</p>
+            <h2 id="lunch-title">점심 매출</h2>
+            <p>런치 수치를 저장하면 같은 날짜의 저녁 마감에 자동으로 반영됩니다.</p>
           </div>
         </header>
-        <div id="categories" class="categories"></div>
-      </section>
-      <section id="search" aria-labelledby="search-title" hidden>
-        <div class="search-panel">
-          <h2 id="search-title">품목 검색</h2>
-          <div class="search-controls" role="search" aria-labelledby="search-title">
-            <span class="search-icon" aria-hidden="true"></span>
-            <label for="item-search" class="visually-hidden">품목명 또는 카테고리</label>
-            <input id="item-search" type="text" role="searchbox" enterkeyhint="search" placeholder="품목명 또는 카테고리" maxlength="80" autocomplete="off">
-            <button id="clear-search" class="quiet" type="button" hidden>지우기</button>
+        <div class="closing-layout">
+          <form id="lunch-form" class="copy-card lunch-card">
+            <div class="field-grid shift-fields">
+              <div class="field"><label for="lunchSales">매출액 (원)</label><input id="lunchSales" inputmode="numeric" maxlength="12" required></div>
+              <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="12" required></div>
+              <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="12" required></div>
+            </div>
+            <button type="button" id="lunch-photo-open" class="quiet">사진에서 숫자 읽기</button>
+            <div id="lunch-band" class="band-attachment"></div>
+            <div class="copy-actions">
+              <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
+            </div>
+            <p id="lunch-status" class="feedback" role="status"></p>
+          </form>
+          <div class="copy-card">
+            <div class="field">
+              <label for="lunch-report">밴드 · 점심 매출</label>
+              <textarea id="lunch-report" rows="6" readonly></textarea>
+            </div>
           </div>
         </div>
-        <p id="search-summary" class="search-summary" role="status"></p>
-        <ul id="search-results" class="order-items search-results" aria-label="검색 결과" hidden></ul>
       </section>
-      <div class="order-footer">
-        <div class="order-footer-details">
-          <p id="order-count" class="order-count" role="status"></p>
-          <p id="order-status" class="feedback" role="status"></p>
+      <section id="staff" aria-labelledby="staff-title" hidden>
+        <header class="section-header staff-heading"><h2 id="staff-title">직원식 발주</h2><span id="staff-month" class="field-note"></span></header>
+        <div class="switcher staff-suppliers" role="group" aria-label="직원식 공급처">
+          <button type="button" data-staff-supplier="ourhome" aria-pressed="true">아워홈</button>
+          <button type="button" data-staff-supplier="vegetables" aria-pressed="false">야채</button>
+          <button type="button" data-staff-supplier="unassigned" aria-pressed="false" hidden>미분류</button>
         </div>
-        <button id="retry-order-sync" class="quiet" type="button" hidden>미전송 확인</button>
-          <button id="finish-order" class="primary" type="button" disabled>발주완료</button>
+        <p id="staff-legacy-note" class="field-note" hidden>기존 품목마다 공급처를 선택해 옮길 수 있습니다.</p>
+        <form id="staff-entry-form" class="staff-entry-form">
+          <label for="staff-entry">발주일 · 품목명 · 수량 · 총금액(원)</label>
+          <p id="staff-entry-help" class="field-note">발주일은 선택한 달 기준입니다. 생략하면 업무 날짜로 기록됩니다. Enter로 추가하거나 여러 줄을 붙여넣으세요.</p>
+          <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="30 삼겹살 2kg 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
+          <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
+        </form>
+        <section id="staff-name-suggestions" class="staff-name-suggestions" aria-labelledby="staff-name-suggestions-title" hidden>
+          <h3 id="staff-name-suggestions-title">품목명 통일 제안</h3>
+          <p class="field-note">같은 상품이라면 이름을 바꿔 주세요.</p>
+          <ul id="staff-name-options"></ul>
+          <button id="staff-name-more" class="quiet" type="button" hidden>제안 더 보기</button>
+        </section>
+        <p id="staff-live-total" class="field-note" role="status"></p>
+        <div class="staff-actions">
+          <p id="staff-status" class="feedback" role="status"></p>
+          <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
+          <button id="staff-calculate" class="primary" type="button" disabled>계산 완료</button>
+        </div>
+        <section id="staff-receipt" class="staff-receipt" aria-labelledby="staff-receipt-title" hidden>
+          <div class="staff-receipt-heading">
+            <h3 id="staff-receipt-title">직원식 발주 영수증</h3>
+            <span id="staff-receipt-date"></span>
+          </div>
+          <table class="staff-table" aria-label="직원식 영수증 내역">
+            <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th></tr></thead>
+            <tbody id="staff-receipt-rows"></tbody>
+          </table>
+          <div class="staff-receipt-total"><span>월 합계</span><strong id="staff-receipt-total"></strong></div>
+          <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
+        </section>
+        <details id="staff-edit-list" open><summary>내역 수정</summary>
+        <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
+          <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
+          <tbody id="staff-entry-rows"></tbody>
+        </table>
+        <button id="staff-show-more" class="quiet" type="button" hidden>품목 더 보기</button>
+        </details>
+      </section>
+      <div id="order-workspace">
+        <section id="orders" aria-labelledby="order-title">
+          <header class="section-header order-heading">
+            <div>
+              <h2 id="order-title">발주 목록</h2>
+              <p>수량을 입력한 품목만 발주에 포함됩니다.</p>
+            </div>
+          </header>
+          <div id="categories" class="categories"></div>
+        </section>
+        <section id="search" aria-labelledby="search-title" hidden>
+          <div class="search-panel">
+            <h2 id="search-title">품목 검색</h2>
+            <div class="search-controls" role="search" aria-labelledby="search-title">
+              <span class="search-icon" aria-hidden="true"></span>
+              <label for="item-search" class="visually-hidden">품목명 또는 카테고리</label>
+              <input id="item-search" type="text" role="searchbox" enterkeyhint="search" placeholder="품목명 또는 카테고리" maxlength="80" autocomplete="off">
+              <button id="clear-search" class="quiet" type="button" hidden>지우기</button>
+            </div>
+          </div>
+          <p id="search-summary" class="search-summary" role="status"></p>
+          <ul id="search-results" class="order-items search-results" aria-label="검색 결과" hidden></ul>
+        </section>
+        <div class="order-footer">
+          <div class="order-footer-details">
+            <p id="order-count" class="order-count" role="status"></p>
+            <p id="order-status" class="feedback" role="status"></p>
+          </div>
+          <button id="retry-order-sync" class="quiet" type="button" hidden>미전송 확인</button>
+            <button id="finish-order" class="primary" type="button" disabled>발주완료</button>
+        </div>
       </div>
+      <section id="history" aria-labelledby="history-title" hidden>
+        <header class="section-header">
+          <div><h2 id="history-title">발주 기록</h2><p>발주완료한 날짜와 품목별 수량을 확인하세요.</p></div>
+          <button id="refresh-history" class="quiet" type="button">새로고침</button>
+        </header>
+        <p id="history-status" class="feedback" role="status"></p>
+        <div id="order-history" class="history-list"></div>
+        <button id="more-history" class="quiet" type="button" hidden>이전 기록 더 보기</button>
+      </section>
+      <section id="closing" aria-labelledby="close-title" hidden>
+        <header class="section-header">
+          <div>
+            <h2 id="close-title">마감 작성</h2>
+            <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
+          </div>
+          <div class="section-actions">
+            <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog">사진 업로드</button>
+            <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
+            <a href="#copy-card" class="quiet">복사 문안 보기 ↓</a>
+          </div>
+        </header>
+        <p id="latest-closing-status" class="feedback" role="status"></p>
+        <p id="closing-photo-status" class="feedback" role="status"></p>
+        <div class="closing-layout">
+          <div id="closing-fields" class="closing-fields"></div>
+          <section class="copy-card" id="copy-card" aria-labelledby="copy-title">
+            <h3 id="copy-title">복사할 문안</h3>
+            <div class="switcher report-switcher" aria-label="문안 선택">
+              <button type="button" data-report="sales" aria-pressed="true">하루매출</button>
+              <button type="button" data-report="closing" aria-pressed="false">마감정산</button>
+              <button type="button" data-report="event" aria-pressed="false">뽑기 현황</button>
+            </div>
+            <label id="report-label" for="report-text">밴드 · 하루매출</label>
+            <textarea id="report-text" rows="13" spellcheck="false"></textarea>
+            <p id="closing-difference" class="feedback error" role="status"></p>
+            <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
+            <div id="closing-band" class="band-attachment"></div>
+            <div class="copy-actions">
+              <button id="copy-report" class="primary" type="button">복사하고 밴드 열기</button>
+              <button id="regenerate" class="quiet" type="button" hidden>입력값으로 다시 만들기</button>
+            </div>
+            <p id="copy-status" class="feedback" role="status"></p>
+          </section>
+        </div>
+      </section>
+      <section id="monthly" aria-labelledby="monthly-title" hidden>
+        <header class="section-header">
+          <h2 id="monthly-title">월말정산</h2>
+          <div class="monthly-period" role="group" aria-label="정산 기간">
+            <label class="visually-hidden" for="monthly-year">정산 연도</label>
+            <select id="monthly-year"></select>
+            <label class="visually-hidden" for="monthly-month">정산 월</label>
+            <select id="monthly-month"></select>
+          </div>
+        </header>
+        <div class="photo-entry">
+          <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" disabled>사진 업로드</button>
+          <p id="monthly-photo-status" class="feedback" role="status"></p>
+        </div>
+        <div class="closing-layout">
+          <div class="closing-fields">
+            <details class="accordion closing-section" open>
+              <summary>매출</summary>
+              <div id="monthly-sales-fields" class="accordion-body monthly-rows"></div>
+              <p class="field-note accordion-body">매출·할인·결제 금액으로 계산한 값은 빈칸에 표시됩니다. 금액이 없으면 0을 입력하세요.</p>
+            </details>
+            <p id="monthly-quantity-total" class="field-note" role="status"></p>
+            <div id="monthly-menu-fields" class="closing-fields"></div>
+            <div class="copy-actions"><a class="quiet" href="#monthly-copy-card">복사 문안 보기 ↓</a></div>
+          </div>
+          <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
+            <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
+            <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
+            <p id="monthly-difference" class="feedback error" role="status"></p>
+            <div id="monthly-band" class="band-attachment"></div>
+            <div class="copy-actions">
+              <button id="monthly-copy" class="primary" type="button" disabled>양식 복사</button>
+              <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
+              <button id="monthly-reload" class="quiet" type="button" hidden>서버 기록 불러오기</button>
+            </div>
+            <p id="monthly-status" class="feedback" role="status"></p>
+          </section>
+        </div>
+      </section>
     </div>
-    <section id="history" aria-labelledby="history-title" hidden>
-      <header class="section-header">
-        <div><h2 id="history-title">발주 기록</h2><p>발주완료한 날짜와 품목별 수량을 확인하세요.</p></div>
-        <button id="refresh-history" class="quiet" type="button">새로고침</button>
-      </header>
-      <p id="history-status" class="feedback" role="status"></p>
-      <div id="order-history" class="history-list"></div>
-      <button id="more-history" class="quiet" type="button" hidden>이전 기록 더 보기</button>
-    </section>
-    <section id="closing" aria-labelledby="close-title" hidden>
-      <header class="section-header">
-        <div>
-          <h2 id="close-title">마감 작성</h2>
-          <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
-        </div>
-        <div class="section-actions">
-          <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog">사진 업로드</button>
-          <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
-          <a href="#copy-card" class="quiet">복사 문안 보기 ↓</a>
-        </div>
-      </header>
-      <p id="latest-closing-status" class="feedback" role="status"></p>
-      <p id="closing-photo-status" class="feedback" role="status"></p>
-      <div class="closing-layout">
-        <div id="closing-fields" class="closing-fields"></div>
-        <section class="copy-card" id="copy-card" aria-labelledby="copy-title">
-          <h3 id="copy-title">복사할 문안</h3>
-          <div class="switcher report-switcher" aria-label="문안 선택">
-            <button type="button" data-report="sales" aria-pressed="true">하루매출</button>
-            <button type="button" data-report="closing" aria-pressed="false">마감정산</button>
-            <button type="button" data-report="event" aria-pressed="false">뽑기 현황</button>
-          </div>
-          <label id="report-label" for="report-text">밴드 · 하루매출</label>
-          <textarea id="report-text" rows="13" spellcheck="false"></textarea>
-          <p id="closing-difference" class="feedback error" role="status"></p>
-          <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
-          <div id="closing-band" class="band-attachment"></div>
-          <div class="copy-actions">
-            <button id="copy-report" class="primary" type="button">복사하고 밴드 열기</button>
-            <button id="regenerate" class="quiet" type="button" hidden>입력값으로 다시 만들기</button>
-          </div>
-          <p id="copy-status" class="feedback" role="status"></p>
-        </section>
-      </div>
-    </section>
-    <section id="monthly" aria-labelledby="monthly-title" hidden>
-      <header class="section-header">
-        <h2 id="monthly-title">월말정산</h2>
-        <div class="monthly-period" role="group" aria-label="정산 기간">
-          <label class="visually-hidden" for="monthly-year">정산 연도</label>
-          <select id="monthly-year"></select>
-          <label class="visually-hidden" for="monthly-month">정산 월</label>
-          <select id="monthly-month"></select>
-        </div>
-      </header>
-      <div class="photo-entry">
-        <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" disabled>사진 업로드</button>
-        <p id="monthly-photo-status" class="feedback" role="status"></p>
-      </div>
-      <div class="closing-layout">
-        <div class="closing-fields">
-          <details class="accordion closing-section" open>
-            <summary>매출</summary>
-            <div id="monthly-sales-fields" class="accordion-body monthly-rows"></div>
-            <p class="field-note accordion-body">매출·할인·결제 금액으로 계산한 값은 빈칸에 표시됩니다. 금액이 없으면 0을 입력하세요.</p>
-          </details>
-          <p id="monthly-quantity-total" class="field-note" role="status"></p>
-          <div id="monthly-menu-fields" class="closing-fields"></div>
-          <div class="copy-actions"><a class="quiet" href="#monthly-copy-card">복사 문안 보기 ↓</a></div>
-        </div>
-        <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
-          <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
-          <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
-          <p id="monthly-difference" class="feedback error" role="status"></p>
-          <div id="monthly-band" class="band-attachment"></div>
-          <div class="copy-actions">
-            <button id="monthly-copy" class="primary" type="button" disabled>양식 복사</button>
-            <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
-            <button id="monthly-reload" class="quiet" type="button" hidden>서버 기록 불러오기</button>
-          </div>
-          <p id="monthly-status" class="feedback" role="status"></p>
-        </section>
-      </div>
-    </section>
   </main>
   <dialog id="closing-photo" class="closing-photo" aria-labelledby="photo-title">
     <h2 id="photo-title">사진 업로드</h2>

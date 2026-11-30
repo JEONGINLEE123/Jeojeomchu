@@ -113,14 +113,16 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
         !(editor?.matches('.add-item input') && editor.value);
     },
     showStatus(state) {
+      const hasProducts = Object.values(shared.catalog).some(items => items.length);
       const messages = {
-        ready: Object.values(shared.catalog).some(items => items.length)
-          ? '발주 목록과 입력한 수량은 모두에게 공유됩니다. 마감 초안은 이 기기에 저장됩니다.'
+        ready: hasProducts
+          ? '공유 목록 연결됨'
           : '공유 목록이 비어 있습니다. 기존 품목이 있으면 등록했던 브라우저에서 이 페이지를 다시 열어 주세요.',
         'read-error': '공유 발주 목록을 불러오지 못했습니다. 연결되면 다시 불러옵니다.',
         'write-error': '변경사항을 공유 서버에 저장하지 못했습니다.',
       };
       if (note.textContent !== messages[state]) note.textContent = messages[state];
+      note.dataset.state = state === 'ready' && hasProducts ? 'connected' : state;
       note.classList.toggle('error', state !== 'ready');
     },
   });
@@ -188,7 +190,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     }
     const totalPending = pendingItems.length;
     const breakdown = quantitySummary(pendingItems);
-    const summary = totalPending ? ['발주 대기 ' + totalPending + '개', breakdown].filter(Boolean).join(' · ') : '';
+    const summary = totalPending ? ['발주 대기 ' + totalPending + '개', breakdown].filter(Boolean).join(' · ') : '발주 대기 없음';
     if (orderCount.textContent !== summary) orderCount.textContent = summary;
     const outstanding = pendingFor(date());
     byId('retry-order-sync').hidden = !outstanding.length;
