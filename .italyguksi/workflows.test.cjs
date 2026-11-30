@@ -213,6 +213,36 @@ test('previous closing carries only the preceding calendar day in the same month
   assert.equal((await records.readDay('2026-11-01')).previousClose, undefined);
 });
 
+test('latest closing before a work date skips the selected day and later records', async () => {
+  await sandbox;
+  for (const day of ['2026-09-27', '2026-09-29', '2026-09-30']) {
+    const draft = { fields: { todaySales: '75' }, entries: [], edits: {} };
+    assert.equal((await records.saveReport(day, 'closing', { draft, report: '마감', closingVersion: null, lunchVersion: null })).status, 200);
+  }
+  assert.equal((await records.latestClosing('2026-09-29')).date, '2026-09-27');
+  assert.equal(await records.latestClosing('2026-09-27'), null);
+});
+
+test('reusing a closing keeps target edits and uses only the current month cumulative amount', async () => {
+  const { accumulatedSales, carryClosingTemplate } = await import('./sales-calculation.mjs');
+  const previous = {
+    date: '2026-11-27',
+    closing: { draft: {
+      fields: { lunchSales: '60', yesterdaySales: '900', todaySales: '100', card: '100', notes: '기존 안내', soldOut: '계절메뉴' },
+      entries: [{ name: '이아현', teams: '9' }], edits: { closing: '어제 문안' },
+    }},
+  };
+  const current = { fields: { todaySales: '75', notes: '', lunchSales: '25' }, entries: [], edits: { closing: '오늘 문안' }, version: 'today' };
+  const merged = carryClosingTemplate('2026-11-29', current, previous);
+  assert.deepEqual(merged.fields, { todaySales: '75', notes: '', lunchSales: '25', soldOut: '계절메뉴', yesterdaySales: '1000' });
+  assert.deepEqual(merged.entries, [{ name: '이아현' }]);
+  assert.deepEqual(merged.edits, current.edits);
+  assert.equal(merged.version, 'today');
+  assert.equal(accumulatedSales(merged.fields), 1075);
+  assert.deepEqual(carryClosingTemplate('2026-11-29', { ...merged, entries: [] }, previous).entries, []);
+  assert.equal(carryClosingTemplate('2026-12-01', current, previous).fields.yesterdaySales, undefined);
+});
+
 test('edited reports update untouched numeric lines and preserve deliberate edits for review', async () => {
   const { reconcileReport } = await import('./report-edit.mjs');
   const old = '• 순매출액 : 80,000\n• 카드매출 : 80,000';

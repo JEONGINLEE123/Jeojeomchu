@@ -64,9 +64,11 @@ async function readDay(day) {
 
 }
 
-async function latestClosing() {
+async function latestClosing(before) {
   const records = await readSales();
-  const day = Object.keys(records).filter(day => records[day].closing).sort().at(-1);
+  const day = Object.keys(records)
+    .filter(day => records[day]?.closing?.savedAt && (!before || day < before))
+    .sort().at(-1);
   return day ? { date: day, closing: records[day].closing, lunch: records[day].lunch || null } : null;
 }
 

@@ -1,5 +1,5 @@
 import { accumulatedSales, digits, dinnerDifference, formatLunch, formatReports, summarizeEvent, totals } from './reports.js';
-import { wholeNumberInput, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
+import { carryClosingTemplate, wholeNumberInput, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
 import { reconcileReport } from './report-edit.mjs';
 import { initOrders } from './orders.js';
 import { copyText, prepareSavedCopy, lunchKeys, requestSales } from './sales.js';
@@ -192,7 +192,10 @@ function reportDraft() {
   const current = draft();
   const record = salesByDate.get(date);
   const fields = { ...current.fields, ...record?.lunch?.fields };
-  if (!fields.yesterdaySales && !fields.accumulated && record?.previousClose) fields.yesterdaySales = record.previousClose.accumulated;
+  if (!fields.yesterdaySales && !fields.accumulated) {
+    if (date.endsWith('-01')) fields.yesterdaySales = '0';
+    else if (record?.previousClose) fields.yesterdaySales = record.previousClose.accumulated;
+  }
   return { ...current, fields };
 }
 
@@ -226,6 +229,7 @@ async function refreshSales(day) {
     salesReads.delete(day);
     if (day === date && view === 'lunch' && !savingLunch) renderLunch();
     if (day === date && view === 'closing') restored ? renderClosing() : updateClosing();
+    return true;
   } catch {
     if (salesReads.get(day) !== token) return;
     salesReads.delete(day);
@@ -546,14 +550,17 @@ function renderClosing() {
       lunch,
       fields([['todaySales', '오늘매출'], ['dinnerSales', '저녁매출']]),
       dinnerStatus,
+      fields([
+        ['yesterdaySales', '이전 누적매출', 'number', '오늘 영업 시작 전까지의 누적입니다.'],
+        ['accumulated', '누적매출', 'number', '이전 누적과 오늘매출을 더합니다.'],
+      ]),
       fields([['todayTables', '하루 테이블 수'], ['dinnerTables', '저녁 테이블 수'],
         ['todayGuests', '하루 고객 수'], ['dinnerGuests', '저녁 고객 수']]),
       shiftTotals,
     ]),
     accordion('payments', '매출 정산 · 할인', [
       fields([
-        ['yesterdaySales', '어제매출', 'number', '어제까지의 누적매출'],
-        ['accumulated', '누적 매출', 'number', '어제매출과 오늘매출을 자동으로 합산합니다.'], ['card', '카드매출'],
+        ['card', '카드매출'],
         ['gross', '총매출액'], ['net', '순매출액'],
         ['cash', '현금매출 합계'], ['easyPay', '간편결제'],
       ]),
@@ -627,10 +634,13 @@ function updateClosing() {
     ? '오늘매출에서 점심매출을 뺐습니다.' : digits(current.fields.todaySales) !== ''
       ? '점심매출이 저장되면 저녁매출이 자동으로 계산됩니다.' : '오늘매출을 입력하면 점심매출을 빼서 계산합니다.', invalidToday);
   const accumulated = accumulatedSales(current.fields);
-  const prior = salesByDate.get(date)?.previousClose;
-  const carry = prior && !draft().fields.yesterdaySales && !draft().fields.accumulated;
-  showCalculatedAmount(byId('yesterdaySales'), draft().fields.yesterdaySales, carry ? prior.accumulated : null);
-  byId('yesterdaySales-help').textContent = carry ? prior.date + ' 마감 기준 · ' + numberFormat.format(prior.accumulated) + '원' : '어제까지의 누적매출';
+  const entered = draft().fields.yesterdaySales;
+  const imported = draft().carry;
+  const prior = imported && entered === imported.accumulated ? imported :
+    !entered && !draft().fields.accumulated ? salesByDate.get(date)?.previousClose : null;
+  showCalculatedAmount(byId('yesterdaySales'), entered, current.fields.yesterdaySales);
+  byId('yesterdaySales-help').textContent = prior ? prior.date + ' 마감 기준' :
+    date.endsWith('-01') && !entered && !draft().fields.accumulated ? '이번 달 첫날 · 0원부터 시작' : '오늘 영업 시작 전까지의 누적입니다.';
   const accumulatedInput = byId('accumulated');
   const accumulatedValue = accumulated === null ? String(current.fields.accumulated ?? '') : numberFormat.format(accumulated);
   accumulatedInput.readOnly = accumulated !== null;
@@ -880,33 +890,25 @@ byId('latest-closing').addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = byId('latest-closing-status');
   const day = date;
+  if (savingClosing || day > today()) return;
   button.disabled = true;
   feedback(status, '최근 마감정산을 불러오는 중입니다.');
   try {
-    const { record } = await requestSales('latest');
-    if (day !== date || view !== 'closing') return;
+    const [{ record }, loaded] = await Promise.all([
+      requestSales('latest?before=' + encodeURIComponent(day)),
+      refreshSales(day),
+    ]);
+    if (day !== date || view !== 'closing' || savingClosing) return;
+    if (!loaded && !salesByDate.has(day)) throw new Error('Current closing has not loaded');
     if (!record) {
-      feedback(status, '서버에 저장된 마감정산이 아직 없습니다.');
+      feedback(status, '선택한 날짜보다 앞서 저장된 마감정산이 없습니다.');
       return;
     }
-    const existing = state.closing[record.date];
-    const savedDraft = record.closing.draft;
-    if (existing && draftSignature(existing) !== '[[],[],[]]' && draftSignature(existing) !== draftSignature(savedDraft) &&
-        !window.confirm('이 날짜의 기기 초안을 서버에 저장된 마감정산으로 바꿀까요?')) {
-      feedback(status, '이 기기의 초안을 열어 두었습니다.');
-      return;
-    }
-    const effective = { ...savedDraft, fields: { ...savedDraft.fields, ...record.lunch?.fields } };
-    const edits = { ...savedDraft.edits };
-    if (Object.hasOwn(edits, 'closing') || record.closing.report !== formatReports(record.date, effective).closing) {
-      edits.closing = record.closing.report;
-    }
-    state.closing[record.date] = { ...savedDraft, edits, version: record.closing.savedAt };
-    salesReads.delete(record.date);
-    salesByDate.set(record.date, record);
-    selectDate(record.date, false);
+    state.closing[day] = carryClosingTemplate(day, draft(), record);
+    save();
+    renderClosing();
     selectReport('closing');
-    feedback(status, record.date + ' 마감정산을 불러왔습니다.');
+    feedback(status, record.date + ' 마감을 바탕으로 ' + day + ' 초안을 채웠습니다.');
   } catch {
     if (day === date && view === 'closing') feedback(status, '최근 마감정산을 불러오지 못했습니다. 다시 시도해 주세요.', true);
   } finally {

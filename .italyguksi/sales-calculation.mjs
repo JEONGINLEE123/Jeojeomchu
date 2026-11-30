@@ -63,6 +63,27 @@ export function accumulatedSales(fields) {
   return yesterday !== null && today !== null ? yesterday + today : null;
 }
 
+export function carryClosingTemplate(day, draft, previous) {
+  const source = previous.closing.draft;
+  const fields = { ...draft.fields };
+  for (const key of ['complaints', 'soldOut', 'broken', 'notes', 'staff', 'crew']) {
+    if (!Object.hasOwn(fields, key) && source.fields[key]?.trim()) fields[key] = source.fields[key];
+  }
+  let carry = draft.carry;
+  const sameMonth = day.slice(0, 7) === previous.date.slice(0, 7);
+  if (sameMonth && !Object.hasOwn(fields, 'yesterdaySales') && amount(fields.accumulated) === null) {
+    const value = accumulatedSales(source.fields) ?? amount(source.fields.accumulated);
+    if (value !== null) {
+      fields.yesterdaySales = String(value);
+      carry = { date: previous.date, accumulated: fields.yesterdaySales };
+    }
+  }
+  const entries = draft.entries.length || draft.templateDate
+    ? draft.entries
+    : [...new Set((source.entries ?? []).map(entry => entry.name?.trim()).filter(Boolean))].map(name => ({ name }));
+  return { ...draft, fields, entries, carry, templateDate: previous.date };
+}
+
 export function dinnerDifference(fields) {
   const today = amount(fields.todaySales);
   const lunch = amount(fields.lunchSales);

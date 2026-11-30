@@ -61,7 +61,7 @@ export function totals(fields) {
 }
 
 export function summarizeEvent(entries) {
-  const valid = entries.filter(entry => entry.name?.trim() || ['teams', 'guests', 'naver', 'google', 'map', 'friend'].some(key => digits(entry[key]) !== ''));
+  const valid = entries.filter(entry => ['teams', 'guests', 'naver', 'google', 'map', 'friend'].some(key => digits(entry[key]) !== ''));
   const count = key => sum(valid.map(entry => entry[key]));
   return {
     teams: count('teams'), guests: count('guests'),

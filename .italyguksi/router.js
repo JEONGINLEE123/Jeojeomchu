@@ -160,9 +160,11 @@ router.route('/staff-meal/:period/:supplier?')
       return res.sendStatus(503);
     }
   });
-router.get('/sales/latest', async (_req, res) => {
+router.get('/sales/latest', async (req, res) => {
+  const { before } = req.query;
+  if (before !== undefined && (typeof before !== 'string' || !validDate(before))) return res.sendStatus(400);
   try {
-    return res.json(await latestClosing());
+    return res.json(await latestClosing(before));
   } catch (error) {
     console.error('[ITALYGUKSI] Cannot read latest closing:', error.message);
     return res.sendStatus(503);
