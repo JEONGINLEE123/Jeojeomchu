@@ -447,6 +447,10 @@ export function initClosingPhoto({ byId, element, feedback }) {
   function showResults(context, { period, fields, evidence = {} }) {
     clearResults();
     context.result = { period, fields, evidence };
+    if (context.mode === 'closing' && photoValue(fields?.net) !== null) {
+      fields = { ...fields, todaySales: fields.net };
+      evidence = { ...evidence, todaySales: evidence.net };
+    }
     read.textContent = '다시 읽기';
     if (!matchesPeriod(period, context.period)) {
       feedback(status, '사진에 표시된 기간(' + period + ')이 입력 대상(' + context.period + ')과 다릅니다.', true);

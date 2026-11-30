@@ -1,5 +1,5 @@
 import { accumulatedSales, digits, dinnerDifference, formatLunch, formatReports, summarizeEvent, totals } from './reports.js';
-import { carryClosingTemplate, wholeNumberInput, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
+import { amount, carryClosingTemplate, closingAccumulated, closingBalanceWarning, closingIssue, showCalculatedAmount, wholeNumberInput } from './sales-calculation.mjs';
 import { reconcileReport } from './report-edit.mjs';
 import { initOrders } from './orders.js';
 import { copyText, prepareSavedCopy, lunchKeys, requestSales } from './sales.js';
@@ -444,6 +444,7 @@ function fields(list, wide = false) {
   list.forEach(([key, label, type, hint]) => {
     const control = field(key, label, draft().fields[key], value => {
       draft().fields[key] = value;
+      if (key === 'todaySales') delete draft().fields.net;
       save();
       updateClosing();
     }, type, hint);
@@ -524,6 +525,7 @@ function workLogEditor(key, group) {
   const add = element('button', 'quiet', '+ ' + group + ' 추가');
   add.type = 'button';
   const entries = workLogRows(draft().fields[key]);
+  const pendingLines = draft().workLogReview?.[key] || [];
 
   function saveWorkLog() {
     draft().fields[key] = entries.map(entry => {
@@ -542,7 +544,14 @@ function workLogEditor(key, group) {
       const label = group + ' ' + (index + 1);
       row.append(element('legend', 'visually-hidden', label));
       const prefix = key + '-shift-' + index;
+      let reviewButton;
+      function markReviewed() {
+        const position = pendingLines.indexOf(entry.original);
+        if (position >= 0) pendingLines.splice(position, 1);
+        reviewButton?.remove();
+      }
       const edit = property => value => {
+        markReviewed();
         entry[property] = value;
         delete entry.original;
         saveWorkLog();
@@ -554,6 +563,7 @@ function workLogEditor(key, group) {
       remove.type = 'button';
       remove.setAttribute('aria-label', label + ' 삭제');
       remove.addEventListener('click', () => {
+        markReviewed();
         entries.splice(index, 1);
         if (!entries.length) entries.push({});
         saveWorkLog();
@@ -562,6 +572,18 @@ function workLogEditor(key, group) {
       });
       name.append(remove);
       row.append(name, detail);
+      if (pendingLines.includes(entry.original)) {
+        reviewButton = element('button', 'quiet work-review', '이전 근무 확인');
+        reviewButton.type = 'button';
+        reviewButton.setAttribute('aria-label', (entry.name || label) + ' 이전 근무 확인');
+        reviewButton.addEventListener('click', () => {
+          markReviewed();
+          save();
+          updateClosing();
+          detail.querySelector('textarea').focus();
+        });
+        row.append(reviewButton);
+      }
       return row;
     }));
   }
@@ -608,10 +630,12 @@ function renderClosing() {
     byId('entry-' + index + '-name').focus();
   });
 
+  const paymentStatus = element('p', 'feedback');
+  paymentStatus.id = 'closing-payment-status';
   closingFields.replaceChildren(
     accordion('shifts', '오늘매출 · 저녁매출', [
       lunch,
-      fields([['todaySales', '오늘매출'], ['dinnerSales', '저녁매출']]),
+      fields([['todaySales', '오늘 순매출'], ['dinnerSales', '저녁매출']]),
       dinnerStatus,
       fields([
         ['yesterdaySales', '이전 누적매출', 'number', '오늘 영업 시작 전까지의 누적입니다.'],
@@ -622,9 +646,10 @@ function renderClosing() {
       shiftTotals,
     ]),
     accordion('payments', '매출 정산 · 할인', [
+      paymentStatus,
       fields([
         ['card', '카드매출'],
-        ['gross', '총매출액'], ['net', '순매출액'],
+        ['gross', '총매출액'],
         ['cash', '현금매출 합계'], ['easyPay', '간편결제'],
       ]),
       element('p', 'field-note', '매출·할인·결제 금액으로 계산한 값은 빈칸에 표시됩니다. 금액이 없으면 0을 입력하세요.'),
@@ -704,9 +729,11 @@ function updateClosing() {
   dinnerInput.readOnly = difference !== null;
   if (dinnerInput.value !== dinnerValue) dinnerInput.value = dinnerValue;
   byId('todaySales').setAttribute('aria-invalid', String(invalidToday));
-  feedback(byId('dinner-sales-status'), invalidToday ? '오늘매출은 점심매출보다 작을 수 없습니다.' : difference !== null
+  const legacyNet = current.fields.net;
+  if (!current.fields.todaySales && legacyNet && document.activeElement !== byId('todaySales')) byId('todaySales').value = legacyNet;
+  feedback(byId('dinner-sales-status'), invalidToday ? '오늘 순매출은 점심매출보다 작을 수 없습니다.' : difference !== null
     ? '오늘매출에서 점심매출을 뺐습니다.' : digits(current.fields.todaySales) !== ''
-      ? '점심매출이 저장되면 저녁매출이 자동으로 계산됩니다.' : '오늘매출을 입력하면 점심매출을 빼서 계산합니다.', invalidToday);
+      ? '점심매출이 저장되면 저녁매출이 자동으로 계산됩니다.' : '오늘 순매출을 입력하면 점심매출을 빼서 계산합니다.', invalidToday);
   const accumulated = accumulatedSales(current.fields);
   const entered = draft().fields.yesterdaySales;
   const imported = draft().carry;
@@ -728,10 +755,11 @@ function updateClosing() {
     visitGuests: total.guests,
   };
   for (const key of ['todaySales', 'todayTables', 'todayGuests', 'dinnerTables', 'dinnerGuests',
-    'gross', 'net', 'discount', 'card', 'cash', 'easyPay', 'visitTeams', 'visitGuests']) {
+    'gross', 'discount', 'card', 'cash', 'easyPay', 'visitTeams', 'visitGuests']) {
     showCalculatedAmount(byId(key), current.fields[key], autofill[key]);
   }
-  byId('closing-difference').textContent = paymentWarning(total);
+  const warning = closingBalanceWarning(current.fields, total);
+  feedback(byId('closing-payment-status'), warning, Boolean(warning));
   const s = summarizeEvent(current.entries);
   updateLunchSummary();
   const shiftSummary = [[total.sales, '원'], [total.tables, '테이블'], [total.guests, '명']]
@@ -771,6 +799,7 @@ lunchPhoto.addEventListener('click', () => {
 function closingPhotoValues() {
   if (view !== 'closing' || savingClosing) return null;
   const values = reportDraft().fields;
+  if (isBlank(values.todaySales) && !isBlank(values.net)) values.todaySales = values.net;
   for (const [key] of emptyPhotoFields('closing', values)) {
     const input = byId(key);
     if (input?.hasAttribute('data-calculated') || input?.readOnly) values[key] = input.value || input.placeholder || '자동';
@@ -790,6 +819,7 @@ closingPhotoButton.addEventListener('click', () => {
     mode: 'closing', period: day,
     values: () => day === date ? closingPhotoValues() : null,
     onApply(fields) {
+      if (Object.hasOwn(fields, 'todaySales')) delete draft().fields.net;
       Object.assign(draft().fields, fields);
       save();
       renderClosing();
@@ -805,6 +835,22 @@ function updateClosingPhoto() {
 function updateReport() {
   updateClosingPhoto();
   const current = reportDraft();
+  const fields = current.fields;
+  const payment = totals(fields);
+  const showChecks = report !== 'event';
+  byId('closing-checks').hidden = !showChecks;
+  const money = value => value === null ? '—' : numberFormat.format(value) + '원';
+  byId('closing-check-sales').textContent = money(amount(payment.sales));
+  byId('closing-check-accumulated').textContent = money(closingAccumulated(fields));
+  const warning = closingBalanceWarning(fields, payment);
+  const [net, card, cash, easyPay] = ['net', 'card', 'cash', 'easyPay'].map(key => amount(payment[key]));
+  const balance = byId('closing-check-balance');
+  const tenderDifference = [net, card, cash, easyPay].includes(null) ? null : net - card - cash - easyPay;
+  balance.textContent = tenderDifference === null ? warning ? '확인 필요' : '미확인' : money(tenderDifference);
+  balance.classList.toggle('error', Boolean(warning));
+  byId('closing-difference').textContent = showChecks ? closingIssue(fields) : '';
+  const pending = Object.values(current.workLogReview || {}).reduce((sum, lines) => sum + lines.length, 0);
+  byId('closing-work-review').textContent = report === 'closing' && pending ? '근무일지 확인 ' + pending + '줄' : '';
   const edited = Object.hasOwn(current.edits, report);
   byId('report-label').textContent = reportNames[report];
   const generated = formatReports(date, current)[report];
@@ -829,7 +875,7 @@ function updateReport() {
 }
 
 function closingCopyBlocked(fields) {
-  return (report === 'closing' && (sharingClosing || date > today() || draftSignature(draft()) === emptyClosing)) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
+  return (report === 'closing' && (sharingClosing || date > today() || Boolean(closingIssue(fields)))) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
 }
 
 function selectReport(next) {
@@ -877,7 +923,7 @@ byId('copy-report').addEventListener('click', async event => {
     }
   }
   const final = kind === 'closing';
-  if (final && sharingClosing) return;
+  if (final && (sharingClosing || closingIssue(reportDraft().fields))) return;
   const before = salesByDate.get(day);
   if (final && (!before || salesReads.has(day))) {
     if (salesReads.has(day)) feedback(status, '점심 매출을 확인 중입니다. 잠시 후 다시 눌러 주세요.');
@@ -918,7 +964,7 @@ byId('copy-report').addEventListener('click', async event => {
       salesByDate.set(day, { ...record, previousClose: record.previousClose ?? salesByDate.get(day)?.previousClose });
       if (code === 422) {
         completeCopy(null);
-        feedback(status, '기존 정산 수치가 모두 비워져 있어 저장할 수 없습니다.', true);
+        feedback(status, record.issue || '정산 수치를 확인해 주세요.', true);
         return;
       }
       conflict = code === 409;
@@ -1048,6 +1094,7 @@ loadClosingButton.addEventListener('click', async () => {
 
 const savedClosingReview = byId('saved-closing-review');
 let reviewedClosing;
+const carryOptions = { soldOut: byId('carry-sold-out'), notes: byId('carry-notes') };
 byId('copy-saved-closing').addEventListener('click', async () => {
   const field = byId('saved-closing-text');
   const copied = await copyText(field.value);
@@ -1061,13 +1108,14 @@ savedClosingReview.addEventListener('close', async () => {
   if (!reviewed || date !== reviewed.day || view !== 'closing') return;
   const { record, day } = reviewed;
   if (savedClosingReview.returnValue === 'carry') {
+    const checkedNotes = Object.entries(carryOptions).filter(([, input]) => input.checked).map(([key]) => key);
     const loaded = await refreshSales(day);
     if (day !== date || view !== 'closing' || savingClosing || sharingClosing) return;
     if (!loaded && !salesByDate.has(day)) {
       feedback(byId('latest-closing-status'), '현재 초안을 확인하지 못했습니다. 다시 시도해 주세요.', true);
       return;
     }
-    state.closing[day] = carryClosingTemplate(day, draft(), record);
+    state.closing[day] = carryClosingTemplate(day, draft(), record, checkedNotes);
     save();
     renderClosing();
     selectReport('closing');
@@ -1101,6 +1149,13 @@ byId('latest-closing').addEventListener('click', async event => {
     reviewedClosing = { record, day };
     byId('saved-closing-date').textContent = record.date + ' 업무일';
     byId('saved-closing-text').value = record.closing.report;
+    const priorFields = record.closing.draft.fields;
+    for (const [key, input] of Object.entries(carryOptions)) {
+      input.checked = false;
+      input.parentElement.hidden = !priorFields[key]?.trim() || Object.hasOwn(draft().fields, key);
+      input.nextElementSibling.textContent = (key === 'soldOut' ? '품절 메뉴 · ' : '특이사항 · ') + (priorFields[key] || '');
+    }
+    byId('saved-closing-options').hidden = Object.values(carryOptions).every(input => input.parentElement.hidden);
     feedback(byId('saved-closing-status'), '');
     feedback(status, '');
     savedClosingReview.returnValue = '';

@@ -3,7 +3,7 @@ import { monthlyMenu, monthlySalesFields } from './monthly-model.mjs';
 const closingFields = [
   ['lunchSales', '런치 매출'], ['lunchTables', '런치 테이블 수'], ['lunchGuests', '런치 고객 수'],
   ['dinnerSales', '디너 매출'], ['dinnerTables', '디너 테이블 수'], ['dinnerGuests', '디너 고객 수'],
-  ['yesterdaySales', '어제매출 (어제까지의 누적매출)'], ['todaySales', '오늘매출'],
+  ['yesterdaySales', '어제매출 (어제까지의 누적매출)'], ['todaySales', '오늘 순매출'],
   ['todayTables', '하루 전체 테이블 수'], ['todayGuests', '하루 전체 고객 수'],
   ['accumulated', '누적 매출'], ['gross', '총매출액'], ['net', '순매출액'], ['card', '카드매출'],
   ['cash', '현금매출 합계'], ['easyPay', '간편결제'],
@@ -30,7 +30,7 @@ export function isBlank(value) {
 }
 
 export function emptyPhotoFields(mode, values) {
-  return values ? photoFields[mode].filter(([key]) => isBlank(values[key])) : [];
+  return values ? photoFields[mode].filter(([key]) => (mode !== 'closing' || key !== 'net') && isBlank(values[key])) : [];
 }
 
 export function photoValue(value, type) {

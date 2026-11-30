@@ -3,6 +3,7 @@ const { isDay, readData, writeData } = require('./order-history');
 const file = 'italyguksi-sales.json';
 const monthlyFile = 'italyguksi-monthly-sales.json';
 const monthlyModel = import('./monthly-model.mjs');
+const closingModel = import('./sales-calculation.mjs');
 const readSales = () => readData(file, {});
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
 const lunchKeys = ['lunchSales', 'lunchTables', 'lunchGuests'];
@@ -51,24 +52,32 @@ function closingDraft(body) {
   return { fields: { ...numberStrings(numbers), ...notes }, entries, edits };
 }
 
-async function readDay(day) {
-  const records = await readSales();
-  const record = records[day] || {};
-  if (day.endsWith('-01')) return record;
-  const priorDay = day.slice(0, 8) + String(Number(day.slice(8)) - 1).padStart(2, '0');
-  const prior = records[priorDay]?.closing?.draft?.fields;
-  if (!prior) return record;
-  const { accumulatedSales } = await import('./sales-calculation.mjs');
-  const value = accumulatedSales(prior) ?? (prior.accumulated || null);
-  return value === null ? record : { ...record, previousClose: { date: priorDay, accumulated: String(value) } };
+function latestValidClosing(records, model, before, month) {
+  return Object.keys(records)
+    .filter(day => (!before || day < before) && (!month || day.startsWith(month)))
+    .sort().reverse().find(day => {
+      const closing = records[day]?.closing;
+      return closing?.savedAt && closing.draft?.fields && !model.closingIssue(closing.draft.fields);
+    });
+}
 
+function previousClose(records, day, model) {
+  if (day.endsWith('-01')) return null;
+  const previous = latestValidClosing(records, model, day, day.slice(0, 7));
+  return previous ? { date: previous, accumulated: String(model.closingAccumulated(records[previous].closing.draft.fields)) } : null;
+}
+
+async function readDay(day) {
+  const [records, model] = await Promise.all([readSales(), closingModel]);
+  const record = records[day] || {};
+  const prior = previousClose(records, day, model);
+  return prior ? { ...record, previousClose: prior } : record;
 }
 
 async function latestClosing(before) {
-  const records = await readSales();
-  const day = Object.keys(records)
-    .filter(day => records[day]?.closing?.savedAt && (!before || day < before))
-    .sort().at(-1);
+  const [records, model] = await Promise.all([readSales(), closingModel]);
+  // Keep the selected date bounded and skip older incomplete finalizations.
+  const day = latestValidClosing(records, model, before);
   return day ? { date: day, closing: records[day].closing, lunch: records[day].lunch || null } : null;
 }
 
@@ -122,6 +131,10 @@ function shareClosingDraft(day, body) {
     if (!draft || !editBases) return { status: 400 };
     for (const key of lunchKeys) delete draft.fields[key];
     draft.editBases = editBases;
+    const workLogReview = pick(body.draft.workLogReview || {}, ['staff', 'crew'],
+      lines => Array.isArray(lines) && lines.length <= 500 && lines.every(text(2000)));
+    if (!workLogReview) return { status: 400 };
+    if (Object.keys(workLogReview).length) draft.workLogReview = workLogReview;
     const carry = body.draft.carry;
     if (isDay(carry?.date) && carry.date < day && numeric(carry.accumulated)) {
       draft.carry = { date: carry.date, accumulated: String(carry.accumulated) };
@@ -169,13 +182,9 @@ function saveReport(day, type, body) {
     if (type === 'closing' && sharedVersion && body.sharedDraftVersion !== sharedVersion) {
       return { status: 409, record: current };
     }
-    if (existing && Object.entries(data).every(([key, value]) => JSON.stringify(value) === JSON.stringify(existing[key]))) {
-      if (type === 'closing' && sharedVersion) {
-        delete current.sharedDraft;
-        await writeData(file, records);
-      }
-      return { status: 200, record: current };
-    }
+    const sameAsExisting = () => existing && Object.entries(data).every(([key, value]) =>
+      JSON.stringify(value) === JSON.stringify(existing[key]));
+    if (type === 'lunch' && sameAsExisting()) return { status: 200, record: current };
     if (type === 'lunch' && existing && body.version !== existing.savedAt) {
       const changed = body.edited;
       if (!Array.isArray(changed) || !body.base || changed.some(key => !lunchKeys.includes(key) ||
@@ -185,17 +194,27 @@ function saveReport(day, type, body) {
       data.fields = { ...existing.fields, ...Object.fromEntries(changed.map(key => [key, data.fields[key]])) };
     }
     if (type === 'closing') {
-      const meaningful = Object.entries(data.draft.fields).some(([key, val]) => !lunchKeys.includes(key) && String(val).trim()) ||
-        data.draft.entries.some(entry => Object.values(entry).some(val => String(val).trim())) ||
-        Object.values(data.draft.edits).some(val => val.trim());
-      const hasFinancialData = fields => numberKeys.some(key => !lunchKeys.includes(key) && numeric(fields[key]) && String(fields[key]) !== '');
-      if (existing && hasFinancialData(existing.draft.fields) && !hasFinancialData(data.draft.fields)) return { status: 422, record: current };
-      if (!meaningful) return { status: 422, record: current };
-    }
-    if (type === 'closing' && (body.lunchVersion !== (current.lunch?.savedAt || null) ||
+      const model = await closingModel;
+      const changed = body.lunchVersion !== (current.lunch?.savedAt || null) ||
         body.closingVersion !== (current.closing?.savedAt || null) ||
-        (Object.hasOwn(body, 'sharedDraftVersion') && body.sharedDraftVersion !== sharedVersion))) {
-      return { status: 409, record: current };
+        (Object.hasOwn(body, 'sharedDraftVersion') && body.sharedDraftVersion !== sharedVersion);
+      const fields = { ...data.draft.fields, ...current.lunch?.fields };
+      if (!fields.yesterdaySales && !fields.accumulated) {
+        const prior = previousClose(records, day, model);
+        if (day.endsWith('-01')) fields.yesterdaySales = '0';
+        else if (prior) fields.yesterdaySales = prior.accumulated;
+      }
+      const issue = model.closingIssue(fields);
+      data.draft.fields = fields;
+      if (!issue && sameAsExisting()) {
+        if (sharedVersion) {
+          delete current.sharedDraft;
+          await writeData(file, records);
+        }
+        return { status: 200, record: current };
+      }
+      if (changed) return { status: 409, record: current };
+      if (issue) return { status: 422, record: { ...current, issue } };
     }
     const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
     records[day] = { ...current, [type]: { ...data, savedAt } };

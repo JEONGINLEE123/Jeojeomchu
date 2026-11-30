@@ -63,16 +63,19 @@ export function accumulatedSales(fields) {
   return yesterday !== null && today !== null ? yesterday + today : null;
 }
 
-export function carryClosingTemplate(day, draft, previous) {
+export function carryClosingTemplate(day, draft, previous, checkedNotes = []) {
   const source = previous.closing.draft;
   const fields = { ...draft.fields };
-  for (const key of ['complaints', 'soldOut', 'broken', 'notes', 'staff', 'crew']) {
-    if (!Object.hasOwn(fields, key) && source.fields[key]?.trim()) fields[key] = source.fields[key];
+  const workLogReview = { ...draft.workLogReview };
+  for (const key of ['staff', 'crew', ...checkedNotes.filter(key => key === 'soldOut' || key === 'notes')]) {
+    if (Object.hasOwn(fields, key) || !source.fields[key]?.trim()) continue;
+    fields[key] = source.fields[key];
+    if (key === 'staff' || key === 'crew') workLogReview[key] = fields[key].split('\n').filter(line => line.trim());
   }
   let carry = draft.carry;
   const sameMonth = day.slice(0, 7) === previous.date.slice(0, 7);
   if (sameMonth && !Object.hasOwn(fields, 'yesterdaySales') && amount(fields.accumulated) === null) {
-    const value = accumulatedSales(source.fields) ?? amount(source.fields.accumulated);
+    const value = closingAccumulated(source.fields);
     if (value !== null) {
       fields.yesterdaySales = String(value);
       carry = { date: previous.date, accumulated: fields.yesterdaySales };
@@ -81,21 +84,56 @@ export function carryClosingTemplate(day, draft, previous) {
   const entries = draft.entries.length || draft.templateDate
     ? draft.entries
     : [...new Set((source.entries ?? []).map(entry => entry.name?.trim()).filter(Boolean))].map(name => ({ name }));
-  return { ...draft, fields, entries, carry, templateDate: previous.date };
+  return { ...draft, fields, entries, carry, workLogReview, templateDate: previous.date };
+}
+
+function enteredNet(fields) {
+  return amount(fields.todaySales) ?? amount(fields.net);
+}
+
+export function dailySales(fields) {
+  const lunch = amount(fields.lunchSales);
+  const shifts = calculateAmounts(fields, [['todaySales', 'lunchSales', 'dinnerSales']]);
+  const today = enteredNet(fields) ?? amount(shifts.todaySales) ?? amount(calculatePayments(fields).net);
+  return today === null || (lunch !== null && today < lunch) ? '' : String(today);
 }
 
 export function dinnerDifference(fields) {
-  const today = amount(fields.todaySales);
+  const today = enteredNet(fields) ?? amount(dailySales(fields));
   const lunch = amount(fields.lunchSales);
   return today !== null && lunch !== null ? today - lunch : null;
 }
 
-export function dailySales(fields) {
-  const difference = dinnerDifference(fields);
-  if (difference !== null && difference < 0) return '';
-  return calculateAmounts(fields, [['todaySales', 'lunchSales', 'dinnerSales']]).todaySales ?? '';
+export function closingPayments(fields) {
+  const sales = dailySales(fields);
+  const settlement = { ...fields, net: sales };
+  const detail = ['draw', 'prepaid', 'service', 'otherDiscount'].map(key => amount(fields[key])).filter(value => value !== null);
+  if (amount(fields.discount) === null && detail.length) {
+    settlement.discount = String(detail.reduce((total, value) => total + value, 0));
+  }
+  return calculatePayments(settlement);
 }
 
+export function closingAccumulated(fields) {
+  return accumulatedSales(fields) ?? amount(fields.accumulated);
+}
+
+export function closingBalanceWarning(fields, payments = closingPayments(fields)) {
+  const today = amount(fields.todaySales), legacy = amount(fields.net);
+  if (today !== null && legacy !== null && today !== legacy) return '오늘 순매출이 기존 순매출과 다릅니다. 오늘 순매출 칸을 확인해 주세요.';
+  const warning = paymentWarning(payments);
+  if (warning) return warning;
+  const net = amount(payments.net);
+  const known = ['card', 'cash', 'easyPay'].reduce((total, key) => total + (amount(payments[key]) ?? 0), 0);
+  return net !== null && known > net ? '결제 합계가 순매출보다 ' + numberFormat.format(known - net) + '원 많습니다.' : '';
+}
+
+export function closingIssue(fields) {
+  if ((dinnerDifference(fields) ?? 0) < 0) return '오늘 순매출이 점심매출보다 작습니다.';
+  if (amount(dailySales(fields)) === null) return '오늘 순매출을 입력해 주세요. 매출이 없는 날은 0을 입력하세요.';
+  return closingBalanceWarning(fields) ||
+    (closingAccumulated(fields) === null ? '이전 누적매출을 확인해 주세요. 이번 달 첫 영업이면 0을 입력하세요.' : '');
+}
 
 export function wholeNumberInput(raw) {
   const text = raw.normalize('NFKC').trim();

@@ -1,4 +1,4 @@
-import { accumulatedSales, dinnerDifference, dailySales, amount, calculateAmounts, calculatePayments } from './sales-calculation.mjs';
+import { accumulatedSales, dinnerDifference, dailySales, amount, calculateAmounts, closingPayments } from './sales-calculation.mjs';
 
 export { accumulatedSales, dinnerDifference };
 const currency = new Intl.NumberFormat('ko-KR');
@@ -44,13 +44,8 @@ export function totals(fields) {
     ['todayTables', 'lunchTables', 'dinnerTables'],
     ['todayGuests', 'lunchGuests', 'dinnerGuests'],
   ]);
-  const settlement = { ...fields, net: amount(fields.net) === null ? sales : fields.net };
-  const payments = calculatePayments(settlement);
-  const detailDiscount = sum([fields.draw, fields.prepaid, fields.service, fields.otherDiscount]);
-  const resolved = amount(payments.discount) === null && detailDiscount !== ''
-    ? calculatePayments({ ...settlement, discount: String(detailDiscount) }) : payments;
   return {
-    ...resolved,
+    ...closingPayments(fields),
     sales,
     dinnerSales,
     dinnerTables: counts.dinnerTables ?? '',

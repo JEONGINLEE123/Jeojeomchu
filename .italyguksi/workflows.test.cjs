@@ -53,7 +53,7 @@ test('closing handoff stays separate, detects other editors and clears on final 
   assert.equal(updated.status, 200);
   const { sharedDraft } = await records.readDay(day);
   assert.equal(sharedDraft.draft.fields.dinnerSales, '50000');
-  const final = { draft: next, report: '마감', lunchVersion: null, closingVersion: null };
+  const final = { draft: { ...next, fields: { todaySales: '50000', yesterdaySales: '0' } }, report: '마감', lunchVersion: null, closingVersion: null };
   assert.equal((await records.saveReport(day, 'closing', final)).status, 409);
   assert.equal((await records.saveReport(day, 'closing', { ...final, sharedDraftVersion: first.record.sharedDraft.savedAt })).status, 409);
   const completed = await records.saveReport(day, 'closing', { ...final, sharedDraftVersion: sharedDraft.savedAt });
@@ -66,7 +66,7 @@ test('closing handoff stays separate, detects other editors and clears on final 
 test('an empty closing never replaces a completed record', async () => {
   await sandbox;
   const day = '2026-11-22';
-  const draft = { fields: { gross: '5000' }, entries: [], edits: {} };
+  const draft = { fields: { todaySales: '5000', yesterdaySales: '0' }, entries: [], edits: {} };
   const saved = await records.saveReport(day, 'closing', { draft, report: '마감', closingVersion: null, lunchVersion: null });
   assert.equal(saved.status, 200);
   const empty = await records.saveReport(day, 'closing', { draft: { ...draft, fields: {} },
@@ -233,11 +233,16 @@ test('monthly revisions merge separate fields, preserve deletions and reject a c
   assert((await records.monthlyYears()).includes('2026'));
 });
 
-test('previous closing carries only the preceding calendar day in the same month', async () => {
+test('previous closing carries the latest complete day in the same month across gaps', async () => {
   await sandbox;
-  const day = '2026-10-30';
+  const day = '2026-10-28';
   const draft = { fields: { yesterdaySales: '100', todaySales: '75' }, entries: [], edits: {} };
   await records.saveReport(day, 'closing', { draft, report: '마감', closingVersion: null, lunchVersion: null });
+  const file = path.join(await sandbox, 'italyguksi-sales.json');
+  const stored = JSON.parse(await fs.readFile(file, 'utf8'));
+  stored['2026-10-30'] = { closing: { savedAt: '2026-10-30T12:00:00Z', draft: { fields: { yesterdaySales: '175' } } } };
+  await fs.writeFile(file, JSON.stringify(stored));
+  assert.equal((await records.latestClosing('2026-10-31')).date, day);
   assert.deepEqual((await records.readDay('2026-10-31')).previousClose, { date: day, accumulated: '175' });
   assert.equal((await records.readDay('2026-11-01')).previousClose, undefined);
 });
@@ -245,7 +250,7 @@ test('previous closing carries only the preceding calendar day in the same month
 test('latest closing before a work date skips the selected day and later records', async () => {
   await sandbox;
   for (const day of ['2026-09-27', '2026-09-29', '2026-09-30']) {
-    const draft = { fields: { todaySales: '75' }, entries: [], edits: {} };
+    const draft = { fields: { todaySales: '75', yesterdaySales: '0' }, entries: [], edits: {} };
     assert.equal((await records.saveReport(day, 'closing', { draft, report: '마감', closingVersion: null, lunchVersion: null })).status, 200);
   }
   assert.equal((await records.latestClosing('2026-09-29')).date, '2026-09-27');
@@ -257,19 +262,35 @@ test('reusing a closing keeps target edits and uses only the current month cumul
   const previous = {
     date: '2026-11-27',
     closing: { draft: {
-      fields: { lunchSales: '60', yesterdaySales: '900', todaySales: '100', card: '100', notes: '기존 안내', soldOut: '계절메뉴' },
+      fields: { lunchSales: '60', yesterdaySales: '900', todaySales: '100', card: '100', notes: '기존 안내', soldOut: '계절메뉴', complaints: '전날 응대', broken: '접시', staff: '- 김 : D/O' },
       entries: [{ name: '이아현', teams: '9' }], edits: { closing: '어제 문안' },
     }},
   };
   const current = { fields: { todaySales: '75', notes: '', lunchSales: '25' }, entries: [], edits: { closing: '오늘 문안' }, version: 'today' };
-  const merged = carryClosingTemplate('2026-11-29', current, previous);
-  assert.deepEqual(merged.fields, { todaySales: '75', notes: '', lunchSales: '25', soldOut: '계절메뉴', yesterdaySales: '1000' });
+  const merged = carryClosingTemplate('2026-11-29', current, previous, ['soldOut']);
+  assert.deepEqual(merged.fields, { todaySales: '75', notes: '', lunchSales: '25', soldOut: '계절메뉴', staff: '- 김 : D/O', yesterdaySales: '1000' });
+  assert.deepEqual(merged.workLogReview, { staff: ['- 김 : D/O'] });
+  assert.equal(carryClosingTemplate('2026-11-29', current, previous).fields.soldOut, undefined);
   assert.deepEqual(merged.entries, [{ name: '이아현' }]);
   assert.deepEqual(merged.edits, current.edits);
   assert.equal(merged.version, 'today');
   assert.equal(accumulatedSales(merged.fields), 1075);
   assert.deepEqual(carryClosingTemplate('2026-11-29', { ...merged, entries: [] }, previous).entries, []);
   assert.equal(carryClosingTemplate('2026-12-01', current, previous).fields.yesterdaySales, undefined);
+});
+
+test('finalization rejects empty, contradictory or unbalanced amounts and saves an explicit zero', async () => {
+  await sandbox;
+  const day = '2026-08-01';
+  const save = fields => records.saveReport(day, 'closing', {
+    draft: { fields, entries: [], edits: {} }, report: '마감', closingVersion: null, lunchVersion: null,
+  });
+  assert.equal((await save({ yesterdaySales: '0', staff: '근무일지' })).status, 422);
+  assert.equal((await save({ todaySales: '824800', net: '817800' })).status, 422);
+  assert.equal((await save({ todaySales: '817800', card: '810800', cash: '0', easyPay: '0' })).status, 422);
+  assert.equal((await save({ todaySales: '817800', card: '818000' })).status, 422);
+  assert.equal((await save({ todaySales: '0' })).status, 200);
+  assert.equal((await records.readDay(day)).closing.draft.fields.yesterdaySales, '0');
 });
 
 test('edited reports update untouched numeric lines and preserve deliberate edits for review', async () => {
