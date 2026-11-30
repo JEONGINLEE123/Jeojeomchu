@@ -58,10 +58,9 @@
               <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="16" required></div>
               <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="16" required></div>
             </div>
-            <div id="lunch-band" class="band-attachment">
-              <button type="button" id="lunch-photo-open" class="quiet">사진 숫자 읽기</button>
-            </div>
+            <div id="lunch-band" class="band-actions" hidden></div>
             <div class="copy-actions">
+              <button type="button" id="lunch-photo-open" class="quiet" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
               <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
             </div>
             <p id="lunch-status" class="feedback" role="status"></p>
@@ -172,7 +171,7 @@
             <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
           </div>
           <div class="section-actions closing-tools">
-            <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog">사진 업로드</button>
+            <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
             <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
           </div>
         </header>
@@ -191,7 +190,7 @@
             <textarea id="report-text" rows="13" spellcheck="false"></textarea>
             <p id="closing-difference" class="feedback error" role="status"></p>
             <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
-            <div id="closing-band" class="band-attachment"></div>
+            <div id="closing-band" class="band-actions" hidden></div>
             <div class="copy-actions">
               <button id="copy-report" class="primary" type="button">복사하고 밴드 열기</button>
               <button id="regenerate" class="quiet" type="button" hidden>수동 편집 취소</button>
@@ -210,7 +209,7 @@
               <label class="visually-hidden" for="monthly-month">정산 월</label>
               <select id="monthly-month"></select>
             </div>
-            <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" disabled>사진 업로드</button>
+            <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
           </div>
         </header>
         <p id="monthly-photo-status" class="feedback" role="status"></p>
@@ -229,7 +228,7 @@
             <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
             <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
             <p id="monthly-difference" class="feedback error" role="status"></p>
-            <div id="monthly-band" class="band-attachment"></div>
+            <div id="monthly-band" class="band-actions" hidden></div>
             <div class="copy-actions">
               <button id="monthly-copy" class="primary" type="button" disabled>양식 복사</button>
               <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
@@ -255,7 +254,7 @@
     </form>
   </dialog>
   <dialog id="closing-photo" class="closing-photo" aria-labelledby="photo-title">
-    <h2 id="photo-title">사진 업로드</h2>
+    <h2 id="photo-title">사진으로 빈칸 채우기</h2>
     <p id="photo-provider" class="field-note"></p>
     <p id="photo-period" class="field-note"></p>
     <div class="field">
@@ -282,7 +281,7 @@
     <div id="photo-results" role="group" aria-label="사진에서 읽은 입력값" hidden></div>
     <div class="dialog-actions">
       <button id="photo-close" class="quiet" type="button">닫기</button>
-      <button id="photo-apply" class="primary" type="button" hidden>선택한 값 적용</button>
+      <button id="photo-apply" class="primary" type="button" hidden>선택한 빈칸 채우기</button>
     </div>
   </dialog>
   <dialog id="edit-item" aria-labelledby="item-title">

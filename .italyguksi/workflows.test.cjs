@@ -296,3 +296,11 @@ test('a missing numeric column or an empty image requires manual alignment', asy
   pixels.data.fill(255);
   assert.equal(findReceiptRows(pixels), null);
 });
+
+test('photo intake targets only eligible empty fields, including when the entered value is zero', async () => {
+  const { emptyPhotoFields } = await import('./photo-fields.mjs');
+  assert.deepEqual(emptyPhotoFields('lunch', null), []);
+  assert.deepEqual(emptyPhotoFields('lunch', {
+    lunchSales: '30,000', lunchTables: '   ', lunchGuests: 0, todaySales: '',
+  }).map(([key]) => key), ['lunchTables']);
+});

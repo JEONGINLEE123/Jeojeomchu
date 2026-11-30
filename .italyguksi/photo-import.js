@@ -1,4 +1,4 @@
-import { isBlank, photoFields, photoMoney, photoValue } from './photo-fields.mjs';
+import { emptyPhotoFields, photoMoney, photoValue } from './photo-fields.mjs';
 import { findReceiptRows, renderReceiptRows } from './receipt-rows.mjs';
 
 function size(width, height, maxSide) {
@@ -160,7 +160,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
     list.replaceChildren();
     list.hidden = true;
     apply.hidden = true;
-    apply.textContent = '선택한 값 적용';
   }
 
   function reset() {
@@ -181,7 +180,8 @@ export function initClosingPhoto({ byId, element, feedback }) {
     feedback(status, '');
   }
 
-  function open({ mode, period, values, canReplace, onApply }) {
+  function open({ mode, period, values, onApply }) {
+    if (dialog.open || !emptyPhotoFields(mode, values()).length) return;
     reset();
     const info = byId('photo-provider');
     info.textContent = '판독 서비스를 확인하는 중입니다.';
@@ -189,13 +189,13 @@ export function initClosingPhoto({ byId, element, feedback }) {
       if (!response.ok) throw new Error();
       return (await response.json()).provider;
     }).catch(() => null);
-    active = { mode, period, values, canReplace, onApply, turns: 0, providerRequest };
+    active = { mode, period, values, onApply, turns: 0, providerRequest };
     providerRequest.then(provider => {
       if (active?.providerRequest !== providerRequest) return;
       const providerName = { openai: 'OpenAI GPT‑6.2 Sol', gemini: 'Gemini', claude: 'Claude Haiku 5.5' }[provider];
       info.textContent = providerName ? '사진 읽기를 누르면 ' + providerName + '에 전송됩니다.' : '판독 서비스 연결을 확인해 주세요.';
     });
-    byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심매출' : '마감정산') + ' 사진 업로드';
+    byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심매출' : '마감정산') + ' · 사진으로 빈칸 채우기';
     byId('photo-period').textContent = '입력 대상 ' + period;
     dialog.showModal();
   }
@@ -409,7 +409,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   file.addEventListener('change', async () => {
     if (!active) return;
     active.controller?.abort();
-    const context = active = { ...active, source: null, table: null, editing: false, drag: null, points: null, appliedPoints: null, result: null, readKey: null, corrected: null, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
+    const context = active = { ...active, source: null, table: null, editing: false, drag: null, points: null, appliedPoints: null, result: null, readKey: null, corrected: null, cropSource: null, image: null, turns: 0, controller: null };
     const selected = file.files[0];
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
@@ -428,7 +428,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
       await image.decode();
       if (active !== context) return;
       context.image = image;
-      context.sourceFile = selected;
       redraw();
     } catch {
       if (active === context) feedback(status, '사진을 열지 못했습니다. JPG나 PNG 파일로 다시 선택해 주세요.', true);
@@ -443,7 +442,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
     resetAlignment();
   });
 
-  const textValue = value => isBlank(value) ? '' : String(value).trim();
   const display = (value, type) => type === 'text' ? value : format.format(Number(value));
 
   function showResults(context, { period, fields, evidence = {} }) {
@@ -454,57 +452,32 @@ export function initClosingPhoto({ byId, element, feedback }) {
       feedback(status, '사진에 표시된 기간(' + period + ')이 입력 대상(' + context.period + ')과 다릅니다.', true);
       return;
     }
-    const current = context.values();
-    if (!current) return;
-    if (context.mode === 'monthly') {
-      const menu = photoFields.monthly.filter(([key]) => !monthlyAmounts.has(key));
-      const absent = menu.filter(([key]) => photoValue(fields?.[key]) === null);
-      missing.querySelector('summary').textContent = '메뉴 ' + (menu.length - absent.length) + '/' + menu.length + '개 판독' +
+    const targets = emptyPhotoFields(context.mode, context.values());
+    const quantities = context.mode === 'monthly' ? targets.filter(([key]) => !monthlyAmounts.has(key)) : [];
+    if (quantities.length) {
+      const absent = quantities.filter(([key]) => photoValue(fields?.[key]) === null);
+      missing.querySelector('summary').textContent = '빈 메뉴 수량 ' + (quantities.length - absent.length) + '/' + quantities.length + '개 판독' +
         (absent.length ? ' · 확인할 ' + absent.length + '개' : '');
-      missing.querySelector('p').textContent = absent.map(([, label]) => label).join(', ') || '모든 메뉴 수량을 읽었습니다.';
+      missing.querySelector('p').textContent = absent.map(([, label]) => label).join(', ') || '비어 있는 메뉴 수량을 모두 읽었습니다.';
       missing.open = false;
       missing.hidden = false;
     }
+    const quantityKeys = new Set(quantities.map(([key]) => key));
     const rows = [];
     context.proposed = new Map();
-    const spicy = 'pasta-jangjorim-spicy', mild = 'pasta-jangjorim-mild';
-    const swapped = !isBlank(current[spicy]) && !isBlank(current[mild]) && current[spicy] !== current[mild] &&
-      fields?.[spicy] === String(current[mild]) && fields?.[mild] === String(current[spicy]);
-    let unchanged = 0;
-    let protectedCount = 0;
-    let fills = 0;
-    let changes = 0;
-    let reviewRequired = false;
-    for (const [key, label, type] of photoFields[context.mode]) {
+    for (const [key, label, type] of targets) {
       const value = photoValue(fields?.[key], type);
       if (value === null) continue;
-      const before = textValue(current[key]);
-      const previous = photoValue(before, type);
-      if (previous !== null && (type === 'text' ? previous === value : Number(previous) === Number(value))) {
-        unchanged++;
-        continue;
-      }
-      if (context.canReplace && !context.canReplace(key)) {
-        protectedCount++;
-        continue;
-      }
-      context.proposed.set(key, { before, value });
-      if (before) changes++;
-      else fills++;
+      context.proposed.set(key, value);
       const row = element('label', 'photo-row');
       const checked = element('input');
       checked.type = 'checkbox';
-      const isSpiceOption = key === spicy || key === mild;
-      const isMonthlyQuantity = context.mode === 'monthly' && !monthlyAmounts.has(key);
-      checked.checked = !before && !isMonthlyQuantity;
-      reviewRequired ||= isMonthlyQuantity;
+      checked.checked = !quantityKeys.has(key);
       checked.value = key;
-      const comparison = element('span', 'photo-comparison');
-      if (before) comparison.append(element('small', '', '기존 ' + (previous === null ? before : display(previous, type))));
-      comparison.append(element('strong', '', (before ? '새 값 ' : '') + display(value, type)));
       const details = element('span', 'photo-evidence');
-      if (isSpiceOption) details.append(element('small', '', swapped
-        ? '두 옵션의 수량이 서로 바뀌었습니다. 원본 확인 필요' : '영수증의 맵기와 수량을 확인한 뒤 선택하세요.'));
+      if (key === 'pasta-jangjorim-spicy' || key === 'pasta-jangjorim-mild') {
+        details.append(element('small', '', '영수증의 맵기와 수량을 확인한 뒤 선택하세요.'));
+      }
       const source = evidence[key];
       if (source?.label) details.append(element('small', '', '읽은 원문 · ' + source.label));
       if (source?.box) {
@@ -521,31 +494,29 @@ export function initClosingPhoto({ byId, element, feedback }) {
         crop.setAttribute('aria-label', '영수증 원본 행');
         details.append(crop);
       }
-      row.append(checked, element('span', '', label), comparison);
+      row.append(checked, element('span', '', label), element('strong', '', display(value, type)));
       if (details.childElementCount) row.append(details);
       rows.push(row);
     }
     if (!rows.length) {
-      if (unchanged || protectedCount) {
-        apply.hidden = apply.disabled = false;
-        apply.textContent = '사진만 첨부';
-        feedback(status, unchanged ? '사진의 값이 현재 입력값과 같습니다. 사진만 첨부할 수 있습니다.' : '사진만 첨부할 수 있습니다.');
-      } else {
-        feedback(status, '입력할 값을 찾지 못했습니다. 글자가 선명한 사진으로 다시 시도해 주세요.', true);
-      }
+      feedback(status, targets.length ? '이 사진에서 빈칸에 넣을 값을 찾지 못했습니다.' : '채울 빈칸이 없습니다.');
       return;
     }
     list.replaceChildren(...rows);
     list.hidden = apply.hidden = false;
     apply.disabled = !list.querySelector('input:checked');
-    feedback(status, [fills && '빈칸 ' + fills + '개', changes && '변경 ' + changes + '개', unchanged && '같은 값 ' + unchanged + '개',
-      protectedCount && '저장·계산된 값 ' + protectedCount + '개 제외'].filter(Boolean).join(' · ') +
-      (reviewRequired ? '. 영수증과 대조한 메뉴 수량을 선택해 주세요.' : changes ? '. 교체할 값을 선택해 주세요.' : '. 확인 후 적용하세요.'));
+    feedback(status, '사진에서 빈칸 ' + rows.length + '개의 값을 읽었습니다. ' +
+      (quantities.length ? '메뉴 수량은 영수증과 대조한 뒤 선택하세요.' : '확인 후 적용하세요.'));
   }
 
   read.addEventListener('click', async () => {
     const context = active;
     if (!context?.image) return;
+    if (!emptyPhotoFields(context.mode, context.values()).length) {
+      clearResults();
+      feedback(status, '채울 빈칸이 없습니다.');
+      return;
+    }
     const controller = context.controller = new AbortController();
     const force = context.result != null;
     read.disabled = adjust.disabled = undo.disabled = rotate.disabled = align.disabled = true;
@@ -604,7 +575,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
       if (active === context) {
         context.controller = null;
         read.disabled = adjust.disabled = undo.disabled = rotate.disabled = align.disabled = false;
-        if (!apply.hidden) apply.disabled = context.proposed?.size > 0 && !list.querySelector('input:checked');
+        if (!apply.hidden) apply.disabled = !list.querySelector('input:checked');
       }
     }
   });
@@ -612,31 +583,29 @@ export function initClosingPhoto({ byId, element, feedback }) {
   list.addEventListener('change', () => {
     apply.disabled = !list.querySelector('input:checked');
   });
-  apply.addEventListener('click', async () => {
-    const current = active.values();
+  apply.addEventListener('click', () => {
+    const context = active;
+    const current = context.values();
     if (!current) {
       dialog.close();
       return;
     }
     const selected = [...list.querySelectorAll('input:checked')].map(input => input.value);
-    if (selected.some(key => active.proposed.get(key).before !== textValue(current[key]) ||
-        (active.canReplace && !active.canReplace(key)))) {
-      showResults(active, active.result);
-      feedback(status, '입력값이 바뀌었습니다. 새 변경 내용을 확인하고 다시 적용해 주세요.', true);
+    if (!selected.length) return;
+    const targets = new Set(emptyPhotoFields(context.mode, current).map(([key]) => key));
+    if (selected.some(key => !targets.has(key))) {
+      showResults(context, context.result);
       return;
     }
-    if (selected.length && !active.result?.period && !window.confirm('사진에서 기간을 읽지 못했습니다. ' + active.period + ' 정산에 적용할까요?')) return;
-    const fields = Object.fromEntries(selected.map(key => [key, active.proposed.get(key).value]));
-    const context = active;
+    if (!context.result?.period && !window.confirm('사진에서 기간을 읽지 못했습니다. ' + context.period + ' 정산에 적용할까요?')) return;
+    const fields = Object.fromEntries(selected.map(key => [key, context.proposed.get(key)]));
     apply.disabled = true;
     try {
-      await context.onApply(fields, context.sourceFile);
-      if (active === context) dialog.close();
+      context.onApply(fields);
+      dialog.close();
     } catch {
-      if (active === context) {
-        feedback(status, '기기에 사진을 첨부하지 못했습니다. 사진을 다시 선택해 주세요.', true);
-        apply.disabled = false;
-      }
+      feedback(status, '빈칸을 채우지 못했습니다. 다시 시도해 주세요.', true);
+      apply.disabled = false;
     }
   });
   byId('photo-close').addEventListener('click', () => dialog.close());

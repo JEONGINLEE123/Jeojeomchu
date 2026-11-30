@@ -1,6 +1,7 @@
 import { formatMonthlyClose, mergeMonthlyFields, monthlyMenu, monthlyPayments, monthlySalesFields } from './monthly-model.mjs';
 import { amount, wholeNumberInput, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
 import { copyText, prepareSavedCopy, requestSales } from './sales.js';
+import { emptyPhotoFields } from './photo-fields.mjs';
 import { initBandShare } from './band-share.js';
 
 export function initMonthlyClosing({ byId, element, feedback, today, drafts, save, closingPhoto }) {
@@ -65,6 +66,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     }
     byId('monthly-quantity-total').textContent = entered ? '입력 수량 합계 ' + numberFormat.format(total) + '개' : '';
     byId('monthly-difference').textContent = paymentWarning(calculated, 'easy-pay');
+    photo.hidden = !emptyPhotoFields('monthly', monthlyPhotoValues(sheet, calculated)).length;
     preview.value = formatMonthlyClose(sheet.period, sheet.fields, calculated);
     copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사';
     band.refresh();
@@ -77,7 +79,6 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     }
     year.disabled = month.disabled = Boolean(sheet.saving);
     copy.disabled = !sheet.loaded || sheet.saving || isConflict(sheet);
-    photo.disabled = copy.disabled;
     retry.hidden = !sheet.failedRead;
     conflictsBox.replaceChildren();
     conflictsBox.hidden = !isConflict(sheet);
@@ -221,21 +222,22 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   });
   month.addEventListener('change', open);
   retry.addEventListener('click', open);
+  function monthlyPhotoValues(sheet, calculated = monthlyPayments(sheet.fields)) {
+    if (active !== sheet || !sheet.loaded || sheet.saving || isConflict(sheet) || byId('monthly').hidden) return null;
+    return calculated;
+  }
+
   photo.addEventListener('click', () => {
     const sheet = active;
     feedback(photoStatus, '');
     closingPhoto.open({
       mode: 'monthly', period: sheet.period,
-      values: () => active === sheet && !sheet.saving && !isConflict(sheet) ? sheet.fields : null,
-      async onApply(fields, image) {
-        const count = Object.keys(fields).length;
-        if (count) {
-          Object.assign(sheet.fields, fields);
-          remember(sheet);
-        }
-        if (image) await band.setReadPhoto(sheet.period, image);
+      values: () => monthlyPhotoValues(sheet),
+      onApply(fields) {
+        Object.assign(sheet.fields, fields);
+        remember(sheet);
         renderControls(sheet);
-        feedback(photoStatus, count ? count + '개 값을 반영했습니다.' : '최신 사진을 첨부했습니다.');
+        feedback(photoStatus, '빈칸 ' + Object.keys(fields).length + '개를 채웠습니다.');
       },
     });
   });

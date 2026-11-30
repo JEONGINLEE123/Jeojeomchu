@@ -6,7 +6,7 @@ import { copyText, prepareSavedCopy, lunchKeys, requestSales } from './sales.js'
 
 
 
-import { isBlank } from './photo-fields.mjs';
+import { emptyPhotoFields, isBlank } from './photo-fields.mjs';
 import { initBandShare } from './band-share.js';
 
 const byId = id => document.getElementById(id);
@@ -170,6 +170,8 @@ const salesReads = new Map();
 const lunchStatus = byId('lunch-status');
 const lunchReport = byId('lunch-report');
 const saveLunch = byId('save-lunch');
+const lunchPhoto = byId('lunch-photo-open');
+const closingPhotoButton = byId('closing-photo-open');
 const numberFormat = new Intl.NumberFormat('ko-KR');
 const lunchBand = initBandShare({
   root: byId('lunch-band'), element, feedback,
@@ -235,6 +237,7 @@ async function refreshSales(day) {
 function updateLunchPreview(values) {
   lunchReport.value = formatLunch(date, values);
   lunchBand.refresh();
+  updateLunchPhoto();
 }
 
 function renderLunch() {
@@ -273,6 +276,7 @@ byId('lunch-form').addEventListener('submit', async event => {
   let bandDraft = lunchBand.snapshot(text);
   savingLunch = true;
   saveLunch.disabled = true;
+  updateLunchPhoto();
   for (const key of lunchKeys) byId(key).readOnly = true;
   feedback(lunchStatus, '점심 매출을 저장하는 중입니다.');
   const completeCopy = prepareSavedCopy();
@@ -314,6 +318,7 @@ byId('lunch-form').addEventListener('submit', async event => {
   savingLunch = false;
   for (const key of lunchKeys) byId(key).readOnly = false;
   saveLunch.disabled = date > today();
+  updateLunchPhoto();
   if (day !== date) return;
   if (view === 'closing' && stored) updateClosing();
   if (view !== 'lunch') return;
@@ -654,62 +659,67 @@ function updateClosing() {
   updateReport();
 }
 
-byId('lunch-photo-open').addEventListener('click', () => {
+function lunchPhotoValues() {
+  if (view !== 'lunch' || date > today() || savingLunch) return null;
+  return Object.fromEntries(lunchKeys.map(key => [key, byId(key).value]));
+}
+
+function updateLunchPhoto() {
+  lunchPhoto.hidden = !emptyPhotoFields('lunch', lunchPhotoValues()).length;
+}
+
+lunchPhoto.addEventListener('click', () => {
   const day = date;
   closingPhoto.open({
     mode: 'lunch', period: day,
-    values: () => day === date && view === 'lunch' ? Object.fromEntries(lunchKeys.map(key => [key, byId(key).value])) : null,
-    async onApply(values, file) {
+    values: () => day === date ? lunchPhotoValues() : null,
+    onApply(values) {
       for (const [key, value] of Object.entries(values)) {
         const input = byId(key);
         input.value = value;
         input.dispatchEvent(new Event('input'));
       }
-      if (file) await lunchBand.setReadPhoto(day, file);
-      feedback(lunchStatus, '점심 사진을 반영했습니다. 수치를 확인하고 저장하세요.');
+      feedback(lunchStatus, '빈칸 ' + Object.keys(values).length + '개를 채웠습니다. 수치를 확인하고 저장하세요.');
     },
   });
 });
 
-byId('closing-photo-open').addEventListener('click', () => {
+function closingPhotoValues() {
+  if (view !== 'closing' || savingClosing) return null;
+  const values = reportDraft().fields;
+  for (const [key] of emptyPhotoFields('closing', values)) {
+    const input = byId(key);
+    if (input?.hasAttribute('data-calculated') || input?.readOnly) values[key] = input.value || input.placeholder || '자동';
+  }
+  for (const key of lunchKeys) {
+    const local = state.lunchDrafts[date]?.[key];
+    if (isBlank(values[key]) && !isBlank(local)) values[key] = local;
+  }
+  return values;
+}
+
+closingPhotoButton.addEventListener('click', () => {
   const day = date;
-  const bandScope = day + '/' + (report === 'sales' ? 'sales' : 'closing');
   const status = byId('closing-photo-status');
   feedback(status, '');
   closingPhoto.open({
     mode: 'closing', period: day,
-    canReplace(key) {
-      if (key === 'accumulated') return accumulatedSales(reportDraft().fields) === null;
-      if (key === 'dinnerSales') return dinnerDifference(reportDraft().fields) === null;
-      return !lunchKeys.includes(key) || (isBlank(salesByDate.get(day)?.lunch?.fields[key]) && isBlank(state.lunchDrafts[day]?.[key]));
-    },
-    values() {
-      if (view !== 'closing' || day !== date) return null;
-      const values = reportDraft().fields;
-      const accumulated = accumulatedSales(values);
-      if (accumulated !== null) values.accumulated = String(accumulated);
-      const dinner = dinnerDifference(values);
-      if (dinner !== null) values.dinnerSales = dinner < 0 ? '' : String(dinner);
-      for (const key of lunchKeys) {
-        const local = state.lunchDrafts[day]?.[key];
-        if (isBlank(values[key]) && !isBlank(local)) values[key] = local;
-      }
-      return values;
-    },
-    async onApply(fields, photo) {
-      const count = Object.keys(fields).length;
-      if (count) {
-        Object.assign(draft().fields, fields);
-        save();
-        renderClosing();
-      }
-      if (photo) await closingBand.setReadPhoto(bandScope, photo);
-      feedback(status, count ? count + '개 값을 반영했습니다.' : '최신 사진을 첨부했습니다.');
+    values: () => day === date ? closingPhotoValues() : null,
+    onApply(fields) {
+      Object.assign(draft().fields, fields);
+      save();
+      renderClosing();
+      feedback(status, '빈칸 ' + Object.keys(fields).length + '개를 채웠습니다.');
     },
   });
 });
 
+function updateClosingPhoto() {
+  closingPhotoButton.hidden = !emptyPhotoFields('closing', closingPhotoValues()).length;
+}
+
 function updateReport() {
+  updateClosingPhoto();
   const current = reportDraft();
   const edited = Object.hasOwn(current.edits, report);
   byId('report-label').textContent = reportNames[report];
@@ -803,6 +813,7 @@ byId('copy-report').addEventListener('click', async event => {
   let conflict = false;
   if (final) {
     savingClosing = true;
+    updateClosingPhoto();
     button.disabled = true;
     feedback(status, '마감정산을 저장하는 중입니다.');
     try {
@@ -831,6 +842,7 @@ byId('copy-report').addEventListener('click', async event => {
       completeCopy(null);
     } finally {
       savingClosing = false;
+      updateClosingPhoto();
       button.disabled = closingCopyBlocked(reportDraft().fields);
     }
   }

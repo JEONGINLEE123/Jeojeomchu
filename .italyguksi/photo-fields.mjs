@@ -29,6 +29,10 @@ export function isBlank(value) {
   return value === undefined || value === null || String(value).trim() === '';
 }
 
+export function emptyPhotoFields(mode, values) {
+  return values ? photoFields[mode].filter(([key]) => isBlank(values[key])) : [];
+}
+
 export function photoValue(value, type) {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();

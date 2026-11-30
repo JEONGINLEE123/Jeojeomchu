@@ -503,8 +503,6 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .field-grid.wide { grid-template-columns: minmax(0, 1fr); }
 [data-section="shifts"] .field-grid, .shift-fields { grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)); }
 .lunch-card .copy-actions { margin-top: 14px; }
-#lunch-band { align-items: stretch; }
-#lunch-band > .quiet { flex: 1 1 calc(50% - 4px); padding-inline: 8px; font-size: .87rem; word-break: keep-all; }
 .lunch-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lunch-summary .quiet { font-size: .85rem; }
 .field:has(#discount), .event-entry .field:first-child { grid-column: 1 / -1; }
@@ -529,13 +527,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
 :is(#lunch-report, #report-text, #monthly-report) { background: var(--tile); }
 #report-text { margin-block: 5px 8px; font-size: .91rem; line-height: 1.65; }
 .copy-actions { margin-top: 10px; }
-.band-attachment { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.band-attachment :is(.band-files, .feedback, .band-next) { flex-basis: 100%; min-width: 0; }
-.band-files { width: 100%; display: grid; list-style: none; gap: 4px; margin: 0; padding: 0; }
-.band-files li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: .85rem; }
-.band-files span { overflow-wrap: anywhere; }
-.band-files button { flex: none; padding-inline: 9px; }
-.band-attachment .feedback:empty { display: none; }
+.band-actions { margin-block: 12px; }
+.band-actions .feedback:empty { display: none; }
 .monthly-tools, .monthly-period { display: flex; gap: 8px; }
 .monthly-tools { align-items: center; }
 .monthly-tools > button { white-space: nowrap; }
@@ -572,8 +565,6 @@ dialog form { display: grid; gap: 9px; }
 .photo-row input { width: 18px; height: 18px; accent-color: var(--accent); }
 .photo-row span, .photo-row strong { word-break: keep-all; overflow-wrap: anywhere; }
 .photo-row strong { max-width: min(38vw, 160px); text-align: right; white-space: pre-wrap; }
-.photo-comparison { display: grid; text-align: right; gap: 2px; max-width: min(38vw, 160px); }
-.photo-comparison small { color: var(--muted); white-space: pre-wrap; }
 .photo-evidence { display: grid; grid-column: 2 / -1; min-width: 0; gap: 5px; color: var(--muted); }
 .photo-row-crop { display: block; width: auto; max-width: min(100%, 365px); height: auto; max-height: 72px; }
 .install-dialog { word-break: keep-all; }
@@ -621,7 +612,7 @@ dialog form { display: grid; gap: 9px; }
 }
 @media (max-width: 480px) {
   .closing-tools, .monthly-tools, .photo-tools { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .closing-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); }
+  .closing-tools { display: flex; }
   .closing-tools .quiet, .photo-tools button { padding-inline: 6px; font-size: .86rem; word-break: keep-all; }
   .monthly-tools { grid-template-columns: minmax(0, 1fr) auto; }
   .monthly-period select { flex: 1 1 auto; }
@@ -657,7 +648,6 @@ label[data-auto-label]::after { content: '자동'; color: var(--deep); font-size
 .monthly-row[data-auto-label] > span::after { content: '자동'; margin-left: .4em; color: var(--deep); font-size: .72rem; }
 #staff-edit-list { margin-block: 12px; }
 
-button[data-photos]::after { content: ' · ' attr(data-photos); font-weight: 500; }
 #monthly-conflicts { display: grid; gap: .6rem; }
 #monthly-conflicts[hidden] { display: none; }
 #staff-edit-line { width: 100%; margin-top: .5rem; }
