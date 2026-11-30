@@ -14,9 +14,9 @@ const resultSchema = {
 };
 
 function photoProvider() {
+  if (process.env.ANTHROPIC_API_KEY?.trim()) return 'claude';
   if (process.env.OPENAI_API_KEY?.trim()) return 'openai';
-  if (process.env.GEMINI_API_KEY) return 'gemini';
-  return process.env.ANTHROPIC_API_KEY ? 'claude' : null;
+  return process.env.GEMINI_API_KEY ? 'gemini' : null;
 }
 
 class PhotoReadLimit extends Error {}
@@ -104,13 +104,13 @@ async function claudePhoto(images, instructions) {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
+      'x-api-key': process.env.ANTHROPIC_API_KEY.trim(),
       'anthropic-version': '2023-06-01',
     },
-    signal: AbortSignal.timeout(55_000),
+    signal: AbortSignal.timeout(85_000),
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6', max_tokens: 4400, temperature: 0,
-      output_config: { format: { type: 'json_schema', schema: resultSchema } },
+      model: 'claude-sonnet-5-5', max_tokens: 6500,
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: resultSchema } },
       messages: [{ role: 'user', content: [
         ...images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
         { type: 'text', text: instructions },
@@ -118,7 +118,7 @@ async function claudePhoto(images, instructions) {
     }),
   });
   if (!response.ok) {
-    console.error('[ITALYGUKSI] Closing photo provider status:', response.status);
+    console.error('[ITALYGUKSI] Claude photo status:', response.status);
     return null;
   }
   const result = await response.json();

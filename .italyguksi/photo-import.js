@@ -97,7 +97,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     active = { mode, period, values, canReplace, onApply, turns: 0, providerRequest };
     providerRequest.then(provider => {
       if (active?.providerRequest !== providerRequest) return;
-      const providerName = { openai: 'OpenAI GPT‑6.2 Sol', gemini: 'Gemini', claude: 'Claude' }[provider];
+      const providerName = { openai: 'OpenAI GPT‑6.2 Sol', gemini: 'Gemini', claude: 'Claude Sonnet 5.5' }[provider];
       info.textContent = providerName ? '사진 읽기를 누르면 ' + providerName + '에 전송됩니다.' : '판독 서비스 연결을 확인해 주세요.';
     });
     byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심매출' : '마감정산') + ' 사진 업로드';

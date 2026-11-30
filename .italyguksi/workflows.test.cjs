@@ -74,7 +74,7 @@ test('a daily snapshot restores the same records to a new directory', async () =
 
 test('Gemini response maps the two printed option labels and drops the unsplit total', async () => {
   const old = global.fetch, key = process.env.GEMINI_API_KEY;
-  const openAIKey = process.env.OPENAI_API_KEY;
+  const openAIKey = process.env.OPENAI_API_KEY, claudeKey = process.env.ANTHROPIC_API_KEY;
   const values = [
     { key: 'pasta-jangjorim-spicy', value: '24', sourceLabel: '안맵게', rowBox: [720, 100, 740, 800] },
     { key: 'pasta-jangjorim-mild', value: '18', sourceLabel: '기본(매콤)' },
@@ -82,6 +82,7 @@ test('Gemini response maps the two printed option labels and drops the unsplit t
   ];
   try {
     delete process.env.OPENAI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
     process.env.GEMINI_API_KEY = 'test';
     global.fetch = async (url, options) => {
       assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
@@ -99,15 +100,18 @@ test('Gemini response maps the two printed option labels and drops the unsplit t
     if (key === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = key;
     if (openAIKey !== undefined) process.env.OPENAI_API_KEY = openAIKey;
+    if (claudeKey !== undefined) process.env.ANTHROPIC_API_KEY = claudeKey;
   }
 });
 
 test('GPT photo reader uses the Responses API and never sends a changed provider or retries through Claude', async t => {
-  const before = process.env.OPENAI_API_KEY;
+  const before = process.env.OPENAI_API_KEY, claudeKey = process.env.ANTHROPIC_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   process.env.OPENAI_API_KEY = 'test-secret';
   t.after(() => {
     if (before === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = before;
+    if (claudeKey !== undefined) process.env.ANTHROPIC_API_KEY = claudeKey;
   });
   const { photoProvider, readClosingPhoto } = require('./photo-reader');
   assert.equal(photoProvider(), 'openai');
@@ -152,4 +156,34 @@ test('GPT photo reader uses the Responses API and never sends a changed provider
   limitCode = 'credit_balance_exhausted';
   assert.deepEqual(await readClosingPhoto('monthly', request), { status: 429, record: { reason: 'openai_credit' } });
   assert.equal(fetch.mock.callCount(), 5);
+});
+
+test('Claude Sonnet 5.5 is selected with both production keys configured', async t => {
+  for (const name of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY']) {
+    const before = process.env[name];
+    process.env[name] = 'test-only';
+    t.after(() => {
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+    });
+  }
+  const { photoProvider, readClosingPhoto } = require('./photo-reader');
+  assert.equal(photoProvider(), 'claude');
+  t.mock.method(global, 'fetch', async (url, { body }) => {
+    assert.equal(url, 'https://api.anthropic.com/v1/messages');
+    const request = JSON.parse(body);
+    assert.equal(request.model, 'claude-sonnet-5-5');
+    assert.equal(request.output_config.effort, 'medium');
+    assert.equal(request.output_config.format.type, 'json_schema');
+    assert.equal(request.temperature, undefined);
+    return Response.json({ stop_reason: 'end_turn', content: [
+      { type: 'thinking', thinking: '' },
+      { type: 'text', text: JSON.stringify({ period: '2026-11-30', values: [
+        { key: 'lunchSales', value: '426800', sourceLabel: '실매출', rowBox: [] },
+      ] }) },
+    ] });
+  });
+  const result = await readClosingPhoto('lunch', { provider: 'claude', images: ['/9j/2Q=='] });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.record.fields, { lunchSales: '426800' });
 });
