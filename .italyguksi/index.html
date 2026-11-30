@@ -171,19 +171,18 @@
         <button id="more-history" class="quiet" type="button" hidden>이전 기록 더 보기</button>
       </section>
       <section id="closing" aria-labelledby="close-title" hidden>
-        <header class="section-header report-heading">
-          <div class="heading-row">
-            <h2 id="close-title">마감 작성</h2>
-            <button id="closing-photo-open" class="quiet photo-fill" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
-          </div>
-          <div class="heading-row report-tools">
-            <button id="latest-closing" class="quiet" type="button">최근 마감 불러오기</button>
-            <a href="#copy-card" class="copy-jump">문안 보기 ↓</a>
+        <header class="section-header report-heading closing-heading">
+          <h2 id="close-title">마감 작성</h2>
+          <div class="closing-toolbar" role="group" aria-label="마감 작업">
+            <button id="latest-closing" class="quiet" type="button" aria-label="최근 마감 불러오기">최근 마감</button>
+            <button id="closing-photo-open" class="quiet" type="button" aria-label="사진으로 빈칸 채우기" aria-haspopup="dialog" hidden>사진 읽기</button>
+            <button id="toggle-closing-draft" class="quiet" type="button" aria-expanded="false" aria-controls="shared-closing-draft">공유 초안</button>
+            <a href="#copy-card" class="quiet copy-jump" aria-label="복사 문안 보기">문안 보기</a>
           </div>
         </header>
         <p id="latest-closing-status" class="feedback" role="status"></p>
         <p id="closing-photo-status" class="feedback" role="status"></p>
-        <div class="shared-closing-draft">
+        <div id="shared-closing-draft" class="shared-closing-draft" hidden>
           <div class="section-actions">
             <button id="share-closing-draft" class="quiet" type="button">초안 공유</button>
             <button id="load-closing-draft" class="quiet" type="button">공유 초안 불러오기</button>

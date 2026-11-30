@@ -210,6 +210,14 @@ let sharingClosing = false;
 const shareClosingButton = byId('share-closing-draft');
 const loadClosingButton = byId('load-closing-draft');
 const sharedClosingStatus = byId('shared-closing-status');
+const closingDraftToggle = byId('toggle-closing-draft');
+const closingDraftPanel = byId('shared-closing-draft');
+closingDraftToggle.addEventListener('click', () => toggleClosingDraft(closingDraftPanel.hidden));
+
+function toggleClosingDraft(open) {
+  closingDraftToggle.setAttribute('aria-expanded', String(open));
+  closingDraftPanel.hidden = !open;
+}
 const salesByDate = new Map();
 function restoreClosing(day, record) {
   const stored = record.closing;
@@ -263,6 +271,7 @@ function feedback(node, message, error = false) {
 function renderSalesView(refresh = true) {
   if (view === 'lunch') renderLunch();
   else {
+    toggleClosingDraft(false);
     feedback(sharedClosingStatus, '');
     renderClosing();
   }
