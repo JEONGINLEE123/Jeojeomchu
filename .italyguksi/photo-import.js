@@ -301,10 +301,11 @@ export function initClosingPhoto({ byId, element, feedback }) {
       const comparison = element('span', 'photo-comparison');
       if (before) comparison.append(element('small', '', '기존 ' + (previous === null ? before : display(previous, type))));
       comparison.append(element('strong', '', (before ? '새 값 ' : '') + display(value, type)));
-      if (isSpiceOption) comparison.append(element('small', '', swapped
+      const details = element('span', 'photo-evidence');
+      if (isSpiceOption) details.append(element('small', '', swapped
         ? '두 옵션의 수량이 서로 바뀌었습니다. 원본 확인 필요' : '영수증의 맵기와 수량을 확인한 뒤 선택하세요.'));
       const source = evidence[key];
-      if (source?.label) comparison.append(element('small', '', '읽은 원문 · ' + source.label));
+      if (source?.label) details.append(element('small', '', '읽은 원문 · ' + source.label));
       if (source?.box) {
         const [top, left, bottom, right] = source.box;
         if (!context.cropSource) {
@@ -317,9 +318,10 @@ export function initClosingPhoto({ byId, element, feedback }) {
         [crop.width, crop.height] = size(w, h, 850);
         crop.getContext('2d').drawImage(sourceCanvas, left * sourceCanvas.width / 1000, top * sourceCanvas.height / 1000, w, h, 0, 0, crop.width, crop.height);
         crop.setAttribute('aria-label', '영수증 원본 행');
-        comparison.append(crop);
+        details.append(crop);
       }
       row.append(checked, element('span', '', label), comparison);
+      if (details.childElementCount) row.append(details);
       rows.push(row);
     }
     if (!rows.length) {

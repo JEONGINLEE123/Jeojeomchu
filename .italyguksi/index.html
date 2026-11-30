@@ -59,8 +59,9 @@
               <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="12" required></div>
               <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="12" required></div>
             </div>
-            <button type="button" id="lunch-photo-open" class="quiet">사진에서 숫자 읽기</button>
-            <div id="lunch-band" class="band-attachment"></div>
+            <div id="lunch-band" class="band-attachment">
+              <button type="button" id="lunch-photo-open" class="quiet">사진 숫자 읽기</button>
+            </div>
             <div class="copy-actions">
               <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
             </div>
@@ -94,11 +95,13 @@
           <ul id="staff-name-options"></ul>
           <button id="staff-name-more" class="quiet" type="button" hidden>제안 더 보기</button>
         </section>
-        <p id="staff-live-total" class="field-note" role="status"></p>
         <div class="staff-actions">
+          <p id="staff-live-total" class="field-note" role="status"></p>
+          <div class="section-actions">
+            <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
+            <button id="staff-calculate" class="primary" type="button" disabled>계산 완료</button>
+          </div>
           <p id="staff-status" class="feedback" role="status"></p>
-          <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
-          <button id="staff-calculate" class="primary" type="button" disabled>계산 완료</button>
         </div>
         <section id="staff-receipt" class="staff-receipt" aria-labelledby="staff-receipt-title" hidden>
           <div class="staff-receipt-heading">
@@ -106,18 +109,21 @@
             <span id="staff-receipt-date"></span>
           </div>
           <table class="staff-table" aria-label="직원식 영수증 내역">
-            <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th></tr></thead>
+            <thead><tr><th scope="col">날짜</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th></tr></thead>
             <tbody id="staff-receipt-rows"></tbody>
           </table>
           <div class="staff-receipt-total"><span>월 합계</span><strong id="staff-receipt-total"></strong></div>
           <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
         </section>
-        <details id="staff-edit-list" open><summary>내역 수정</summary>
-        <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
-          <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
-          <tbody id="staff-entry-rows"></tbody>
-        </table>
-        <button id="staff-show-more" class="quiet" type="button" hidden>품목 더 보기</button>
+        <details id="staff-edit-list" class="accordion" open>
+          <summary>내역 수정</summary>
+          <div class="accordion-body">
+            <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
+              <thead><tr><th scope="col">날짜</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
+              <tbody id="staff-entry-rows"></tbody>
+            </table>
+            <button id="staff-show-more" class="quiet" type="button" hidden>품목 더 보기</button>
+          </div>
         </details>
       </section>
       <div id="order-workspace">
@@ -149,7 +155,7 @@
             <p id="order-status" class="feedback" role="status"></p>
           </div>
           <button id="retry-order-sync" class="quiet" type="button" hidden>미전송 확인</button>
-            <button id="finish-order" class="primary" type="button" disabled>발주완료</button>
+          <button id="finish-order" class="primary" type="button" disabled>발주완료</button>
         </div>
       </div>
       <section id="history" aria-labelledby="history-title" hidden>
@@ -163,14 +169,14 @@
       </section>
       <section id="closing" aria-labelledby="close-title" hidden>
         <header class="section-header">
-          <div>
+          <div class="closing-heading">
             <h2 id="close-title">마감 작성</h2>
+            <a href="#copy-card" class="copy-jump">복사 문안 보기 ↓</a>
             <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
           </div>
-          <div class="section-actions">
+          <div class="section-actions closing-tools">
             <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog">사진 업로드</button>
             <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
-            <a href="#copy-card" class="quiet">복사 문안 보기 ↓</a>
           </div>
         </header>
         <p id="latest-closing-status" class="feedback" role="status"></p>
@@ -198,19 +204,19 @@
         </div>
       </section>
       <section id="monthly" aria-labelledby="monthly-title" hidden>
-        <header class="section-header">
+        <header class="section-header monthly-heading">
           <h2 id="monthly-title">월말정산</h2>
-          <div class="monthly-period" role="group" aria-label="정산 기간">
-            <label class="visually-hidden" for="monthly-year">정산 연도</label>
-            <select id="monthly-year"></select>
-            <label class="visually-hidden" for="monthly-month">정산 월</label>
-            <select id="monthly-month"></select>
+          <div class="monthly-tools">
+            <div class="monthly-period" role="group" aria-label="정산 기간">
+              <label class="visually-hidden" for="monthly-year">정산 연도</label>
+              <select id="monthly-year"></select>
+              <label class="visually-hidden" for="monthly-month">정산 월</label>
+              <select id="monthly-month"></select>
+            </div>
+            <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" disabled>사진 업로드</button>
           </div>
         </header>
-        <div class="photo-entry">
-          <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" disabled>사진 업로드</button>
-          <p id="monthly-photo-status" class="feedback" role="status"></p>
-        </div>
+        <p id="monthly-photo-status" class="feedback" role="status"></p>
         <div class="closing-layout">
           <div class="closing-fields">
             <details class="accordion closing-section" open>
@@ -220,7 +226,7 @@
             </details>
             <p id="monthly-quantity-total" class="field-note" role="status"></p>
             <div id="monthly-menu-fields" class="closing-fields"></div>
-            <div class="copy-actions"><a class="quiet" href="#monthly-copy-card">복사 문안 보기 ↓</a></div>
+            <a class="copy-jump" href="#monthly-copy-card">복사 문안 보기 ↓</a>
           </div>
           <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
             <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
@@ -247,7 +253,7 @@
       <input id="photo-file" type="file" accept="image/*">
     </div>
     <canvas id="photo-preview" role="img" aria-label="선택한 정산 사진" hidden></canvas>
-    <div class="section-actions">
+    <div class="section-actions photo-tools">
       <button id="photo-rotate" class="quiet" type="button" hidden>왼쪽으로 회전</button>
       <button id="photo-align" class="quiet" type="button" hidden>표 줄 맞추기</button>
       <button id="photo-read" class="primary" type="button" hidden>사진 읽기</button>
