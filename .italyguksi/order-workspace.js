@@ -140,17 +140,20 @@ function updateDraft(workspace, orders, day, body) {
 }
 
 async function finish(workspace, orders, day, payload) {
+  const { isOrderQuantity } = await import('./order-quantity.mjs');
   const requested = orderFrom(payload);
   if (!requested || requested.date !== day) return { status: 400 };
   const prior = orders.find(record => record.id === requested.id);
   if (prior) return { status: 200, completed: prior };
+  requested.items = requested.items.filter(item => isOrderQuantity(item.quantity));
+  if (!requested.items.length) return { status: 400 };
   const { items } = snapshot(workspace, orders, day);
   const selected = new Map(requested.items.map(item => [item.id, item]));
   let count = 0;
   for (const category of categories) {
     for (const item of workspace.catalog[category] || []) {
       const value = items[item.id];
-      if (value?.saved || !value?.quantity?.trim()) continue;
+      if (value?.saved || !isOrderQuantity(value?.quantity)) continue;
       count += 1;
       const request = selected.get(item.id);
       if (request?.name !== item.name || request.category !== category ||

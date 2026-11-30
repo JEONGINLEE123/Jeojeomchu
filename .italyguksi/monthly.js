@@ -1,6 +1,6 @@
-import { formatMonthlyClose, monthlyMenu, monthlyPayments, monthlySalesFields } from './monthly-model.mjs';
-import { amount, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
-import { copyText, requestSales } from './sales.js';
+import { formatMonthlyClose, mergeMonthlyFields, monthlyMenu, monthlyPayments, monthlySalesFields } from './monthly-model.mjs';
+import { amount, wholeNumberInput, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
+import { copyText, prepareSavedCopy, requestSales } from './sales.js';
 import { initBandShare } from './band-share.js';
 
 export function initMonthlyClosing({ byId, element, feedback, today, drafts, save, closingPhoto }) {
@@ -9,7 +9,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const preview = byId('monthly-report');
   const copy = byId('monthly-copy');
   const retry = byId('monthly-retry');
-  const reload = byId('monthly-reload');
+  const conflictsBox = byId('monthly-conflicts');
   const status = byId('monthly-status');
   const photo = byId('monthly-photo-open');
   const photoStatus = byId('monthly-photo-status');
@@ -29,15 +29,26 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     select.append(option);
   }
 
-  for (let value = 2099; value >= 2000; value--) addOption(year, value, value + '년');
-  for (let value = 1; value <= 12; value++) addOption(month, String(value).padStart(2, '0'), value + '월');
   const [currentYear, currentMonth] = today().split('-');
-  year.value = currentYear;
+  const years = new Set([currentYear, ...Object.keys(drafts).map(key => key.slice(0, 4))]);
+  function renderYears(selected) {
+    years.add(selected);
+    year.replaceChildren();
+    for (const value of [...years].sort().reverse()) addOption(year, value, value + '년');
+    addOption(year, 'other', '다른 연도…');
+    year.value = selected;
+  }
+  renderYears(currentYear);
+  requestSales('monthly-years').then(({ record }) => {
+    if (Array.isArray(record)) record.forEach(value => years.add(value));
+    renderYears(year.value);
+  }).catch(() => {});
+  for (let value = 1; value <= 12; value++) addOption(month, String(value).padStart(2, '0'), value + '월');
   month.value = currentMonth;
 
   const hasValues = sheet => Object.keys(sheet.fields).length > 0;
   const serverVersion = sheet => sheet.record?.savedAt || null;
-  const isConflict = sheet => sheet.loaded && sheet.version !== serverVersion(sheet);
+  const isConflict = sheet => Boolean(sheet.conflicts?.length);
   const visibleFields = (fields = {}) => Object.fromEntries(Object.entries(fields).filter(([key]) => inputs.has(key)));
 
   function renderPreview(sheet) {
@@ -62,14 +73,66 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   function renderControls(sheet) {
     for (const [key, input] of inputs) {
       input.value = sheet.fields[key] || '';
-      input.disabled = !sheet.loaded || sheet.saving;
+      input.disabled = !sheet.loaded || sheet.saving || isConflict(sheet);
     }
     year.disabled = month.disabled = Boolean(sheet.saving);
     copy.disabled = !sheet.loaded || sheet.saving || isConflict(sheet);
     photo.disabled = copy.disabled;
     retry.hidden = !sheet.failedRead;
-    reload.hidden = !isConflict(sheet);
+    conflictsBox.replaceChildren();
+    conflictsBox.hidden = !isConflict(sheet);
+    for (const key of sheet.conflicts || []) {
+      const row = element('div', 'section-actions');
+      row.append(element('strong', '', inputs.get(key).labels[0].firstChild.textContent));
+      for (const [title, value] of [['내 입력', sheet.fields[key]], ['서버', sheet.record?.fields?.[key]]]) {
+        const button = element('button', 'quiet', title + ' ' + (value ?? '빈칸'));
+        button.type = 'button';
+        button.onclick = () => {
+          if (value === undefined) delete sheet.fields[key];
+          else sheet.fields[key] = value;
+          sheet.conflicts = sheet.conflicts.filter(item => item !== key);
+          sheet.base[key] = sheet.record?.fields?.[key];
+          if (!sheet.conflicts.length) acceptBase(sheet);
+          remember(sheet);
+          feedback(status, sheet.conflicts.length ? '남은 항목의 값을 선택하세요.' : '선택한 값으로 저장할 수 있습니다.');
+          renderControls(sheet);
+        };
+        row.append(button);
+      }
+      conflictsBox.append(row);
+    }
     renderPreview(sheet);
+  }
+
+  function remember(sheet) {
+    drafts[sheet.period] = { fields: sheet.fields, base: sheet.base, version: sheet.version };
+    save();
+  }
+  function acceptBase(sheet) {
+    sheet.base = { ...sheet.record?.fields };
+    sheet.version = serverVersion(sheet);
+  }
+  function rebase(sheet) {
+    const saved = visibleFields(sheet.record?.fields);
+    if (sheet.base) {
+      const merged = mergeMonthlyFields(sheet.base, sheet.fields, saved);
+      sheet.fields = merged.fields;
+      sheet.conflicts = merged.conflicts;
+      // Remote-only changes become the baseline even while other fields await a choice.
+      for (const key of new Set([...Object.keys(saved), ...Object.keys(sheet.base)])) {
+        if (!sheet.conflicts.includes(key)) {
+          if (saved[key] === undefined) delete sheet.base[key];
+          else sheet.base[key] = saved[key];
+        }
+      }
+    } else {
+      sheet.conflicts = [...new Set([...Object.keys(saved), ...Object.keys(sheet.fields)])]
+        .filter(key => saved[key] !== sheet.fields[key]);
+      sheet.base = { ...saved };
+      for (const key of sheet.conflicts) sheet.base[key] = '__legacy__';
+    }
+    if (!sheet.conflicts.length) acceptBase(sheet);
+    remember(sheet);
   }
 
   function numericRow(key, name) {
@@ -81,9 +144,8 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     input.autocomplete = 'off';
     input.disabled = true;
     input.addEventListener('input', () => {
-      const raw = input.value.normalize('NFKC').trim();
-      const value = raw.replaceAll(',', '');
-      if (!/^\d{0,12}$/.test(value) || (raw.includes(',') && !/^\d{1,3}(?:,\d{3})+$/.test(raw))) {
+      const value = wholeNumberInput(input.value);
+      if (value === null) {
         input.value = active.fields[key] || '';
         feedback(status, '숫자만 입력해 주세요.', true);
         return;
@@ -91,8 +153,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
       input.value = value;
       if (value) active.fields[key] = value;
       else delete active.fields[key];
-      drafts[active.period] = { fields: active.fields, version: active.version };
-      save();
+      remember(active);
       renderPreview(active);
       if (!isConflict(active)) feedback(status, '');
     });
@@ -116,7 +177,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     if (active?.saving) return;
     const period = year.value + '-' + month.value;
     const draft = drafts[period];
-    const sheet = { period, fields: visibleFields(draft?.fields), version: draft?.version ?? null };
+    const sheet = { period, base: draft?.base && { ...draft.base }, fields: visibleFields(draft?.fields), version: draft?.version ?? null };
     active = sheet;
     renderControls(sheet);
     feedback(photoStatus, '');
@@ -137,7 +198,9 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
           save();
         }
       }
-      if (isConflict(sheet)) feedback(status, '다른 기기에서 이 달 정산을 저장했습니다. 서버 기록을 확인해 주세요.', true);
+      if (draft && !alreadySaved && sheet.version !== serverVersion(sheet)) rebase(sheet);
+      else acceptBase(sheet);
+      if (isConflict(sheet)) feedback(status, '동시에 바뀐 항목에서 저장할 값을 선택하세요.', true);
       else feedback(status, record && !draft ? '저장된 월말정산을 불러왔습니다.' : '');
     } catch {
       if (active !== sheet) return;
@@ -147,29 +210,30 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     renderControls(sheet);
   }
 
-  year.addEventListener('change', open);
-  month.addEventListener('change', open);
-  retry.addEventListener('click', open);
-  reload.addEventListener('click', () => {
-    if (!window.confirm('이 기기의 초안을 서버에 저장된 월말정산으로 바꿀까요?')) return;
-    delete drafts[active.period];
-    save();
+  year.addEventListener('change', () => {
+    if (year.value === 'other') {
+      const prior = active?.period.slice(0, 4) || currentYear;
+      const chosen = window.prompt('정산 연도를 입력하세요 (2000~2099)', prior)?.trim();
+      renderYears(/^20\d\d$/.test(chosen || '') ? chosen : prior);
+      if (year.value === prior) return;
+    }
     open();
   });
+  month.addEventListener('change', open);
+  retry.addEventListener('click', open);
   photo.addEventListener('click', () => {
     const sheet = active;
     feedback(photoStatus, '');
     closingPhoto.open({
       mode: 'monthly', period: sheet.period,
       values: () => active === sheet && !sheet.saving && !isConflict(sheet) ? sheet.fields : null,
-      onApply(fields, image) {
+      async onApply(fields, image) {
         const count = Object.keys(fields).length;
         if (count) {
           Object.assign(sheet.fields, fields);
-          drafts[sheet.period] = { fields: sheet.fields, version: sheet.version };
-          save();
+          remember(sheet);
         }
-        if (image) band.setReadPhoto(sheet.period, image);
+        if (image) await band.setReadPhoto(sheet.period, image);
         renderControls(sheet);
         feedback(photoStatus, count ? count + '개 값을 반영했습니다.' : '최신 사진을 첨부했습니다.');
       },
@@ -177,33 +241,36 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   });
   copy.addEventListener('click', async () => {
     const sheet = active;
-    const copying = copyText(preview.value);
     if (!hasValues(sheet)) {
-      const copied = await copying;
+      const copied = await copyText(preview.value);
       if (active === sheet) feedback(status, copied ? '빈 양식을 복사했습니다.' : '복사 문안에서 직접 복사해 주세요.', !copied);
       return;
     }
-    const bandDraft = band.snapshot(preview.value);
+    const completeCopy = prepareSavedCopy();
     sheet.saving = true;
     renderControls(sheet);
     feedback(status, '월말정산을 저장하는 중입니다.');
     try {
-      const { status: code, record } = await requestSales('monthly/' + sheet.period, { fields: sheet.fields, version: sheet.version });
-      const copied = await copying;
+      const { status: code, record } = await requestSales('monthly/' + sheet.period, { fields: sheet.fields, version: sheet.version, base: sheet.base });
       sheet.record = record;
       if (code === 409) {
-        feedback(status, '다른 기기에서 이 달 정산을 저장했습니다. 서버 기록을 확인해 주세요.' +
-          (copied ? ' 이 기기의 문안은 복사했습니다.' : ''), true);
+        completeCopy(null);
+        rebase(sheet);
+        feedback(status, '동시에 바뀐 항목에서 저장할 값을 선택하세요.', true);
       } else {
-        sheet.version = serverVersion(sheet);
+        sheet.fields = visibleFields(record.fields);
+        acceptBase(sheet);
+        renderPreview(sheet);
+        const bandDraft = band.snapshot(record.report);
+        const copied = await completeCopy(record.report);
         delete drafts[sheet.period];
         save();
         feedback(status, copied ? '월말정산을 저장하고 문안을 복사했습니다.' : '월말정산을 저장했습니다. 밴드에서 문안을 확인해 주세요.', !copied);
         band.openPrepared(bandDraft);
       }
     } catch {
-      const copied = await copying;
-      feedback(status, '월말정산을 저장하지 못했습니다. 다시 시도해 주세요.' + (copied ? ' 문안은 복사했습니다.' : ''), true);
+      completeCopy(null);
+      feedback(status, '월말정산을 저장하지 못했습니다. 다시 시도해 주세요.', true);
     } finally {
       sheet.saving = false;
       renderControls(sheet);

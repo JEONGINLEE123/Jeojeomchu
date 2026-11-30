@@ -56,3 +56,29 @@ export function paymentWarning(values, easyPay = 'easyPay') {
   }
   return messages.join(' · ');
 }
+
+export function accumulatedSales(fields) {
+  const yesterday = amount(fields.yesterdaySales);
+  const today = amount(dailySales(fields));
+  return yesterday !== null && today !== null ? yesterday + today : null;
+}
+
+export function dinnerDifference(fields) {
+  const today = amount(fields.todaySales);
+  const lunch = amount(fields.lunchSales);
+  return today !== null && lunch !== null ? today - lunch : null;
+}
+
+export function dailySales(fields) {
+  const difference = dinnerDifference(fields);
+  if (difference !== null && difference < 0) return '';
+  return calculateAmounts(fields, [['todaySales', 'lunchSales', 'dinnerSales']]).todaySales ?? '';
+}
+
+
+export function wholeNumberInput(raw) {
+  const text = raw.normalize('NFKC').trim();
+  if (!/^(?:\d*|\d{1,3}(?:,\d{3})+)$/.test(text)) return null;
+  const digits = text.replaceAll(',', '');
+  return digits.length <= 12 ? digits : null;
+}

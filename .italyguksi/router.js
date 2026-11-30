@@ -2,7 +2,7 @@ const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
-const { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport } = require('./sales-records');
+const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
 const { photoProvider, readClosingPhoto } = require('./photo-reader');
 
@@ -110,9 +110,11 @@ router.use((req, res, next) => {
   next();
 });
 router.get('/app.js', (_req, res) => page(res, 'app.js'));
+router.get('/report-edit.mjs', (_req, res) => page(res.type('js'), 'report-edit.mjs'));
 router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
 router.get('/sales-calculation.mjs', (_req, res) => page(res.type('js'), 'sales-calculation.mjs'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
+router.get('/order-quantity.mjs', (_req, res) => page(res.type('js'), 'order-quantity.mjs'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
 router.get('/band-share.js', (_req, res) => page(res, 'band-share.js'));
@@ -179,6 +181,10 @@ router.route('/sales/monthly/:month')
       return res.sendStatus(503);
     }
   });
+router.get('/sales/monthly-years', async (_req, res) => {
+  try { res.json(await monthlyYears()); }
+  catch { res.sendStatus(503); }
+});
 router.get('/sales/:day', async (req, res) => {
   if (!isDay(req.params.day)) return res.sendStatus(400);
   try {

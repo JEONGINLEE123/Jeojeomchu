@@ -53,13 +53,27 @@ function closingDraft(body) {
 
 async function readDay(day) {
   const records = await readSales();
-  return records[day] || {};
+  const record = records[day] || {};
+  if (day.endsWith('-01')) return record;
+  const priorDay = day.slice(0, 8) + String(Number(day.slice(8)) - 1).padStart(2, '0');
+  const prior = records[priorDay]?.closing?.draft?.fields;
+  if (!prior) return record;
+  const { accumulatedSales } = await import('./sales-calculation.mjs');
+  const value = accumulatedSales(prior) ?? (prior.accumulated || null);
+  return value === null ? record : { ...record, previousClose: { date: priorDay, accumulated: String(value) } };
+
 }
 
 async function latestClosing() {
   const records = await readSales();
   const day = Object.keys(records).filter(day => records[day].closing).sort().at(-1);
   return day ? { date: day, closing: records[day].closing, lunch: records[day].lunch || null } : null;
+}
+
+async function monthlyYears() {
+  const records = await readData(monthlyFile, {});
+  const { isMonthlyPeriod } = await monthlyModel;
+  return [...new Set(Object.keys(records).filter(isMonthlyPeriod).map(key => key.slice(0, 4)))].sort().reverse();
 }
 
 async function readMonthly(month) {
@@ -71,17 +85,24 @@ async function readMonthly(month) {
 
 function saveMonthly(month, body) {
   const write = writes.then(async () => {
-    const { isMonthlyPeriod, monthlySalesFields, monthlyMenu, formatMonthlyClose } = await monthlyModel;
+    const { isMonthlyPeriod, monthlySalesFields, monthlyMenu, formatMonthlyClose, mergeMonthlyFields } = await monthlyModel;
     if (!isMonthlyPeriod(month)) return { status: 400 };
     const keys = [...monthlySalesFields, ...monthlyMenu.flatMap(([, items]) => items)].map(([key]) => key);
     const selected = pick(body?.fields, keys, numeric);
     if (!selected) return { status: 400 };
-    const fields = Object.fromEntries(Object.entries(numberStrings(selected)).filter(([, value]) => value !== ''));
+    let fields = Object.fromEntries(Object.entries(numberStrings(selected)).filter(([, value]) => value !== ''));
     if (!Object.keys(fields).length) return { status: 400 };
     const records = await readData(monthlyFile, {});
     const existing = records[month] || null;
     if (existing && JSON.stringify(fields) === JSON.stringify(existing.fields)) return { status: 200, record: existing };
-    if (body.version !== (existing?.savedAt || null)) return { status: 409, record: existing };
+    if (body.version !== (existing?.savedAt || null)) {
+      const base = pick(body.base, keys, numeric);
+      if (!base) return { status: 409, record: existing };
+      const merge = mergeMonthlyFields(numberStrings(base), fields, existing?.fields || {});
+      if (merge.conflicts.length) return { status: 409, record: existing };
+      fields = merge.fields;
+      if (!Object.keys(fields).length) return { status: 400 };
+    }
     const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
     const record = { fields, report: formatMonthlyClose(month, fields), savedAt };
     records[month] = record;
@@ -138,4 +159,4 @@ function saveReport(day, type, body) {
   return write;
 }
 
-module.exports = { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport };
+module.exports = { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport };

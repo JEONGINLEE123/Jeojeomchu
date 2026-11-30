@@ -91,7 +91,14 @@ function changeStaffMeal(period, supplier, action) {
       target.calculatedAt = null;
       record.entries = editStaffEntries(record.entries, action);
       record.calculatedAt = null;
+    } else if (action.type === 'edit') {
+      const entry = cleanEntry(action.entry, day);
+      if (!validEntry(entry) || entry.orderDate.slice(0, 7) !== month || !uuid.test(entry.id)) return reply(400);
+      if (!matchesEntry(record.entries.find(item => item.id === entry.id), action.before, day)) return reply(409);
+      record.entries = editStaffEntries(record.entries, { type: 'edit', entry });
+      record.calculatedAt = null;
     } else if (action.type === 'remove') {
+      if (action.before && !matchesEntry(record.entries.find(item => item.id === action.entryId), action.before, day)) return reply(409);
       if (typeof action.entryId !== 'string' || !uuid.test(action.entryId)) return reply(400);
       record.entries = editStaffEntries(record.entries, action);
       record.calculatedAt = null;

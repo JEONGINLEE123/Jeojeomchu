@@ -19,3 +19,25 @@ export async function copyText(text) {
     return false;
   }
 }
+
+// Start a clipboard gesture now, but only supply text after the server accepts the record.
+export function prepareSavedCopy() {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+    return text => text ? copyText(text) : Promise.resolve(false);
+  }
+  let settle;
+  const content = new Promise((resolve, reject) => {
+    settle = text => text ? resolve(new Blob([text], { type: 'text/plain' })) : reject(new Error('Save cancelled'));
+  });
+  content.catch(() => {});
+  let writing;
+  try {
+    writing = navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })]).then(() => true, () => false);
+  } catch {
+    writing = Promise.resolve(false);
+  }
+  return async text => {
+    settle(text);
+    return await writing || (text ? copyText(text) : false);
+  };
+}

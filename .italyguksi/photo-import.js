@@ -98,9 +98,17 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const list = byId('photo-results');
   const format = new Intl.NumberFormat('ko-KR');
   const monthlyAmounts = new Set(photoMoney);
+  const undo = byId('photo-undo');
+  const loupe = byId('photo-loupe');
+  const missing = byId('photo-missing');
+  const cacheKey = 'italyguksi.photo-results.v2';
+  let cache = new Map();
+  try { cache = new Map(JSON.parse(sessionStorage.getItem(cacheKey) || '[]')); } catch {}
   let active;
 
   function clearResults() {
+    missing.hidden = true;
+    read.textContent = '사진 읽기';
     list.replaceChildren();
     list.hidden = true;
     apply.hidden = true;
@@ -117,7 +125,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     read.disabled = false;
     rotate.hidden = true;
     rotate.disabled = false;
-    align.hidden = hint.hidden = true;
+    undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;
     align.disabled = false;
     delete canvas.dataset.aligning;
     clearResults();
@@ -146,6 +154,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   function redraw() {
     drawOriented(canvas, active.image, active.turns, 720);
     const points = active.points;
+    undo.hidden = !(points?.length || active.corrected);
     align.hidden = active.mode !== 'monthly';
     hint.hidden = !points && !active.corrected;
     align.textContent = points || active.corrected ? '줄 맞추기 취소' : '표 줄 맞추기';
@@ -187,6 +196,11 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   function resetAlignment(points = null) {
     active.points = points;
+    active.appliedPoints = null;
+    active.result = null;
+    active.readKey = null;
+    undo.disabled = false;
+    loupe.hidden = true;
     active.corrected = active.cropSource = null;
     clearResults();
     feedback(status, '');
@@ -194,6 +208,29 @@ export function initClosingPhoto({ byId, element, feedback }) {
   }
 
   align.addEventListener('click', () => resetAlignment(active.points || active.corrected ? null : []));
+  undo.addEventListener('click', () => {
+    const points = active.points || active.appliedPoints;
+    if (points?.length) resetAlignment(points.slice(0, -1));
+  });
+  function magnify(event) {
+    if (!active?.points || !event.buttons) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) * canvas.width / rect.width;
+    const y = (event.clientY - rect.top) * canvas.height / rect.height;
+    const zoom = loupe.getContext('2d');
+    zoom.fillStyle = '#fff';
+    zoom.fillRect(0, 0, 200, 100);
+    zoom.drawImage(canvas, x - 40, y - 20, 80, 40, 0, 0, 200, 100);
+    zoom.strokeStyle = '#006bf3';
+    zoom.strokeRect(97, 47, 6, 6);
+    loupe.classList.toggle('lower', event.clientY < innerHeight / 2);
+    loupe.hidden = false;
+  }
+  canvas.addEventListener('pointerdown', event => {
+    if (active?.points) { canvas.setPointerCapture(event.pointerId); magnify(event); }
+  });
+  canvas.addEventListener('pointermove', magnify);
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { loupe.hidden = true; });
   canvas.addEventListener('click', event => {
     if (!active?.points) return;
     const rect = canvas.getBoundingClientRect();
@@ -211,6 +248,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
       const source = document.createElement('canvas');
       drawOriented(source, active.image, active.turns, 3200);
       active.corrected = flattenTable(source, [points.slice(0, 3), points.slice(3, 6), points.slice(6, 9)]);
+      active.appliedPoints = points;
       active.points = null;
     }
     redraw();
@@ -219,11 +257,11 @@ export function initClosingPhoto({ byId, element, feedback }) {
   file.addEventListener('change', async () => {
     if (!active) return;
     active.controller?.abort();
-    const context = active = { ...active, points: null, corrected: null, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
+    const context = active = { ...active, points: null, appliedPoints: null, result: null, readKey: null, corrected: null, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
     const selected = file.files[0];
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
-    align.hidden = hint.hidden = true;
+    undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;
     read.disabled = rotate.disabled = align.disabled = false;
     feedback(status, '');
     if (!selected) return;
@@ -257,13 +295,23 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   function showResults(context, { period, fields, evidence = {} }) {
     clearResults();
+    context.result = { period, fields, evidence };
+    read.textContent = '다시 판독';
     if (!matchesPeriod(period, context.period)) {
       feedback(status, '사진에 표시된 기간(' + period + ')이 입력 대상(' + context.period + ')과 다릅니다.', true);
       return;
     }
     const current = context.values();
     if (!current) return;
-    context.result = { period, fields, evidence };
+    if (context.mode === 'monthly') {
+      const menu = photoFields.monthly.filter(([key]) => !monthlyAmounts.has(key));
+      const absent = menu.filter(([key]) => photoValue(fields?.[key]) === null);
+      missing.querySelector('summary').textContent = '메뉴 ' + (menu.length - absent.length) + '/' + menu.length + '개 판독' +
+        (absent.length ? ' · 확인할 ' + absent.length + '개' : '');
+      missing.querySelector('p').textContent = absent.map(([, label]) => label).join(', ') || '모든 메뉴 수량을 읽었습니다.';
+      missing.open = false;
+      missing.hidden = false;
+    }
     const rows = [];
     context.proposed = new Map();
     const spicy = 'pasta-jangjorim-spicy', mild = 'pasta-jangjorim-mild';
@@ -346,8 +394,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
     const context = active;
     if (!context?.image) return;
     const controller = context.controller = new AbortController();
-    read.disabled = rotate.disabled = align.disabled = true;
-    clearResults();
+    const force = context.result != null;
+    read.disabled = undo.disabled = rotate.disabled = align.disabled = true;
+    apply.disabled = true;
     feedback(status, '사진을 읽고 있습니다.');
     try {
       const provider = await context.providerRequest;
@@ -355,9 +404,19 @@ export function initClosingPhoto({ byId, element, feedback }) {
       if (!provider) throw new Error('Photo service unavailable');
       const source = context.corrected || document.createElement('canvas');
       if (!context.corrected) drawOriented(source, context.image, context.turns, 3200);
+      const images = prepareImages(source);
+      if (!context.readKey) {
+        const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(images)));
+        context.readKey = [provider, context.mode, ...new Uint8Array(bytes)].join(':');
+      }
+      if (active !== context) return;
+      if (!force && cache.has(context.readKey)) {
+        showResults(context, cache.get(context.readKey));
+        return;
+      }
       const response = await fetch('/italyguksi/sales/photo/' + context.mode, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ provider, images: prepareImages(source) }),
+        body: JSON.stringify({ provider, images }),
       });
       if (active !== context) return;
       if (response.status === 401) {
@@ -382,13 +441,17 @@ export function initClosingPhoto({ byId, element, feedback }) {
       }
       if (!response.ok) throw new Error('Photo read failed');
       const result = await response.json();
+      cache.set(context.readKey, result);
+      if (cache.size > 8) cache.delete(cache.keys().next().value);
+      try { sessionStorage.setItem(cacheKey, JSON.stringify([...cache])); } catch {}
       if (active === context) showResults(context, result);
     } catch {
       if (active === context) feedback(status, '사진을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
     } finally {
       if (active === context) {
         context.controller = null;
-        read.disabled = rotate.disabled = align.disabled = false;
+        read.disabled = undo.disabled = rotate.disabled = align.disabled = false;
+        if (!apply.hidden) apply.disabled = context.proposed?.size > 0 && !list.querySelector('input:checked');
       }
     }
   });
@@ -396,7 +459,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   list.addEventListener('change', () => {
     apply.disabled = !list.querySelector('input:checked');
   });
-  apply.addEventListener('click', () => {
+  apply.addEventListener('click', async () => {
     const current = active.values();
     if (!current) {
       dialog.close();
@@ -409,9 +472,19 @@ export function initClosingPhoto({ byId, element, feedback }) {
       feedback(status, '입력값이 바뀌었습니다. 새 변경 내용을 확인하고 다시 적용해 주세요.', true);
       return;
     }
+    if (selected.length && !active.result?.period && !window.confirm('사진에서 기간을 읽지 못했습니다. ' + active.period + ' 정산에 적용할까요?')) return;
     const fields = Object.fromEntries(selected.map(key => [key, active.proposed.get(key).value]));
-    active.onApply(fields, active.sourceFile);
-    dialog.close();
+    const context = active;
+    apply.disabled = true;
+    try {
+      await context.onApply(fields, context.sourceFile);
+      if (active === context) dialog.close();
+    } catch {
+      if (active === context) {
+        feedback(status, '기기에 사진을 첨부하지 못했습니다. 사진을 다시 선택해 주세요.', true);
+        apply.disabled = false;
+      }
+    }
   });
   byId('photo-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {

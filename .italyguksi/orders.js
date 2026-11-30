@@ -1,3 +1,4 @@
+import { isOrderQuantity } from './order-quantity.mjs';
 import { createOrderSync } from './order-sync.js';
 
 const categories = [
@@ -178,7 +179,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       for (const item of items) {
         const value = pending[date() + '/' + item.id] || current[item.id];
         if (value?.saved) completed += 1;
-        else if (value?.quantity?.trim()) {
+        else if (isOrderQuantity(value?.quantity)) {
           pendingCount += 1;
           pendingItems.push(value);
         }
@@ -208,7 +209,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     const values = current[item.id] || { quantity: '', orderId: null };
     const row = element('li', 'order-row');
     row.dataset.itemId = item.id;
-    row.classList.toggle('has-quantity', !values.saved && Boolean((pending[day + '/' + item.id]?.quantity ?? values.quantity).trim()));
+    row.classList.toggle('has-quantity', !values.saved && isOrderQuantity(pending[day + '/' + item.id]?.quantity ?? values.quantity));
     row.classList.toggle('is-saved', Boolean(values.saved));
     const heading = element('div', 'order-item-heading');
     if (showCategory) {
@@ -244,7 +245,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       const edit = pending[editKey] ||= { day, category, id: item.id, orderId: values.orderId, previous: shared.items[item.id]?.quantity ?? '' };
       edit.quantity = quantity.value;
       persist();
-      row.classList.toggle('has-quantity', Boolean(quantity.value.trim()));
+      row.classList.toggle('has-quantity', isOrderQuantity(quantity.value));
       updateOrderSummary();
       if (status.textContent) announce('');
       clearTimeout(quantityEdits.get(editKey)?.timer);
@@ -275,15 +276,21 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     return row;
   }
 
-  function renderCategories(current) {
+  function renderCategories() {
     counters.clear();
     const sections = categories.map((category, index) => {
       const section = element('details', 'accordion order-category');
       section.open = expanded.has(category);
       section.addEventListener('toggle', () => {
         if (!section.isConnected) return;
-        if (section.open) expanded.add(category);
-        else expanded.delete(category);
+        if (section.open) {
+          expanded.add(category);
+          populate();
+        } else {
+          expanded.delete(category);
+          for (const item of catalog(category)) inputs.delete(item.id);
+          items.replaceChildren();
+        }
       });
       const summary = element('summary');
       const count = element('span', 'category-count');
@@ -291,8 +298,14 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       summary.append(element('span', 'category-name', category), count);
       const body = element('div', 'accordion-body');
       const items = element('ul', 'order-items');
-      for (const item of catalog(category)) items.append(itemRow(item, category, current));
-      if (items.childElementCount) body.append(items);
+      function populate() {
+        if (items.childElementCount) return;
+        for (const item of catalog(category)) items.append(itemRow(item, category, shared.items));
+        updateLastOrders();
+        updateOrderSummary();
+      }
+      if (section.open) populate();
+      if (catalog(category).length) body.append(items);
 
       const form = element('form', 'add-item');
       const name = element('input');
@@ -372,7 +385,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       searchResults.replaceChildren();
       searchResults.hidden = true;
       searchSummary.textContent = '';
-      renderCategories(current);
+      renderCategories();
     }
     updateOrderSummary();
     updateLastOrders();
@@ -448,7 +461,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       for (const item of catalog(category)) {
         const value = shared.items[item.id];
         const quantity = value?.quantity?.trim();
-        if (quantity && !value.saved) items.push({ ...item, category, quantity });
+        if (isOrderQuantity(quantity) && !value.saved) items.push({ ...item, category, quantity });
       }
     }
     if (!items.length) return;

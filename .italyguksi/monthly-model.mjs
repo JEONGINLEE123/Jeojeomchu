@@ -92,3 +92,15 @@ export function formatMonthlyClose(month, fields, calculated = monthlyPayments(f
 export function monthlyPayments(fields) {
   return calculatePayments(fields, 'easy-pay');
 }
+
+export function mergeMonthlyFields(base, mine, saved) {
+  const fields = { ...saved };
+  const conflicts = [];
+  for (const key of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    if (mine[key] === base[key]) continue;
+    if (saved[key] !== base[key] && saved[key] !== mine[key]) conflicts.push(key);
+    if (mine[key] === undefined) delete fields[key];
+    else fields[key] = mine[key];
+  }
+  return { fields, conflicts };
+}

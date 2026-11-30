@@ -608,3 +608,14 @@ label[data-auto-label]::after { content: '자동'; color: var(--deep); font-size
 .monthly-row[data-auto-label]::after { content: none; }
 .monthly-row[data-auto-label] > span::after { content: '자동'; margin-left: .4em; color: var(--deep); font-size: .72rem; }
 #staff-edit-list { margin-block: 12px; }
+
+button[data-photos]::after { content: ' · ' attr(data-photos); font-weight: 500; }
+#monthly-conflicts { display: grid; gap: .6rem; }
+#monthly-conflicts[hidden] { display: none; }
+#staff-edit-line { width: 100%; margin-top: .5rem; }
+
+#photo-preview[data-aligning] { touch-action: none; }
+#photo-loupe { position: fixed; top: 12%; left: 50%; transform: translateX(-50%); width: 140px; height: 70px; border: 2px solid #276cd4; pointer-events: none; z-index: 2; }
+#photo-loupe.lower { top: auto; bottom: 12%; }
+#photo-missing { margin-block: .65rem; }
+#photo-missing p { line-height: 1.6; }

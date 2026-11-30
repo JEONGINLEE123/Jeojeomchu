@@ -40,11 +40,49 @@ export function initStaffMeal({ byId, element }) {
     return row;
   }
 
+  const editDialog = byId('staff-edit');
+  const editLine = byId('staff-edit-line');
+  const undo = byId('staff-undo');
+  let editing;
+  const lineText = entry => Number(entry.orderDate.slice(-2)) + ' ' + entry.name + ' ' +
+    entry.quantity / 1000 + entry.unit + ' ' + entry.amount;
+  editLine.addEventListener('input', () => editLine.setCustomValidity(''));
+  byId('staff-edit-cancel').onclick = () => editDialog.close();
+  byId('staff-edit-form').onsubmit = event => {
+    event.preventDefault();
+    if (!editing || editing.sheet !== active) return;
+    const updated = parseStaffLine(editLine.value, editing.entry.orderDate);
+    if (!updated) {
+      editLine.setCustomValidity('발주일, 품목명, 수량, 총금액을 확인하세요.');
+      editLine.reportValidity();
+      return;
+    }
+    enqueue({ type: 'edit', before: editing.entry, entry: { ...updated, id: editing.entry.id } });
+    editDialog.close();
+  };
+  byId('staff-remove').onclick = () => {
+    if (!editing || editing.sheet !== active) return;
+    active.undo = editing.entry;
+    enqueue({ type: 'remove', entryId: editing.entry.id, before: editing.entry });
+    editDialog.close();
+  };
+  undo.onclick = () => {
+    if (!active?.undo || disabled(active)) return;
+    const entry = active.undo;
+    active.undo = null;
+    enqueue({ type: 'add', entries: [entry] });
+  };
   function entryAction(entry, unassigned, isBusy) {
     if (!unassigned) {
-      const remove = actionButton('삭제', () => enqueue({ type: 'remove', entryId: entry.id }), isBusy);
-      remove.setAttribute('aria-label', entry.name + ' 삭제');
-      return remove;
+      const edit = actionButton('수정', () => {
+        editing = { entry, sheet: active };
+        editLine.value = lineText(entry);
+        editLine.setCustomValidity('');
+        editDialog.showModal();
+        editLine.focus();
+      }, isBusy);
+      edit.setAttribute('aria-label', entry.name + ' 수정');
+      return edit;
     }
     const select = element('select', 'staff-transfer');
     select.setAttribute('aria-label', entry.name + ' 공급처로 이동');
@@ -105,6 +143,9 @@ export function initStaffMeal({ byId, element }) {
     input.disabled = locked;
     byId('staff-add').disabled = locked;
     finish.disabled = locked || sheet.pending.length > 0 || entries.length === 0;
+    undo.hidden = !sheet.undo;
+    undo.disabled = locked;
+    if (sheet.undo) undo.textContent = sheet.undo.name + ' 삭제 취소';
     retry.hidden = !sheet.failed;
     status.textContent = sheet.message || (!sheet.record ? '직원식 발주를 불러오는 중입니다.' :
       sheet.pending.length ? '저장하는 중입니다.' : '');
@@ -119,6 +160,7 @@ export function initStaffMeal({ byId, element }) {
       cells([orderDateText(entry.orderDate), entry.name, quantityText(entry), money(entry.amount), entryAction(entry, unassigned, locked)])));
 
     const showingReceipt = Boolean(sheet.record?.calculatedAt && !sheet.pending.length);
+    finish.hidden = showingReceipt;
     const editor = byId('staff-edit-list');
     if (editor.dataset.receipt !== String(showingReceipt) || editor.dataset.supplier !== sheet.supplier) editor.open = unassigned || !showingReceipt;
     editor.dataset.receipt = String(showingReceipt);
@@ -166,6 +208,7 @@ export function initStaffMeal({ byId, element }) {
         sheet.pending.shift();
         persist(sheet);
         if (result.status !== 200) {
+          if (action.type === 'remove' && sheet.undo?.id === action.entryId) { sheet.undo = null; persist(sheet); }
           sheet.invalid = true;
           sheet.message = result.status === 409
             ? '목록이 변경됐습니다. 내용을 확인하고 다시 시도하세요.'
@@ -191,7 +234,7 @@ export function initStaffMeal({ byId, element }) {
   function persist(sheet) {
     const key = 'italyguksi.staff.' + sheet.month + '/' + sheet.supplier;
     try {
-      if (sheet.pending.length || sheet.text) localStorage.setItem(key, JSON.stringify({ pending: sheet.pending, text: sheet.text }));
+      if (sheet.pending.length || sheet.text || sheet.undo) localStorage.setItem(key, JSON.stringify({ pending: sheet.pending, text: sheet.text, undo: sheet.undo }));
       else localStorage.removeItem(key);
     } catch { byId('local-storage-note').hidden = false; byId('local-storage-note').textContent = '이 기기에 직원식 초안을 저장할 공간이 없습니다.'; }
   }
@@ -217,7 +260,7 @@ export function initStaffMeal({ byId, element }) {
       sheet = { month, supplier, record: null, pending: [], text: '', version: 0, limit: pageSize, nameLimit: suggestionPage };
       try {
         const saved = JSON.parse(localStorage.getItem('italyguksi.staff.' + key));
-        if (saved) { sheet.pending = saved.pending || []; sheet.text = saved.text || ''; }
+        if (saved) { sheet.pending = saved.pending || []; sheet.text = saved.text || ''; sheet.undo = saved.undo; }
       } catch {}
       sheets.set(key, sheet);
     }

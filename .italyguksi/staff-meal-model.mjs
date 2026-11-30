@@ -55,6 +55,7 @@ export function editStaffEntries(entries, action) {
     const existing = new Set(entries.map(entry => entry.id));
     return [...entries, ...action.entries.filter(entry => !existing.has(entry.id))];
   }
+  if (action.type === 'edit') return entries.map(entry => entry.id === action.entry.id ? action.entry : entry);
   if (action.type === 'remove' || action.type === 'move') return entries.filter(entry => entry.id !== action.entryId);
   if (action.type === 'rename') {
     return entries.map(entry => entry.name === action.from ? { ...entry, name: action.to } : entry);

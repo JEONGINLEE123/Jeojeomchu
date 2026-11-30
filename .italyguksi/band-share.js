@@ -27,11 +27,67 @@ function sameFile(a, b) {
   return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 }
 
+let attachmentDB;
+function openAttachments() {
+  if (!attachmentDB) attachmentDB = new Promise((resolve, reject) => {
+    const request = indexedDB.open('italyguksi.band-attachments', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('photos');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch(error => { attachmentDB = null; throw error; });
+  return attachmentDB;
+}
+
+// Read and modify one report in one transaction so two open tabs can both add photos.
+async function storedPhotos(key, change) {
+  const db = await openAttachments();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('photos', change ? 'readwrite' : 'readonly');
+    const store = tx.objectStore('photos');
+    const request = store.get(key);
+    let rows;
+    request.onsuccess = () => {
+      rows = request.result || [];
+      if (change) {
+        rows = change(rows);
+        if (rows.length) store.put(rows, key);
+        else store.delete(key);
+      }
+    };
+    tx.oncomplete = () => resolve(rows);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+
 export function initBandShare({ root, element, feedback, getScope, getText }) {
   const attachments = new Map();
-  const readPhotos = new Map();
+  const queues = new Map();
   const empty = [];
   const filesFor = scope => attachments.get(scope) || empty;
+  const primary = document.getElementById({ 'monthly-band': 'monthly-copy', 'lunch-band': 'save-lunch', 'closing-band': 'copy-report' }[root.id]);
+  function loadFiles(scope, change, additions) {
+    if (!scope) return;
+    if (!change && queues.has(scope)) return queues.get(scope);
+    const job = Promise.resolve(queues.get(scope)).catch(() => {}).then(async () => {
+      const key = root.id + '/' + scope;
+      const incoming = additions ? await additions : [];
+      const mutate = change && (rows => change(rows, incoming));
+      try {
+        const rows = await storedPhotos(key, mutate);
+        attachments.set(scope, rows.map(row => new File([row.bytes ?? row.blob], row.name, { type: row.type ?? row.blob?.type, lastModified: row.lastModified })));
+      } catch {
+        if (change) {
+          const old = filesFor(scope).map(file => ({ blob: file, name: file.name, size: file.size, lastModified: file.lastModified, read: file.readPhoto }));
+          attachments.set(scope, mutate(old).map(row => Object.assign(row.blob ||
+            new File([row.bytes], row.name, { type: row.type, lastModified: row.lastModified }), { readPhoto: row.read })));
+          feedback(status, '사진은 현재 화면에서 공유할 수 있습니다. 이 기기에 첨부 사본을 보관하지 못했습니다.', true);
+        }
+      }
+      if (scope === getScope()) refresh();
+    });
+    queues.set(scope, job.catch(() => {}));
+    return job;
+  }
   let prepared;
   let fallbackTimer;
 
@@ -70,8 +126,14 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
   function refresh() {
     const scope = getScope();
     root.hidden = !scope;
+    loadFiles(scope);
     if (prepared && (prepared.scope !== scope || prepared.text !== getText())) clearPrepared();
     const selected = filesFor(scope);
+    for (const button of [primary, open]) {
+      if (!button) continue;
+      if (selected.length) button.dataset.photos = '사진 ' + selected.length + '장';
+      else delete button.dataset.photos;
+    }
     files.hidden = !selected.length;
     files.replaceChildren(...selected.map(file => {
       const row = element('li');
@@ -79,38 +141,30 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
       remove.type = 'button';
       remove.setAttribute('aria-label', file.name + ' 첨부 삭제');
       remove.addEventListener('click', () => {
-        attachments.set(scope, selected.filter(item => item !== file));
-        if (readPhotos.get(scope) === file) readPhotos.delete(scope);
         clearPrepared();
-        refresh();
+        loadFiles(scope, rows => rows.filter(row => !sameFile(row, file)));
       });
       row.append(element('span', '', file.name), remove);
       return row;
     }));
   }
 
-  function addPhotos(scope, incoming) {
+  async function addPhotos(scope, incoming, read = false) {
     if (!scope) return;
-    const selected = filesFor(scope);
-    const combined = [...selected];
-    for (const file of incoming) {
-      if ((file.type.startsWith('image/') || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name)) &&
-          !combined.some(item => sameFile(item, file))) combined.push(file);
-    }
-    attachments.set(scope, combined);
-    if (scope === getScope()) {
-      clearPrepared();
-      refresh();
-    }
+    const valid = incoming.filter(file => file.type.startsWith('image/') || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(file.name));
+    if (!valid.length) return;
+    clearPrepared();
+    const additions = Promise.all(valid.map(async file => ({
+      bytes: await file.arrayBuffer(), name: file.name, size: file.size, type: file.type, lastModified: file.lastModified, read,
+    })));
+    return loadFiles(scope, (rows, incoming) => {
+      const combined = read ? rows.filter(row => !row.read) : [...rows];
+      for (const file of incoming) if (!combined.some(row => sameFile(row, file))) combined.push(file);
+      return combined;
+    }, additions);
   }
 
-  function setReadPhoto(scope, file) {
-    const prior = readPhotos.get(scope);
-    if (prior) attachments.set(scope, filesFor(scope).filter(item => item !== prior));
-    if (filesFor(scope).some(item => sameFile(item, file))) readPhotos.delete(scope);
-    else readPhotos.set(scope, file);
-    addPhotos(scope, [file]);
-  }
+  const setReadPhoto = (scope, file) => addPhotos(scope, [file], true);
 
   function snapshot(text) {
     const scope = getScope();
@@ -130,7 +184,10 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
     }
     if (sharesPhotos(draft)) {
       feedback(status, '공유 메뉴에서 밴드를 선택하세요.');
-      navigator.share({ text: draft.text, files: draft.files }).catch(error => {
+      navigator.share({ text: draft.text, files: draft.files }).then(() => {
+        if (prepared === draft) clearPrepared();
+        loadFiles(draft.scope, rows => rows.filter(row => !draft.files.some(file => sameFile(row, file))));
+      }).catch(error => {
         if (prepared !== draft) return;
         if (error.name !== 'AbortError') alternatives();
         feedback(status, error.name === 'AbortError' ? '밴드 열기를 누르면 다시 공유할 수 있습니다.' :
@@ -146,7 +203,9 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
     }
   }
 
-  function openPrepared(draft) {
+  async function openPrepared(draft) {
+    await loadFiles(draft.scope);
+    draft = { ...draft, files: filesFor(draft.scope) };
     if (!isCurrent(draft) || !draft.text.trim()) return;
     prepared = draft;
     direct.hidden = web.hidden = true;
@@ -163,7 +222,7 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(fallbackTimer); });
   choose.addEventListener('click', () => picker.click());
   picker.addEventListener('change', () => {
-    addPhotos(getScope(), [...picker.files]);
+    addPhotos(getScope(), [...picker.files]).catch(() => feedback(status, '선택한 사진을 열 수 없습니다. 다시 선택해 주세요.', true));
     picker.value = '';
   });
   open.addEventListener('click', () => { if (prepared) launch(prepared); });

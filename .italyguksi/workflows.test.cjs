@@ -189,3 +189,65 @@ test('Claude Haiku 5.5 is selected with all production keys configured', async t
   assert.equal(result.status, 200);
   assert.deepEqual(result.record.fields, { lunchSales: '426800' });
 });
+
+test('monthly revisions merge separate fields, preserve deletions and reject a conflicting edit', async () => {
+  await sandbox;
+  const month = '2026-10';
+  const save = (fields, base, version = null) => records.saveMonthly(month, { fields, base, version });
+  const first = await save({ card: '100', cash: '0' }, {});
+  const base = first.record.fields, version = first.record.savedAt;
+  await save({ ...base, card: '105' }, base, version);
+  const merged = await save({ card: '100', discount: '3' }, base, version);
+  assert.deepEqual(merged.record.fields, { card: '105', discount: '3' });
+  assert.equal((await save({ ...base, card: '999' }, base, version)).status, 409);
+  assert.match(merged.record.report, /105/);
+  assert((await records.monthlyYears()).includes('2026'));
+});
+
+test('previous closing carries only the preceding calendar day in the same month', async () => {
+  await sandbox;
+  const day = '2026-10-30';
+  const draft = { fields: { yesterdaySales: '100', todaySales: '75' }, entries: [], edits: {} };
+  await records.saveReport(day, 'closing', { draft, report: '마감', closingVersion: null, lunchVersion: null });
+  assert.deepEqual((await records.readDay('2026-10-31')).previousClose, { date: day, accumulated: '175' });
+  assert.equal((await records.readDay('2026-11-01')).previousClose, undefined);
+});
+
+test('edited reports update untouched numeric lines and preserve deliberate edits for review', async () => {
+  const { reconcileReport } = await import('./report-edit.mjs');
+  const old = '• 순매출액 : 80,000\n• 카드매출 : 80,000';
+  const generated = old.replaceAll('80,000', '90,000');
+  const mine = old.replace('카드매출 : 80,000', '카드매출 : 7,000') + '\n전달사항';
+  const result = reconcileReport(mine, old, generated);
+  assert.equal(result.conflicts.length, 1);
+  assert.equal(reconcileReport('• 카드매출 : 80,000원 (확인)', old, generated).text, '• 카드매출 : 90,000원 (확인)');
+  assert.equal(result.text, '• 순매출액 : 90,000\n• 카드매출 : 7,000\n전달사항');
+  assert.equal(reconcileReport(result.text, generated, generated, true).text, generated + '\n전달사항');
+});
+
+test('a zero quantity never completes an order or updates its last-order date', async () => {
+  await sandbox;
+  const { changeOrderWorkspace } = require('./order-workspace');
+  const day = '2026-10-20', category = '음료';
+  const items = ['0.00병', '2병'].map((quantity, i) => ({ id: randomUUID(), category, name: '수량검증' + i, quantity }));
+  for (const item of items) {
+    await changeOrderWorkspace(day, { ...item, action: 'add' });
+    await changeOrderWorkspace(day, { ...item, action: 'draft', previous: '', orderId: null });
+  }
+  const result = await changeOrderWorkspace(day, { action: 'finish', order: { id: randomUUID(), date: day, items } });
+  assert.deepEqual(result.completed.items, [items[1]]);
+  assert.equal(result.workspace.lastOrders[items[0].id], undefined);
+});
+
+test('staff edits check the original line and restored lines keep their dates and total prices', async () => {
+  await sandbox;
+  const { changeStaffMeal } = require('./staff-meal-records');
+  const send = action => changeStaffMeal('2026-10', 'vegetables', { id: randomUUID(), ...action });
+  const before = { id: randomUUID(), name: '양파', orderDate: '2026-10-12', quantity: 2000, unit: 'kg', amount: 6000 };
+  const entry = { ...before, orderDate: '2026-10-13', amount: 7200 };
+  await send({ type: 'add', entries: [before] });
+  assert.equal((await send({ type: 'edit', before, entry })).status, 200);
+  assert.equal((await send({ type: 'remove', before, entryId: entry.id })).status, 409);
+  assert.equal((await send({ type: 'remove', before: entry, entryId: entry.id })).record.entries.length, 0);
+  assert.deepEqual((await send({ type: 'add', entries: [entry] })).record.entries, [entry]);
+});

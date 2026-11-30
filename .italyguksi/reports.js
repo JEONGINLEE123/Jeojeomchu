@@ -1,5 +1,6 @@
-import { amount, calculateAmounts, calculatePayments } from './sales-calculation.mjs';
+import { accumulatedSales, dinnerDifference, dailySales, amount, calculateAmounts, calculatePayments } from './sales-calculation.mjs';
 
+export { accumulatedSales, dinnerDifference };
 const currency = new Intl.NumberFormat('ko-KR');
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -14,24 +15,6 @@ function number(value) {
 function money(value) {
   const numeric = amount(value);
   return numeric === null ? '' : currency.format(numeric);
-}
-
-export function accumulatedSales(fields) {
-  const yesterday = amount(fields.yesterdaySales);
-  const today = amount(dailySales(fields));
-  return yesterday !== null && today !== null ? yesterday + today : null;
-}
-
-export function dinnerDifference(fields) {
-  const today = digits(fields.todaySales);
-  const lunch = digits(fields.lunchSales);
-  return today !== '' && lunch !== '' ? Number(today) - Number(lunch) : null;
-}
-
-function dailySales(fields) {
-  const difference = dinnerDifference(fields);
-  if (difference !== null && difference < 0) return '';
-  return calculateAmounts(fields, [['todaySales', 'lunchSales', 'dinnerSales']]).todaySales ?? '';
 }
 
 function lunchLines(fields) {
@@ -75,14 +58,6 @@ export function totals(fields) {
     tables: counts.todayTables ?? '',
     guests: counts.todayGuests ?? '',
   };
-}
-
-export function updateDailySalesAmounts(text, fields) {
-  const difference = dinnerDifference(fields);
-  if (difference === null || difference < 0) return text;
-  const amounts = { 디너: money(difference), 저녁매출: money(difference), 총매출: money(fields.todaySales) };
-  return text.replace(/^([ \t]*(디너|저녁[ \t]*매출|총[ \t]*매출)[ \t]*:[ \t]*)[\d,]*(?=[ \t]*(?:원)?\r?$)/gm,
-    (_, prefix, label) => prefix + amounts[label.replace(/[ \t]/g, '')]);
 }
 
 export function summarizeEvent(entries) {
