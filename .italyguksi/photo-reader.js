@@ -109,8 +109,8 @@ async function claudePhoto(images, instructions) {
     },
     signal: AbortSignal.timeout(85_000),
     body: JSON.stringify({
-      model: 'claude-haiku-5-5', max_tokens: 6500,
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: resultSchema } },
+      model: 'claude-haiku-5-5', max_tokens: 12000,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: resultSchema } },
       messages: [{ role: 'user', content: [
         ...images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
         { type: 'text', text: instructions },
@@ -122,6 +122,7 @@ async function claudePhoto(images, instructions) {
     return null;
   }
   const result = await response.json();
+  if (result.stop_reason !== 'end_turn') console.error('[ITALYGUKSI] Claude photo stopped:', result.stop_reason);
   return result.stop_reason === 'end_turn' ? result.content?.find(block => block.type === 'text')?.text : null;
 }
 

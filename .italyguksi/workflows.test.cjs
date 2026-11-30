@@ -175,7 +175,7 @@ test('Claude Haiku 5.5 is selected with all production keys configured', async t
     assert.equal(url, 'https://api.anthropic.com/v1/messages');
     const request = JSON.parse(body);
     assert.equal(request.model, 'claude-haiku-5-5');
-    assert.equal(request.output_config.effort, 'medium');
+    assert.equal(request.output_config.effort, 'low');
     assert.equal(request.output_config.format.type, 'json_schema');
     assert.equal(request.temperature, undefined);
     return Response.json({ stop_reason: 'end_turn', content: [
