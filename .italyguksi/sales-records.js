@@ -7,7 +7,7 @@ const readSales = () => readData(file, {});
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
 const lunchKeys = ['lunchSales', 'lunchTables', 'lunchGuests'];
 const numberKeys = [...lunchKeys, 'dinnerSales', 'dinnerTables', 'dinnerGuests',
-  'accumulated', 'card', 'gross', 'net', 'cash', 'easyPay', 'cashPhysical', 'cashTransfer',
+  'yesterdaySales', 'todaySales', 'accumulated', 'card', 'gross', 'net', 'cash', 'easyPay', 'cashPhysical', 'cashTransfer',
   'cashReceipt', 'cashOther', 'draw', 'prepaid', 'service', 'otherDiscount', 'discount',
   'visitTeams', 'visitGuests', 'chinaTeams', 'chinaGuests', 'japanTeams', 'japanGuests',
   'westTeams', 'westGuests', 'reviewTeams', 'reviewGuests'];

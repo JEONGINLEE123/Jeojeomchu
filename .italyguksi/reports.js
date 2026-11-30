@@ -13,6 +13,12 @@ function money(value) {
   return digits(value) === '' ? '' : currency.format(number(value));
 }
 
+export function accumulatedSales(fields) {
+  const yesterday = digits(fields.yesterdaySales);
+  const today = digits(fields.todaySales);
+  return yesterday !== '' && today !== '' ? Number(yesterday) + Number(today) : null;
+}
+
 function lunchLines(fields) {
   return [
     '■ 런치',
@@ -64,6 +70,7 @@ export function formatReports(date, draft) {
   const [year, month, day] = date.split('-').map(Number);
   const weekday = weekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
   const total = totals(f);
+  const accumulated = accumulatedSales(f);
   const s = summarizeEvent(draft.entries);
   const text = key => (f[key] || '').trim();
   const visitTeams = f.visitTeams || total.tables;
@@ -92,7 +99,7 @@ export function formatReports(date, draft) {
     ].join('\n'),
     closing: [
       year + '년 ' + month + '월 ' + day + '일 ' + weekday + '요일 마감정산입니다.',
-      '(' + money(f.accumulated) + ')',
+      '(' + (accumulated === null ? money(f.accumulated) : currency.format(accumulated)) + ')',
       '• 총매출액 : ' + money(total.gross),
       '• 순매출액 : ' + money(total.net),
       '• 카드매출 : ' + money(f.card),

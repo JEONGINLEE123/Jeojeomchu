@@ -1,4 +1,4 @@
-import { digits, formatLunch, formatReports, summarizeEvent, totals } from './reports.js';
+import { accumulatedSales, digits, formatLunch, formatReports, summarizeEvent, totals } from './reports.js';
 import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
 import { initStaffMeal } from './staff-meal.js';
@@ -442,7 +442,8 @@ function renderClosing() {
     ]),
     accordion('payments', '매출 정산 · 할인', [
       fields([
-        ['accumulated', '누적 매출'], ['card', '카드매출'],
+        ['yesterdaySales', '어제매출', 'number', '어제까지의 누적매출'], ['todaySales', '오늘매출'],
+        ['accumulated', '누적 매출', 'number', '두 매출을 입력하면 자동으로 합산합니다.'], ['card', '카드매출'],
         ['gross', '총매출액', 'number', '비워두면 순매출액 + 할인합계'], ['net', '순매출액', 'number', '비워두면 런치 + 디너'],
         ['cash', '현금매출 합계'], ['easyPay', '간편결제'],
       ]),
@@ -504,6 +505,11 @@ function updateLunchSummary() {
 function updateClosing() {
   const current = reportDraft();
   const total = totals(current.fields);
+  const accumulated = accumulatedSales(current.fields);
+  const accumulatedInput = byId('accumulated');
+  const accumulatedValue = accumulated === null ? String(current.fields.accumulated ?? '') : numberFormat.format(accumulated);
+  accumulatedInput.readOnly = accumulated !== null;
+  if (accumulatedInput.value !== accumulatedValue) accumulatedInput.value = accumulatedValue;
   const s = summarizeEvent(current.entries);
   updateLunchSummary();
   byId('shift-totals').textContent = total.sales === '' && total.tables === '' && total.guests === ''
@@ -522,6 +528,8 @@ byId('closing-photo-open').addEventListener('click', () => {
     values() {
       if (view !== 'closing' || day !== date) return null;
       const values = reportDraft().fields;
+      const accumulated = accumulatedSales(values);
+      if (accumulated !== null) values.accumulated = String(accumulated);
       for (const key of lunchKeys) {
         const local = state.lunchDrafts[day]?.[key];
         if (isBlank(values[key]) && !isBlank(local)) values[key] = local;
