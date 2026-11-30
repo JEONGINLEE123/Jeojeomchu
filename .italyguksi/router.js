@@ -4,6 +4,7 @@ const { isDay, orderFrom, readOrders, saveOrder } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
 const { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
+const { readClosingPhoto } = require('./photo-reader');
 
 const router = express.Router();
 const base = '/italyguksi';
@@ -68,7 +69,7 @@ function page(res, file) {
 router.use((_req, res, next) => {
   res.set({
     'Cache-Control': 'no-store, private',
-    'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'",
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'X-Robots-Tag': 'noindex, nofollow',
@@ -116,6 +117,17 @@ router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
 router.get('/monthly.js', (_req, res) => page(res, 'monthly.js'));
 router.get('/monthly-model.mjs', (_req, res) => page(res.type('js'), 'monthly-model.mjs'));
+router.get('/photo-fields.mjs', (_req, res) => page(res.type('js'), 'photo-fields.mjs'));
+router.get('/photo-import.js', (_req, res) => page(res, 'photo-import.js'));
+router.post('/sales/photo/:mode', express.json({ limit: '6mb' }), async (req, res) => {
+  try {
+    const { status, record } = await readClosingPhoto(req.params.mode, req.body);
+    return res.status(status).json(record ?? null);
+  } catch (error) {
+    console.error('[ITALYGUKSI] Closing photo could not be read:', error.name);
+    return res.sendStatus(503);
+  }
+});
 router.get('/staff-meal.js', (_req, res) => page(res, 'staff-meal.js'));
 router.get('/staff-meal-model.mjs', (_req, res) => page(res.type('js'), 'staff-meal-model.mjs'));
 router.route('/staff-meal/:period/:supplier?')

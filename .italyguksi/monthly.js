@@ -1,7 +1,7 @@
 import { formatMonthlyClose, monthlyMenu, monthlySalesFields } from './monthly-model.mjs';
 import { copyText, requestSales } from './sales.js';
 
-export function initMonthlyClosing({ byId, element, feedback, today, drafts, save }) {
+export function initMonthlyClosing({ byId, element, feedback, today, drafts, save, closingPhoto }) {
   const year = byId('monthly-year');
   const month = byId('monthly-month');
   const preview = byId('monthly-report');
@@ -9,6 +9,8 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const retry = byId('monthly-retry');
   const reload = byId('monthly-reload');
   const status = byId('monthly-status');
+  const photo = byId('monthly-photo-open');
+  const photoStatus = byId('monthly-photo-status');
   const inputs = new Map();
   let active;
 
@@ -41,6 +43,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     }
     year.disabled = month.disabled = Boolean(sheet.saving);
     copy.disabled = !sheet.loaded || sheet.saving || isConflict(sheet);
+    photo.disabled = copy.disabled;
     retry.hidden = !sheet.failedRead;
     reload.hidden = !isConflict(sheet);
     renderPreview(sheet);
@@ -91,6 +94,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     const sheet = { period, fields: visibleFields(draft?.fields), version: draft?.version ?? null };
     active = sheet;
     renderControls(sheet);
+    feedback(photoStatus, '');
     feedback(status, '월말정산을 불러오는 중입니다.');
     try {
       const { record } = await requestSales('monthly/' + period);
@@ -126,6 +130,21 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     delete drafts[active.period];
     save();
     open();
+  });
+  photo.addEventListener('click', () => {
+    const sheet = active;
+    feedback(photoStatus, '');
+    closingPhoto.open({
+      mode: 'monthly', period: sheet.period,
+      values: () => active === sheet && !sheet.saving && !isConflict(sheet) ? sheet.fields : null,
+      onApply(fields) {
+        Object.assign(sheet.fields, fields);
+        drafts[sheet.period] = { fields: sheet.fields, version: sheet.version };
+        save();
+        renderControls(sheet);
+        feedback(photoStatus, Object.keys(fields).length + '개 빈칸을 채웠습니다.');
+      },
+    });
   });
   copy.addEventListener('click', async () => {
     const sheet = active;

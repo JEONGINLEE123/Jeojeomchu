@@ -161,11 +161,13 @@
           <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
         </div>
         <div class="section-actions">
+          <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog">사진 업로드</button>
           <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
           <a href="#copy-card" class="quiet">복사 문안 보기 ↓</a>
         </div>
       </header>
       <p id="latest-closing-status" class="feedback" role="status"></p>
+      <p id="closing-photo-status" class="feedback" role="status"></p>
       <div class="closing-layout">
         <div id="closing-fields" class="closing-fields"></div>
         <section class="copy-card" id="copy-card" aria-labelledby="copy-title">
@@ -196,6 +198,10 @@
           <select id="monthly-month"></select>
         </div>
       </header>
+      <div class="photo-entry">
+        <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" disabled>사진 업로드</button>
+        <p id="monthly-photo-status" class="feedback" role="status"></p>
+      </div>
       <div class="closing-layout">
         <div class="closing-fields">
           <details class="accordion closing-section" open>
@@ -218,6 +224,26 @@
       </div>
     </section>
   </main>
+  <dialog id="closing-photo" class="closing-photo" aria-labelledby="photo-title">
+    <h2 id="photo-title">사진 업로드</h2>
+    <p id="photo-period" class="field-note"></p>
+    <div class="field">
+      <label for="photo-file">정산표 또는 POS 사진</label>
+      <input id="photo-file" type="file" accept="image/*">
+      <p class="field-note">선택한 사진은 Claude로 읽습니다.</p>
+    </div>
+    <canvas id="photo-preview" role="img" aria-label="선택한 정산 사진" hidden></canvas>
+    <div class="section-actions">
+      <button id="photo-rotate" class="quiet" type="button" hidden>왼쪽으로 회전</button>
+      <button id="photo-read" class="primary" type="button" hidden>사진 읽기</button>
+    </div>
+    <p id="photo-status" class="feedback" role="status"></p>
+    <div id="photo-results" role="group" aria-label="사진에서 읽은 입력값" hidden></div>
+    <div class="dialog-actions">
+      <button id="photo-close" class="quiet" type="button">닫기</button>
+      <button id="photo-apply" class="primary" type="button" hidden>선택한 값 적용</button>
+    </div>
+  </dialog>
   <dialog id="edit-item" aria-labelledby="item-title">
     <form id="edit-form">
       <h2 id="item-title">품목 편집</h2>

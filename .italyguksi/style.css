@@ -430,6 +430,19 @@ dialog {
 dialog::backdrop { background: #16253a88; }
 dialog form { display: grid; gap: 9px; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.photo-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.closing-photo { width: min(calc(100% - 28px), 545px); max-height: calc(100dvh - 24px); overflow: auto; }
+.closing-photo > * + * { margin-top: 9px; }
+.closing-photo .dialog-actions { position: sticky; bottom: -19px; padding-block: 8px 3px; border-top: 1px solid var(--line); background: var(--surface); }
+#photo-file { padding: 5px; font-size: .88rem; }
+#photo-preview { display: block; width: auto; max-width: 100%; max-height: min(32dvh, 280px); object-fit: contain; margin-inline: auto; }
+.closing-photo:has(#photo-results:not([hidden])) #photo-preview { max-height: min(21dvh, 190px); }
+#photo-results { max-height: 33dvh; overflow: auto; border-block: 1px solid var(--line); }
+.photo-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; gap: 6px; padding: 9px 0; font-size: .88rem; }
+.photo-row + .photo-row { border-top: 1px solid var(--line); }
+.photo-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+.photo-row span, .photo-row strong { word-break: keep-all; overflow-wrap: anywhere; }
+.photo-row strong { max-width: min(38vw, 160px); text-align: right; white-space: pre-wrap; }
 .install-dialog { word-break: keep-all; }
 .install-dialog > * + * { margin-top: 10px; }
 

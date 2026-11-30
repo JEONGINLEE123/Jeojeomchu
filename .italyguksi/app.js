@@ -3,6 +3,8 @@ import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
 import { initStaffMeal } from './staff-meal.js';
 import { initMonthlyClosing } from './monthly.js';
+import { initClosingPhoto } from './photo-import.js';
+import { isBlank } from './photo-fields.mjs';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
@@ -55,7 +57,8 @@ const orders = initOrders({
 });
 
 const staffMeal = initStaffMeal({ byId, element });
-const monthly = initMonthlyClosing({ byId, element, feedback, today, drafts: state.monthlyDrafts ||= {}, save });
+const closingPhoto = initClosingPhoto({ byId, element, feedback });
+const monthly = initMonthlyClosing({ byId, element, feedback, today, drafts: state.monthlyDrafts ||= {}, save, closingPhoto });
 const isOrderView = value => value === 'orders' || value === 'search';
 
 function switchView(next) {
@@ -98,6 +101,7 @@ function selectDate(next, refresh = true) {
   state.dates = dates;
   save();
   byId('latest-closing-status').textContent = '';
+  byId('closing-photo-status').textContent = '';
   if (isOrderView(view)) {
     orders.render();
     orders.refresh(true);
@@ -508,6 +512,30 @@ function updateClosing() {
   byId('event-totals').textContent = '참여 합계 ' + s.teams + '팀 · ' + s.guests + '명';
   updateReport();
 }
+
+byId('closing-photo-open').addEventListener('click', () => {
+  const day = date;
+  const status = byId('closing-photo-status');
+  feedback(status, '');
+  closingPhoto.open({
+    mode: 'closing', period: day,
+    values() {
+      if (view !== 'closing' || day !== date) return null;
+      const values = reportDraft().fields;
+      for (const key of lunchKeys) {
+        const local = state.lunchDrafts[day]?.[key];
+        if (isBlank(values[key]) && !isBlank(local)) values[key] = local;
+      }
+      return values;
+    },
+    onApply(fields) {
+      Object.assign(draft().fields, fields);
+      save();
+      renderClosing();
+      feedback(status, Object.keys(fields).length + '개 빈칸을 채웠습니다.');
+    },
+  });
+});
 
 function updateReport() {
   const current = reportDraft();
