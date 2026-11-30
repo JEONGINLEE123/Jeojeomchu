@@ -1,4 +1,4 @@
-import { isBlank, photoFields, photoValue } from './photo-fields.mjs';
+import { isBlank, photoFields, photoMoney, photoValue } from './photo-fields.mjs';
 
 function size(width, height, maxSide) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
@@ -63,6 +63,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const status = byId('photo-status');
   const list = byId('photo-results');
   const format = new Intl.NumberFormat('ko-KR');
+  const monthlyAmounts = new Set(photoMoney);
   let active;
 
   function clearResults() {
@@ -169,6 +170,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     let protectedCount = 0;
     let fills = 0;
     let changes = 0;
+    let reviewRequired = false;
     for (const [key, label, type] of photoFields[context.mode]) {
       const value = photoValue(fields?.[key], type);
       if (value === null) continue;
@@ -189,7 +191,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
       const checked = element('input');
       checked.type = 'checkbox';
       const isSpiceOption = key === spicy || key === mild;
-      checked.checked = !before && !isSpiceOption;
+      const isMonthlyQuantity = context.mode === 'monthly' && !monthlyAmounts.has(key);
+      checked.checked = !before && !isMonthlyQuantity;
+      reviewRequired ||= isMonthlyQuantity;
       checked.value = key;
       const comparison = element('span', 'photo-comparison');
       if (before) comparison.append(element('small', '', '기존 ' + (previous === null ? before : display(previous, type))));
@@ -230,7 +234,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     apply.disabled = !list.querySelector('input:checked');
     feedback(status, [fills && '빈칸 ' + fills + '개', changes && '변경 ' + changes + '개', unchanged && '같은 값 ' + unchanged + '개',
       protectedCount && '저장·계산된 값 ' + protectedCount + '개 제외'].filter(Boolean).join(' · ') +
-      (changes ? '. 교체할 값을 선택해 주세요.' : '. 확인 후 적용하세요.'));
+      (reviewRequired ? '. 영수증과 대조한 메뉴 수량을 선택해 주세요.' : changes ? '. 교체할 값을 선택해 주세요.' : '. 확인 후 적용하세요.'));
   }
 
   read.addEventListener('click', async () => {
