@@ -32,7 +32,7 @@ async function readClosingPhoto(mode, body) {
   const rules = monthly ? [
     '메뉴별 값은 반드시 수량 열에서 읽는다. 금액, 단가, 영수증 전체 수량 합계를 개별 메뉴나 매출로 사용하지 않는다.',
     '장조림버터파스타의 본품 합계는 건너뛴다. 기본(매콤)과 안맵게에 각각 직접 표시된 수량을 사용한다.',
-    '잔 와인 G/와 병 와인을 구분한다. 까베르네쇼비뇽과 까베르네소비뇽은 동일한 표기로 처리해도 된다.',
+    '잔 와인 G/와 병 와인은 같은 제품명이어도 각각 별도 줄이다. G/ 장 발몽 소비뇽 또는 G/ 장 발몽 쇼비뇽은 wine-g-sauvignon, G/ 장 발몽 까베르네쇼(비뇽)는 wine-g-cabernet, G/ 없는 장 발몽 까베르네소비뇽 또는 까베르네쇼비뇽은 wine-sauvignon이다. 세 줄 모두 보이면 세 값을 각각 반환한다.',
   ] : [
     '런치, 디너, 일일 합계, 누계, 결제 수단, 할인 상세를 구분한다. 일일 합계를 런치 또는 디너의 값으로 대체하지 않는다.',
     '어제매출은 어제까지의 누계가 명시된 경우에만, 오늘매출은 오늘매출이나 당일 매출 합계로 명시된 경우에만 기록한다. 오늘까지의 누계는 accumulated에 기록한다.',
@@ -48,7 +48,7 @@ async function readClosingPhoto(mode, body) {
     '숫자는 음수가 아닌 정수를 문자열로 쓴다. 날짜가 거래/집계 기간으로 명시되면 period에 YYYY-MM-DD, YYYY-MM, MM-DD 또는 MM을 기록한다. 인쇄 날짜는 무시한다. 기간이 명확하지 않으면 빈 문자열을 쓴다.',
     '매출 기간이 한 달 전체라면 일자 없이 월만 쓴다. 하루치 자료에서 명시된 일자를 월로 바꾸거나 그 반대로 바꾸지 않는다.',
     '조회기간이 20261101 - 20261130처럼 월 첫날부터 말일까지 명시되면 period는 2026-11이다.',
-    ...rules, labels,
+    ...rules, '각 품목은 자신의 줄에 보이는 값만 읽는다. 제출 직전에 일치하는 줄을 빠뜨리지 않았는지 확인한다.', labels,
   ].join('\n');
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -60,7 +60,7 @@ async function readClosingPhoto(mode, body) {
     },
     signal: AbortSignal.timeout(55_000),
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6', max_tokens: 4400,
+      model: 'claude-sonnet-4-6', max_tokens: 4400, temperature: 0,
       output_config: { format: { type: 'json_schema', schema: resultSchema } },
       messages: [{ role: 'user', content: [
         ...body.images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
