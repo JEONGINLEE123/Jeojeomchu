@@ -6,17 +6,30 @@ const quantityFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3
 export const money = amount => wonFormat.format(amount);
 export const won = amount => money(amount) + '원';
 export const quantityText = entry => quantityFormat.format(entry.quantity / 1000) + entry.unit;
+export const orderDateText = date => Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10));
+
+function validOrderDate(value) {
+  if (typeof value !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
 
 export function validEntry(entry) {
   return entry && typeof entry.name === 'string' && entry.name === entry.name.trim() &&
     entry.name.length > 0 && entry.name.length <= 80 && !/[\r\n]/.test(entry.name) &&
+    validOrderDate(entry.orderDate) &&
     Number.isSafeInteger(entry.quantity) && entry.quantity > 0 && entry.quantity <= 9_999_999 &&
     typeof entry.unit === 'string' && /^\p{L}{1,8}$/u.test(entry.unit) &&
     Number.isSafeInteger(entry.unitPrice) && entry.unitPrice >= 0 && entry.unitPrice <= 9_999_999;
 }
 
-export function parseStaffLine(line) {
-  const match = /^(.+?)\s+(\S+)\s+(\S+)$/.exec(line.trim());
+export function parseStaffLine(line, workDay) {
+  if (!validOrderDate(workDay)) return null;
+  const text = line.trim();
+  const fields = /^(.+?)\s+(\S+)\s+(\S+)$/;
+  const prefix = /^(\d{1,2})(?:일|\.)?\s+(.+)$/.exec(text);
+  const dated = prefix && fields.exec(prefix[2]);
+  const match = dated || fields.exec(text);
   if (!match) return null;
   const [, name, rawQuantity, rawPrice] = match;
   const amount = /^(\d+(?:\.\d{1,3})?)(\p{L}{1,8})?$/u.exec(rawQuantity.normalize('NFKC'));
@@ -24,6 +37,7 @@ export function parseStaffLine(line) {
   if (!amount || !/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(price)) return null;
   const entry = {
     name,
+    orderDate: dated ? workDay.slice(0, 8) + prefix[1].padStart(2, '0') : workDay,
     quantity: Math.round(Number(amount[1]) * 1000),
     unit: amount[2]?.toLowerCase() || '개',
     unitPrice: Number(price.replaceAll(',', '')),
@@ -48,8 +62,10 @@ export function staffReceipt(entries) {
   const lines = new Map();
   let total = 0;
   for (const entry of entries) {
-    const key = JSON.stringify([nameKey(entry.name), entry.unit, entry.unitPrice]);
-    const line = lines.get(key) || { name: entry.name, quantity: 0, unit: entry.unit, unitPrice: entry.unitPrice, subtotal: 0 };
+    const key = JSON.stringify([entry.orderDate, nameKey(entry.name), entry.unit, entry.unitPrice]);
+    const line = lines.get(key) || {
+      orderDate: entry.orderDate, name: entry.name, quantity: 0, unit: entry.unit, unitPrice: entry.unitPrice, subtotal: 0,
+    };
     const subtotal = Math.round(entry.quantity * entry.unitPrice / 1000);
     line.quantity += entry.quantity;
     line.subtotal += subtotal;

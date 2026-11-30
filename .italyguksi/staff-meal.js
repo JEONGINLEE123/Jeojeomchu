@@ -1,5 +1,5 @@
 import { copyText } from './sales.js';
-import { editStaffEntries, maxStaffEntries, money, parseStaffLine, quantityText, similarStaffNames, staffReceipt, won } from './staff-meal-model.mjs';
+import { editStaffEntries, maxStaffEntries, money, orderDateText, parseStaffLine, quantityText, similarStaffNames, staffReceipt, won } from './staff-meal-model.mjs';
 
 export function initStaffMeal({ byId, element }) {
   const sheets = new Map();
@@ -49,7 +49,7 @@ export function initStaffMeal({ byId, element }) {
     byId('staff-entry-rows').replaceChildren(...entries.map(entry => {
       const remove = actionButton('삭제', () => enqueue({ type: 'remove', entryId: entry.id }), locked);
       remove.setAttribute('aria-label', entry.name + ' 삭제');
-      return cells([entry.name, quantityText(entry), money(entry.unitPrice), remove]);
+      return cells([orderDateText(entry.orderDate), entry.name, quantityText(entry), money(entry.unitPrice), remove]);
     }));
 
     const suggestions = similarStaffNames(entries);
@@ -71,7 +71,7 @@ export function initStaffMeal({ byId, element }) {
       const result = staffReceipt(sheet.record.entries);
       byId('staff-receipt-date').textContent = sheet.day;
       byId('staff-receipt-rows').replaceChildren(...result.lines.map(line =>
-        cells([line.name, quantityText(line), money(line.unitPrice), money(line.subtotal)])));
+        cells([orderDateText(line.orderDate), line.name, quantityText(line), money(line.unitPrice), money(line.subtotal)])));
       byId('staff-receipt-total').textContent = won(result.total);
     }
   }
@@ -166,10 +166,10 @@ export function initStaffMeal({ byId, element }) {
     const entries = [];
     for (const [index, line] of input.value.split(/\r?\n/).entries()) {
       if (!line.trim()) continue;
-      const entry = parseStaffLine(line);
+      const entry = parseStaffLine(line, active.day);
       if (!entry) {
         active.invalid = true;
-        active.message = (index + 1) + '번째 줄의 품목명, 수량, 단가를 확인하세요.';
+        active.message = (index + 1) + '번째 줄의 발주일, 품목명, 수량, 단가를 확인하세요.';
         render(active);
         return;
       }
@@ -200,7 +200,7 @@ export function initStaffMeal({ byId, element }) {
     const { lines, total } = staffReceipt(sheet.record.entries);
     const copied = await copyText([
       sheet.day + ' 직원식 발주 영수증',
-      ...lines.map(line => [line.name, quantityText(line), won(line.unitPrice), won(line.subtotal)].join(' / ')),
+      ...lines.map(line => [orderDateText(line.orderDate), line.name, quantityText(line), won(line.unitPrice), won(line.subtotal)].join(' / ')),
       '합계 ' + won(total),
     ].join('\n'));
     sheet.message = copied ? '직원식 영수증을 복사했습니다.' : '복사하지 못했습니다. 영수증 내용을 직접 선택해 주세요.';
