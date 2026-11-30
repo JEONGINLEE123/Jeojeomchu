@@ -346,6 +346,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .history-category { color: var(--muted); font-size: .85rem; }
 .history-items strong { text-align: end; }
 #more-history { margin-top: 12px; }
+.staff-suppliers { margin-bottom: 12px; }
 .staff-entry-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
 .staff-entry-form label, .staff-entry-form p { grid-column: 1 / -1; }
 .staff-entry-form label { font-weight: 700; }
@@ -356,8 +357,13 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .staff-table :is(th, td):first-child { width: 44px; padding-left: 0; text-align: left; white-space: nowrap; }
 .staff-table :is(th, td):nth-child(2) { width: 29%; text-align: left; }
 .staff-table :is(th, td):nth-child(3) { width: 16%; }
+.staff-table th:nth-child(4) { white-space: nowrap; }
 .staff-table td { font-variant-numeric: tabular-nums; }
 .staff-table button { font-size: .8rem; padding-inline: 7px; }
+.staff-transfer { max-width: 100%; min-height: 44px; padding-inline: 3px; font-size: .79rem; }
+#staff-entry-table th:nth-child(2) { width: auto; }
+#staff-entry-table th:nth-child(4) { width: 22%; }
+#staff-entry-table th:last-child { width: 56px; }
 .staff-suggestions { margin-top: 13px; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--tile); }
 .staff-suggestions ul { list-style: none; margin: 3px 0 0; padding: 0; }
 .staff-suggestions li { padding: 7px 0; overflow-wrap: anywhere; }
@@ -368,7 +374,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .staff-actions { margin-top: 12px; }
 .staff-actions p { flex: 1 1 120px; }
 .staff-receipt { margin-top: 14px; border: 1px solid var(--line); padding: 12px; background: var(--surface); }
-.staff-receipt .staff-table :is(th, td):nth-child(2) { width: 24%; }
+.staff-receipt .staff-table :is(th, td):nth-child(2) { width: 38%; }
+.staff-receipt .staff-table :is(th, td):nth-child(3) { width: 19%; }
 .staff-receipt-heading span { color: var(--muted); font-size: .86rem; }
 .staff-receipt-total { margin-block: 10px; padding-top: 9px; border-top: 1px dashed var(--line); }
 .staff-receipt-total strong { color: var(--deep); font-size: 1.2rem; font-variant-numeric: tabular-nums; }

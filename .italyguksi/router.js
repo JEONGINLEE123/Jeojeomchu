@@ -116,11 +116,12 @@ router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
 router.get('/staff-meal.js', (_req, res) => page(res, 'staff-meal.js'));
 router.get('/staff-meal-model.mjs', (_req, res) => page(res.type('js'), 'staff-meal-model.mjs'));
-router.route('/staff-meal/:day')
+router.route('/staff-meal/:day/:supplier?')
   .all((req, res, next) => isDay(req.params.day) ? next() : res.sendStatus(400))
   .get(async (req, res) => {
     try {
-      return res.json(await readStaffMeal(req.params.day));
+      const record = await readStaffMeal(req.params.day, req.params.supplier);
+      return record ? res.json(record) : res.sendStatus(400);
     } catch (error) {
       console.error('[ITALYGUKSI] Cannot read staff meal:', error.message);
       return res.sendStatus(503);
@@ -128,7 +129,7 @@ router.route('/staff-meal/:day')
   })
   .post(express.json({ limit: '128kb' }), async (req, res) => {
     try {
-      const { status, record } = await changeStaffMeal(req.params.day, req.body);
+      const { status, record } = await changeStaffMeal(req.params.day, req.params.supplier, req.body);
       return res.status(status).json(record);
     } catch (error) {
       console.error('[ITALYGUKSI] Cannot update staff meal:', error.message);
