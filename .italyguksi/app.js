@@ -2,6 +2,7 @@ import { digits, formatLunch, formatReports, summarizeEvent, totals } from './re
 import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
 import { initStaffMeal } from './staff-meal.js';
+import { initMonthlyClosing } from './monthly.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
@@ -12,7 +13,7 @@ let state = { catalog: {}, orderDrafts: {}, closing: {}, lunchDrafts: {} };
 
 function storageError() {
   const note = byId('local-storage-note');
-  note.textContent = '이 기기에 마감 초안을 저장할 수 없습니다. 페이지를 닫기 전에 문안을 복사하세요.';
+  note.textContent = '이 기기에 초안을 저장할 수 없습니다. 페이지를 닫기 전에 문안을 복사하세요.';
   note.hidden = false;
 }
 
@@ -54,6 +55,7 @@ const orders = initOrders({
 });
 
 const staffMeal = initStaffMeal({ byId, element });
+const monthly = initMonthlyClosing({ byId, element, feedback, today, drafts: state.monthlyDrafts ||= {}, save });
 const isOrderView = value => value === 'orders' || value === 'search';
 
 function switchView(next) {
@@ -62,11 +64,12 @@ function switchView(next) {
   const currentAnchor = orderNote.hidden ? workspaceHeading : orderNote;
   const scrolled = currentAnchor.getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
   const ordering = isOrderView(next);
+  const usesWorkDate = next !== 'history' && next !== 'monthly';
   view = next;
   orderNote.hidden = !ordering;
-  byId('date-control').hidden = next === 'history';
+  byId('date-control').hidden = !usesWorkDate;
   byId('order-workspace').hidden = !ordering;
-  if (next !== 'history') {
+  if (usesWorkDate) {
     date = next === 'staff' ? dates.staff || today() : dates[ordering ? 'orders' : 'closing'];
     dateInput.value = date;
   }
@@ -81,6 +84,7 @@ function switchView(next) {
     orders.refresh(true);
   }
   if (next === 'staff') staffMeal.open(date);
+  if (next === 'monthly') monthly.open();
   if (next === 'history') orders.load();
   if (scrolled) (ordering ? orderNote : workspaceHeading).scrollIntoView({ block: 'start' });
 }

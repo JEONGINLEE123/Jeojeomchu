@@ -2,7 +2,7 @@ const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, orderFrom, readOrders, saveOrder } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
-const { validDate, readDay, latestClosing, saveReport } = require('./sales-records');
+const { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
 
 const router = express.Router();
@@ -114,6 +114,8 @@ router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
+router.get('/monthly.js', (_req, res) => page(res, 'monthly.js'));
+router.get('/monthly-model.mjs', (_req, res) => page(res.type('js'), 'monthly-model.mjs'));
 router.get('/staff-meal.js', (_req, res) => page(res, 'staff-meal.js'));
 router.get('/staff-meal-model.mjs', (_req, res) => page(res.type('js'), 'staff-meal-model.mjs'));
 router.route('/staff-meal/:period/:supplier?')
@@ -144,6 +146,25 @@ router.get('/sales/latest', async (_req, res) => {
     return res.sendStatus(503);
   }
 });
+router.route('/sales/monthly/:month')
+  .get(async (req, res) => {
+    try {
+      const { status, record } = await readMonthly(req.params.month);
+      return res.status(status).json(record ?? null);
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot read monthly closing:', error.message);
+      return res.sendStatus(503);
+    }
+  })
+  .put(express.json({ limit: '24kb' }), async (req, res) => {
+    try {
+      const { status, record } = await saveMonthly(req.params.month, req.body);
+      return res.status(status).json(record ?? null);
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot save monthly closing:', error.message);
+      return res.sendStatus(503);
+    }
+  });
 router.get('/sales/:day', async (req, res) => {
   if (!isDay(req.params.day)) return res.sendStatus(400);
   try {

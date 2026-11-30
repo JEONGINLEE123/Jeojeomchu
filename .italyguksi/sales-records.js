@@ -1,6 +1,8 @@
 const { isDay, readData, writeData } = require('./order-history');
 
 const file = 'italyguksi-sales.json';
+const monthlyFile = 'italyguksi-monthly-sales.json';
+const monthlyModel = import('./monthly-model.mjs');
 const readSales = () => readData(file, {});
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
 const lunchKeys = ['lunchSales', 'lunchTables', 'lunchGuests'];
@@ -60,6 +62,36 @@ async function latestClosing() {
   return day ? { date: day, closing: records[day].closing, lunch: records[day].lunch || null } : null;
 }
 
+async function readMonthly(month) {
+  const { isMonthlyPeriod } = await monthlyModel;
+  if (!isMonthlyPeriod(month)) return { status: 400 };
+  const records = await readData(monthlyFile, {});
+  return { status: 200, record: records[month] || null };
+}
+
+function saveMonthly(month, body) {
+  const write = writes.then(async () => {
+    const { isMonthlyPeriod, monthlySalesFields, monthlyMenu, formatMonthlyClose } = await monthlyModel;
+    if (!isMonthlyPeriod(month)) return { status: 400 };
+    const keys = [...monthlySalesFields, ...monthlyMenu.flatMap(([, items]) => items)].map(([key]) => key);
+    const selected = pick(body?.fields, keys, numeric);
+    if (!selected) return { status: 400 };
+    const fields = Object.fromEntries(Object.entries(numberStrings(selected)).filter(([, value]) => value !== ''));
+    if (!Object.keys(fields).length) return { status: 400 };
+    const records = await readData(monthlyFile, {});
+    const existing = records[month] || null;
+    if (existing && JSON.stringify(fields) === JSON.stringify(existing.fields)) return { status: 200, record: existing };
+    if (body.version !== (existing?.savedAt || null)) return { status: 409, record: existing };
+    const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
+    const record = { fields, report: formatMonthlyClose(month, fields), savedAt };
+    records[month] = record;
+    await writeData(monthlyFile, records);
+    return { status: 200, record };
+  });
+  writes = write.catch(() => {});
+  return write;
+}
+
 function saveReport(day, type, body) {
   const write = writes.then(async () => {
     const records = await readSales();
@@ -90,4 +122,4 @@ function saveReport(day, type, body) {
   return write;
 }
 
-module.exports = { validDate, readDay, latestClosing, saveReport };
+module.exports = { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport };

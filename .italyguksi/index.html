@@ -29,6 +29,7 @@
       <button type="button" data-view="orders" aria-controls="orders" aria-pressed="true"><span class="task-label">발주 목록</span></button>
       <button type="button" data-view="search" aria-controls="search" aria-pressed="false"><span class="search-icon" aria-hidden="true"></span><span class="task-label">품목 검색</span></button>
       <button type="button" data-view="closing" aria-controls="closing" aria-pressed="false"><span class="task-label">마감 작성</span></button>
+      <button type="button" data-view="monthly" aria-controls="monthly" aria-pressed="false" aria-label="월말정산"><span class="task-label">월말 정산</span></button>
       <button type="button" data-view="history" aria-controls="history" aria-pressed="false"><span class="task-label">발주 기록</span></button>
     </nav>
     <section class="workspace" aria-labelledby="workspace-title">
@@ -182,6 +183,37 @@
             <button id="regenerate" class="quiet" type="button" hidden>입력값으로 다시 만들기</button>
           </div>
           <p id="copy-status" class="feedback" role="status"></p>
+        </section>
+      </div>
+    </section>
+    <section id="monthly" aria-labelledby="monthly-title" hidden>
+      <header class="section-header">
+        <h2 id="monthly-title">월말정산</h2>
+        <div class="monthly-period" role="group" aria-label="정산 기간">
+          <label class="visually-hidden" for="monthly-year">정산 연도</label>
+          <select id="monthly-year"></select>
+          <label class="visually-hidden" for="monthly-month">정산 월</label>
+          <select id="monthly-month"></select>
+        </div>
+      </header>
+      <div class="closing-layout">
+        <div class="closing-fields">
+          <details class="accordion closing-section" open>
+            <summary>매출</summary>
+            <div id="monthly-sales-fields" class="accordion-body monthly-rows"></div>
+          </details>
+          <div id="monthly-menu-fields" class="closing-fields"></div>
+          <div class="copy-actions"><a class="quiet" href="#monthly-copy-card">복사 문안 보기 ↓</a></div>
+        </div>
+        <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
+          <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
+          <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
+          <div class="copy-actions">
+            <button id="monthly-copy" class="primary" type="button" disabled>양식 복사</button>
+            <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
+            <button id="monthly-reload" class="quiet" type="button" hidden>서버 기록 불러오기</button>
+          </div>
+          <p id="monthly-status" class="feedback" role="status"></p>
         </section>
       </div>
     </section>
