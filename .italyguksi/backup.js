@@ -68,15 +68,17 @@ async function backupDay(dataDirectory) {
 function startBackups() {
   const dir = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.ITALYGUKSI_DATA_DIR;
   if (!dir) return;
-  let busy = false;
-  async function run() {
-    if (busy) return;
-    busy = true;
-    try { await backupDay(dir); }
-    catch (error) { console.error('[ITALYGUKSI] Daily backup failed:', error.message); }
-    finally { busy = false; }
+  let inFlight;
+  function run() {
+    inFlight ??= backupDay(dir)
+      .catch(error => console.error('[ITALYGUKSI] Daily backup failed:', error.message))
+      .finally(() => { inFlight = undefined; });
   }
   run();
-  setInterval(run, 3600000).unref();
+  const timer = setInterval(run, 3600000).unref();
+  return () => {
+    clearInterval(timer);
+    return inFlight;
+  };
 }
 module.exports = { startBackups, restoreCopy, backupDay };

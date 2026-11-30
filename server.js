@@ -1,8 +1,10 @@
 const express = require('express');
 const path = require('node:path');
 const { Readable } = require('node:stream');
+const { startBackups } = require('./.italyguksi/backup');
 
 const PORT = process.env.PORT || 3000;
+const SHUTDOWN_TIMEOUT_MS = 12_000;
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const ANTHROPIC_VERSION = '2023-06-01';
 // Optional. If unset, /api/image returns 503 and the client falls back to emoji cards.
@@ -228,7 +230,34 @@ app.get('*', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.listen(PORT, () => {
-  require('./.italyguksi/backup').startBackups();
+let stopBackups;
+const server = app.listen(PORT, () => {
+  stopBackups = startBackups();
   console.log(`저점추 서버가 포트 ${PORT}에서 실행 중`);
 });
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[SERVER] Received ${signal}; draining requests and backups`);
+  // Keep the deadline shorter than Railway's 15-second draining window.
+  setTimeout(() => {
+    console.error('[SERVER] Graceful shutdown timed out');
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS).unref();
+
+  try {
+    const drained = new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+    server.closeIdleConnections?.();
+    await Promise.all([drained, stopBackups?.()]);
+    console.log('[SERVER] Graceful shutdown complete');
+  } catch (error) {
+    console.error('[SERVER] Graceful shutdown failed:', error.message);
+    process.exitCode = 1;
+  }
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
