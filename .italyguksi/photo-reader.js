@@ -14,9 +14,9 @@ const resultSchema = {
 };
 
 function photoProvider() {
+  if (process.env.GEMINI_API_KEY?.trim()) return 'gemini';
   if (process.env.ANTHROPIC_API_KEY?.trim()) return 'claude';
-  if (process.env.OPENAI_API_KEY?.trim()) return 'openai';
-  return process.env.GEMINI_API_KEY ? 'gemini' : null;
+  return process.env.OPENAI_API_KEY?.trim() ? 'openai' : null;
 }
 
 class PhotoReadLimit extends Error {}
@@ -84,7 +84,7 @@ async function openAIPhoto(images, instructions) {
 async function geminiPhoto(images, instructions) {
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    headers: { 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20', 'x-goog-api-key': process.env.GEMINI_API_KEY.trim() },
     signal: AbortSignal.timeout(90_000),
     body: JSON.stringify({
       model: process.env.ITALYGUKSI_GEMINI_MODEL || 'gemini-4-argon', store: false,

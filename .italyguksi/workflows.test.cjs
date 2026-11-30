@@ -81,8 +81,8 @@ test('Gemini response maps the two printed option labels and drops the unsplit t
     { key: 'pasta-jangjorim-mild', value: '42', sourceLabel: '장조림버터파스타' },
   ];
   try {
-    delete process.env.OPENAI_API_KEY;
-    delete process.env.ANTHROPIC_API_KEY;
+    process.env.OPENAI_API_KEY = 'test-only';
+    process.env.ANTHROPIC_API_KEY = 'test-only';
     process.env.GEMINI_API_KEY = 'test';
     global.fetch = async (url, options) => {
       assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
@@ -99,8 +99,10 @@ test('Gemini response maps the two printed option labels and drops the unsplit t
     global.fetch = old;
     if (key === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = key;
-    if (openAIKey !== undefined) process.env.OPENAI_API_KEY = openAIKey;
-    if (claudeKey !== undefined) process.env.ANTHROPIC_API_KEY = claudeKey;
+    if (openAIKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = openAIKey;
+    if (claudeKey === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = claudeKey;
   }
 });
 
