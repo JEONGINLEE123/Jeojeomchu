@@ -79,6 +79,11 @@ router.use((_req, res, next) => {
 for (const file of ['style.css', 'login.js', 'install.js', 'brand-logo.png', 'app-icon-180.png', 'app-icon-192.png', 'app-icon-512.png']) {
   router.get('/' + file, (_req, res) => page(res, file));
 }
+router.get('/fonts/suit-variable-v2.0.5.woff2', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  return page(res.type('font/woff2'), 'fonts/suit-variable-v2.0.5.woff2');
+});
+router.get('/fonts/suit-ofl.txt', (_req, res) => page(res, 'fonts/suit-ofl.txt'));
 router.get('/manifest.webmanifest', (_req, res) => page(res.type('application/manifest+json'), 'manifest.webmanifest'));
 router.get('/', (req, res) => {
   if (!req.originalUrl.startsWith(base + '/')) return res.redirect(base + '/');
