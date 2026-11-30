@@ -9,7 +9,7 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
   let prepared;
   const actions = element('div', 'section-actions');
   const app = element('a', 'quiet', '밴드 앱 다시 열기');
-  const status = element('p', 'feedback');
+  const status = element('p', 'visually-hidden');
   status.setAttribute('role', 'status');
   actions.append(app);
   root.append(actions, status);

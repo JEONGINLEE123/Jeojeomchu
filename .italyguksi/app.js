@@ -114,7 +114,7 @@ function switchView(next) {
     monthly.open();
   }).catch(() => feedback(byId('monthly-status'), '월말정산을 열지 못했습니다. 탭을 다시 눌러 주세요.', true));
   if (next === 'history') orders.load();
-  if (scrolled) (ordering ? orderNote : byId(next)).scrollIntoView({ block: 'start' });
+  if (scrolled) byId(next).scrollIntoView({ block: 'start' });
 }
 
 function selectDate(next, refresh = true) {

@@ -160,7 +160,7 @@ export function initStaffMeal({ byId, element }) {
       cells([orderDateText(entry.orderDate), entry.name, quantityText(entry), money(entry.amount), entryAction(entry, unassigned, locked)])));
 
     const showingReceipt = Boolean(sheet.record?.calculatedAt && !sheet.pending.length);
-    finish.hidden = showingReceipt;
+    finish.hidden = !entries.length || showingReceipt;
     const editor = byId('staff-edit-list');
     if (editor.dataset.receipt !== String(showingReceipt) || editor.dataset.supplier !== sheet.supplier) editor.open = unassigned || !showingReceipt;
     editor.dataset.receipt = String(showingReceipt);

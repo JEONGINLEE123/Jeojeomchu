@@ -193,10 +193,10 @@ export function initClosingPhoto({ byId, element, feedback }) {
     providerRequest.then(provider => {
       if (active?.providerRequest !== providerRequest) return;
       const providerName = { openai: 'OpenAI GPT‑6.2 Sol', gemini: 'Gemini', claude: 'Claude Haiku 5.5' }[provider];
-      info.textContent = providerName ? '사진 읽기를 누르면 ' + providerName + '에 전송됩니다.' : '판독 서비스 연결을 확인해 주세요.';
+      info.textContent = providerName ? '판독 시 ' + providerName + '에 전송' : '판독 서비스 연결을 확인해 주세요.';
     });
-    byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심매출' : '마감정산') + ' · 사진으로 빈칸 채우기';
-    byId('photo-period').textContent = '입력 대상 ' + period;
+    const reportName = mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심 매출' : '마감정산';
+    byId('photo-period').textContent = reportName + ' · ' + period;
     dialog.showModal();
   }
 
@@ -209,7 +209,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     undo.hidden = !(points?.length || active.appliedPoints) || Boolean(active.editing);
     align.hidden = active.mode !== 'monthly';
     hint.hidden = !points && !active.corrected;
-    align.textContent = points || active.corrected ? '줄 맞추기 취소' : '표 줄 맞추기';
+    align.textContent = points || active.corrected ? '보정 취소' : '표 줄 맞추기';
     canvas.toggleAttribute('data-aligning', Boolean(points));
     canvas.hidden = rotate.hidden = read.hidden = false;
     read.disabled = Boolean(points);
@@ -447,7 +447,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   function showResults(context, { period, fields, evidence = {} }) {
     clearResults();
     context.result = { period, fields, evidence };
-    read.textContent = '다시 판독';
+    read.textContent = '다시 읽기';
     if (!matchesPeriod(period, context.period)) {
       feedback(status, '사진에 표시된 기간(' + period + ')이 입력 대상(' + context.period + ')과 다릅니다.', true);
       return;

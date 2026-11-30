@@ -42,14 +42,14 @@
       <button type="button" data-view="history" aria-controls="history" aria-pressed="false"><span class="task-label">발주 기록</span></button>
     </nav>
     <div class="workspace-panels">
-      <p id="storage-note" class="storage-note" role="status">공유 발주 목록을 불러오는 중입니다.</p>
       <p id="local-storage-note" class="storage-note error" role="status" hidden></p>
       <section id="lunch" aria-labelledby="lunch-title" hidden>
-        <header class="section-header">
-          <div>
+        <header class="section-header report-heading">
+          <div class="heading-row">
             <h2 id="lunch-title">점심 매출</h2>
-            <p>런치 수치를 저장하면 같은 날짜의 저녁 마감에 자동으로 반영됩니다.</p>
+            <button type="button" id="lunch-photo-open" class="quiet photo-fill" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
           </div>
+          <p class="field-note">저장한 수치는 같은 날 마감에 반영됩니다.</p>
         </header>
         <div class="closing-layout">
           <form id="lunch-form" class="copy-card lunch-card">
@@ -58,17 +58,16 @@
               <div class="field"><label for="lunchTables">테이블 수</label><input id="lunchTables" inputmode="numeric" maxlength="16" required></div>
               <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="16" required></div>
             </div>
-            <div id="lunch-band" class="band-actions" hidden></div>
             <div class="copy-actions">
-              <button type="button" id="lunch-photo-open" class="quiet" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
               <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
+              <div id="lunch-band" class="band-actions" hidden></div>
             </div>
             <p id="lunch-status" class="feedback" role="status"></p>
           </form>
           <div class="copy-card">
             <div class="field">
               <label for="lunch-report">밴드 · 점심 매출</label>
-              <textarea id="lunch-report" rows="6" readonly></textarea>
+              <textarea id="lunch-report" rows="5" readonly></textarea>
             </div>
           </div>
         </div>
@@ -83,7 +82,7 @@
         <p id="staff-legacy-note" class="field-note" hidden>기존 품목마다 공급처를 선택해 옮길 수 있습니다.</p>
         <form id="staff-entry-form" class="staff-entry-form">
           <label for="staff-entry">발주일 · 품목명 · 수량 · 총금액(원)</label>
-          <p id="staff-entry-help" class="field-note">발주일은 선택한 달 기준입니다. 생략하면 업무 날짜로 기록됩니다. Enter로 추가하거나 여러 줄을 붙여넣으세요.</p>
+          <p id="staff-entry-help" class="field-note">발주일을 비우면 업무 날짜로 기록됩니다. Enter로 추가하거나 여러 줄을 붙여넣을 수 있습니다.</p>
           <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="30 삼겹살 2kg 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
           <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
         </form>
@@ -111,8 +110,10 @@
             <thead><tr><th scope="col">날짜</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th></tr></thead>
             <tbody id="staff-receipt-rows"></tbody>
           </table>
-          <div class="staff-receipt-total"><span>월 합계</span><strong id="staff-receipt-total"></strong></div>
-          <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
+          <div class="staff-receipt-footer">
+            <div class="staff-receipt-total"><span>월 합계</span><strong id="staff-receipt-total"></strong></div>
+            <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
+          </div>
         </section>
         <details id="staff-edit-list" class="accordion" open>
           <summary>내역 수정</summary>
@@ -128,10 +129,11 @@
       <div id="order-workspace">
         <section id="orders" aria-labelledby="order-title">
           <header class="section-header order-heading">
-            <div>
+            <div class="heading-row">
               <h2 id="order-title">발주 목록</h2>
-              <p>수량을 입력한 품목만 발주에 포함됩니다.</p>
+              <p id="storage-note" class="storage-note" role="status">공유 발주 목록을 불러오는 중입니다.</p>
             </div>
+            <p class="field-note">수량을 입력한 품목만 발주에 포함됩니다.</p>
           </header>
           <div class="order-search">
             <div class="search-controls" role="search" aria-label="발주 품목 검색">
@@ -156,7 +158,7 @@
       </div>
       <section id="history" aria-labelledby="history-title" hidden>
         <header class="section-header">
-          <div><h2 id="history-title">발주 기록</h2><p>발주완료한 날짜와 품목별 수량을 확인하세요.</p></div>
+          <h2 id="history-title">발주 기록</h2>
           <button id="refresh-history" class="quiet" type="button">새로고침</button>
         </header>
         <p id="history-status" class="feedback" role="status"></p>
@@ -164,15 +166,14 @@
         <button id="more-history" class="quiet" type="button" hidden>이전 기록 더 보기</button>
       </section>
       <section id="closing" aria-labelledby="close-title" hidden>
-        <header class="section-header">
-          <div class="closing-heading">
+        <header class="section-header report-heading">
+          <div class="heading-row">
             <h2 id="close-title">마감 작성</h2>
-            <a href="#copy-card" class="copy-jump">복사 문안 보기 ↓</a>
-            <p>입력한 내용으로 밴드와 카톡에 올릴 문안을 만듭니다.</p>
+            <button id="closing-photo-open" class="quiet photo-fill" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
           </div>
-          <div class="section-actions closing-tools">
-            <button id="closing-photo-open" class="quiet" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
-            <button id="latest-closing" class="quiet" type="button">최근 마감정산 불러오기</button>
+          <div class="heading-row report-tools">
+            <button id="latest-closing" class="quiet" type="button">최근 마감 불러오기</button>
+            <a href="#copy-card" class="copy-jump">문안 보기 ↓</a>
           </div>
         </header>
         <p id="latest-closing-status" class="feedback" role="status"></p>
@@ -190,9 +191,9 @@
             <textarea id="report-text" rows="13" spellcheck="false"></textarea>
             <p id="closing-difference" class="feedback error" role="status"></p>
             <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
-            <div id="closing-band" class="band-actions" hidden></div>
             <div class="copy-actions">
               <button id="copy-report" class="primary" type="button">복사하고 밴드 열기</button>
+              <div id="closing-band" class="band-actions" hidden></div>
               <button id="regenerate" class="quiet" type="button" hidden>수동 편집 취소</button>
             </div>
             <p id="copy-status" class="feedback" role="status"></p>
@@ -200,16 +201,19 @@
         </div>
       </section>
       <section id="monthly" aria-labelledby="monthly-title" hidden>
-        <header class="section-header monthly-heading">
-          <h2 id="monthly-title">월말정산</h2>
-          <div class="monthly-tools">
+        <header class="section-header report-heading">
+          <div class="heading-row">
+            <h2 id="monthly-title">월말정산</h2>
+            <button id="monthly-photo-open" class="quiet photo-fill" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
+          </div>
+          <div class="heading-row report-tools">
             <div class="monthly-period" role="group" aria-label="정산 기간">
               <label class="visually-hidden" for="monthly-year">정산 연도</label>
               <select id="monthly-year"></select>
               <label class="visually-hidden" for="monthly-month">정산 월</label>
               <select id="monthly-month"></select>
             </div>
-            <button id="monthly-photo-open" class="quiet" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
+            <a class="copy-jump" href="#monthly-copy-card">문안 보기 ↓</a>
           </div>
         </header>
         <p id="monthly-photo-status" class="feedback" role="status"></p>
@@ -218,22 +222,21 @@
             <details class="accordion closing-section" open>
               <summary>매출</summary>
               <div id="monthly-sales-fields" class="accordion-body monthly-rows"></div>
-              <p class="field-note accordion-body">매출·할인·결제 금액으로 계산한 값은 빈칸에 표시됩니다. 금액이 없으면 0을 입력하세요.</p>
+              <p class="field-note accordion-body">없는 금액은 0을 입력하세요. 계산한 값에는 ‘자동’이 표시됩니다.</p>
             </details>
             <p id="monthly-quantity-total" class="field-note" role="status"></p>
             <div id="monthly-menu-fields" class="closing-fields"></div>
-            <a class="copy-jump" href="#monthly-copy-card">복사 문안 보기 ↓</a>
           </div>
           <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
             <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
             <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
             <p id="monthly-difference" class="feedback error" role="status"></p>
-            <div id="monthly-band" class="band-actions" hidden></div>
             <div class="copy-actions">
               <button id="monthly-copy" class="primary" type="button" disabled>양식 복사 후 밴드 열기</button>
+              <div id="monthly-band" class="band-actions" hidden></div>
               <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
-              <div id="monthly-conflicts" hidden></div>
             </div>
+            <div id="monthly-conflicts" hidden></div>
             <p id="monthly-status" class="feedback" role="status"></p>
           </section>
         </div>
@@ -255,8 +258,10 @@
   </dialog>
   <dialog id="closing-photo" class="closing-photo" aria-labelledby="photo-title">
     <h2 id="photo-title">사진으로 빈칸 채우기</h2>
-    <p id="photo-provider" class="field-note"></p>
-    <p id="photo-period" class="field-note"></p>
+    <div class="photo-meta">
+      <p id="photo-period" class="field-note"></p>
+      <p id="photo-provider" class="field-note"></p>
+    </div>
     <div class="field">
       <label for="photo-file">정산표 또는 POS 사진</label>
       <input id="photo-file" type="file" accept="image/*">
@@ -269,11 +274,10 @@
       <input type="range" id="photo-row-number" min="1" max="1" value="1" step="1">
     </div>
     <div class="section-actions photo-tools">
-      <button id="photo-rotate" class="quiet" type="button" hidden>왼쪽으로 회전</button>
+      <button id="photo-rotate" class="quiet" type="button" hidden>왼쪽 회전</button>
       <button id="photo-align" class="quiet" type="button" hidden>표 줄 맞추기</button>
       <button id="photo-adjust" class="quiet" type="button" hidden>보정점 수정</button>
       <button id="photo-undo" class="quiet" type="button" hidden>한 점 뒤로</button>
-      <button id="photo-read" class="primary" type="button" hidden>사진 읽기</button>
     </div>
     <p id="photo-align-hint" class="field-note" role="status" hidden></p>
     <p id="photo-status" class="feedback" role="status"></p>
@@ -281,7 +285,8 @@
     <div id="photo-results" role="group" aria-label="사진에서 읽은 입력값" hidden></div>
     <div class="dialog-actions">
       <button id="photo-close" class="quiet" type="button">닫기</button>
-      <button id="photo-apply" class="primary" type="button" hidden>선택한 빈칸 채우기</button>
+      <button id="photo-read" class="primary" type="button" hidden>사진 읽기</button>
+      <button id="photo-apply" class="primary" type="button" hidden>빈칸 채우기</button>
     </div>
   </dialog>
   <dialog id="edit-item" aria-labelledby="item-title">
