@@ -257,6 +257,15 @@ export function initClosingPhoto({ byId, element, feedback }) {
         feedback(status, '판독 서비스가 변경됐습니다. 창을 닫고 사진을 다시 선택해 주세요.', true);
         return;
       }
+      if (response.status === 429) {
+        const { reason } = await response.json().catch(() => ({}));
+        if (active !== context) return;
+        const message = reason === 'openai_quota' ? 'OpenAI API 결제 또는 사용 한도를 확인해 주세요.'
+          : reason === 'openai_rate' ? 'OpenAI 요청이 몰렸습니다. 잠시 후 사진 읽기를 다시 눌러 주세요.'
+            : 'OpenAI가 일시적으로 요청을 제한했습니다. 잠시 후 다시 시도해 주세요.';
+        feedback(status, message, true);
+        return;
+      }
       if (!response.ok) throw new Error('Photo read failed');
       const result = await response.json();
       if (active === context) showResults(context, result);

@@ -114,6 +114,7 @@ test('GPT photo reader uses the Responses API and never sends a changed provider
 
   const image = '/9j/2Q==';
   let incomplete = false;
+  let limitCode;
   const fetch = t.mock.method(global, 'fetch', async (url, request) => {
     assert.equal(url, 'https://api.openai.com/v1/responses');
     assert.equal(request.headers.Authorization, 'Bearer test-secret');
@@ -123,6 +124,7 @@ test('GPT photo reader uses the Responses API and never sends a changed provider
     assert.deepEqual(body.input[0].content[1], { type: 'input_image', image_url: 'data:image/jpeg;base64,' + image, detail: 'high' });
     assert.equal(body.text.format.strict, true);
     assert.deepEqual(body.text.format.schema.properties.values.items.required, ['key', 'value', 'sourceLabel', 'rowBox']);
+    if (limitCode) return Response.json({ error: { code: limitCode } }, { status: 429 });
     const values = [
       { key: 'pasta-jangjorim-spicy', value: '24', sourceLabel: '안맵게', rowBox: [720, 100, 740, 800] },
       { key: 'pasta-jangjorim-mild', value: '18', sourceLabel: '기본(매콤)', rowBox: [] },
@@ -143,5 +145,9 @@ test('GPT photo reader uses the Responses API and never sends a changed provider
   assert.deepEqual(result.record.evidence['pasta-jangjorim-mild'].box, [720, 100, 740, 800]);
   incomplete = true;
   assert.equal((await readClosingPhoto('monthly', request)).status, 503);
-  assert.equal(fetch.mock.callCount(), 2);
+  limitCode = 'insufficient_quota';
+  assert.deepEqual(await readClosingPhoto('monthly', request), { status: 429, record: { reason: 'openai_quota' } });
+  limitCode = 'rate_limit_exceeded';
+  assert.deepEqual(await readClosingPhoto('monthly', request), { status: 429, record: { reason: 'openai_rate' } });
+  assert.equal(fetch.mock.callCount(), 4);
 });

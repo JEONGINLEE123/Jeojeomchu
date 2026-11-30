@@ -19,6 +19,8 @@ function photoProvider() {
   return process.env.ANTHROPIC_API_KEY ? 'claude' : null;
 }
 
+class PhotoReadLimit extends Error {}
+
 function isImage(data) {
   if (typeof data !== 'string' || data.length > 1_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return false;
   const bytes = Buffer.from(data, 'base64');
@@ -57,7 +59,18 @@ async function openAIPhoto(images, instructions) {
       text: { format: { type: 'json_schema', name: 'italyguksi_receipt', strict: true, schema: resultSchema } },
     }),
   });
-  if (!response.ok) { console.error('[ITALYGUKSI] OpenAI photo status:', response.status); return null; }
+  if (!response.ok) {
+    if (response.status === 429) {
+      const error = (await response.json().catch(() => null))?.error;
+      const quotaCodes = ['insufficient_quota', 'billing_hard_limit_reached'];
+      const reason = [error?.code, error?.type].some(code => quotaCodes.includes(code)) ? 'openai_quota'
+        : [error?.code, error?.type].includes('rate_limit_exceeded') ? 'openai_rate' : 'openai_limit';
+      console.error('[ITALYGUKSI] OpenAI photo status:', response.status, reason);
+      throw new PhotoReadLimit(reason);
+    }
+    console.error('[ITALYGUKSI] OpenAI photo status:', response.status);
+    return null;
+  }
   const result = await response.json();
   if (result.status !== 'completed') return null;
   return (result.output || []).filter(item => item.type === 'message' && item.role === 'assistant')
@@ -149,7 +162,13 @@ async function readClosingPhoto(mode, body) {
     ...rules, '각 품목은 자신의 줄에 보이는 값만 읽는다. 제출 직전에 일치하는 줄을 빠뜨리지 않았는지 확인한다.', labels,
   ].join('\n');
 
-  const output = await readPhotoByProvider[provider](body.images, instructions);
+  let output;
+  try {
+    output = await readPhotoByProvider[provider](body.images, instructions);
+  } catch (error) {
+    if (error instanceof PhotoReadLimit) return { status: 429, record: { reason: error.message } };
+    throw error;
+  }
   if (!output) return { status: 503 };
   const { period, values } = JSON.parse(output);
   if (!Array.isArray(values)) return { status: 503 };
