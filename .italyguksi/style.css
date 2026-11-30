@@ -346,6 +346,32 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .history-category { color: var(--muted); font-size: .85rem; }
 .history-items strong { text-align: end; }
 #more-history { margin-top: 12px; }
+.staff-entry-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
+.staff-entry-form label, .staff-entry-form p { grid-column: 1 / -1; }
+.staff-entry-form label { font-weight: 700; }
+.staff-entry-form button { align-self: stretch; }
+.staff-table { width: 100%; margin-top: 12px; border-collapse: collapse; table-layout: fixed; font-size: .88rem; }
+.staff-table th, .staff-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; overflow-wrap: anywhere; }
+.staff-table th { color: var(--muted); font-weight: 650; }
+.staff-table :is(th, td):first-child { width: 38%; padding-left: 0; text-align: left; }
+.staff-table :is(th, td):nth-child(2) { width: 18%; }
+.staff-table td:not(:first-child) { font-variant-numeric: tabular-nums; }
+.staff-table button { font-size: .8rem; padding-inline: 7px; }
+.staff-suggestions { margin-top: 13px; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--tile); }
+.staff-suggestions ul { list-style: none; margin: 3px 0 0; padding: 0; }
+.staff-suggestions li { padding: 7px 0; overflow-wrap: anywhere; }
+.staff-suggestions li + li { border-top: 1px solid var(--line); }
+.staff-suggestions .section-actions { margin-top: 4px; }
+.staff-suggestions button { font-size: .8rem; }
+.staff-actions, .staff-receipt-heading, .staff-receipt-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.staff-actions { margin-top: 12px; }
+.staff-actions p { flex: 1 1 120px; }
+.staff-receipt { margin-top: 14px; border: 1px solid var(--line); padding: 12px; background: var(--surface); }
+.staff-receipt .staff-table :is(th, td):first-child { width: 34%; }
+.staff-receipt .staff-table :is(th, td):nth-child(2) { width: 17%; }
+.staff-receipt-heading span { color: var(--muted); font-size: .86rem; }
+.staff-receipt-total { margin-block: 10px; padding-top: 9px; border-top: 1px dashed var(--line); }
+.staff-receipt-total strong { color: var(--deep); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 
 .closing-layout { display: grid; gap: 12px; align-items: start; }
 .closing-section .accordion-body { display: grid; gap: 12px; }
@@ -401,11 +427,12 @@ dialog form { display: grid; gap: 9px; }
   .wordmark { gap: 6px; font-size: .95rem; }
   .site-header .quiet { padding-inline: 5px; font-size: .8rem; }
 }
-@media (max-width: 410px) {
+@media (max-width: 560px) {
   .task-nav .search-icon { display: none; }
+  .task-nav button { font-size: .81rem; }
+  .task-label { max-width: 3.15em; white-space: normal; word-break: keep-all; line-height: 1.2; }
 }
 @media (max-width: 350px) {
-  .task-nav button { white-space: normal; word-break: keep-all; font-size: .8rem; }
   .date-control { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,7 @@ const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:c
 const { isDay, orderFrom, readOrders, saveOrder } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
 const { validDate, readDay, latestClosing, saveReport } = require('./sales-records');
+const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
 
 const router = express.Router();
 const base = '/italyguksi';
@@ -113,6 +114,27 @@ router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
+router.get('/staff-meal.js', (_req, res) => page(res, 'staff-meal.js'));
+router.get('/staff-meal-model.mjs', (_req, res) => page(res.type('js'), 'staff-meal-model.mjs'));
+router.route('/staff-meal/:day')
+  .all((req, res, next) => isDay(req.params.day) ? next() : res.sendStatus(400))
+  .get(async (req, res) => {
+    try {
+      return res.json(await readStaffMeal(req.params.day));
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot read staff meal:', error.message);
+      return res.sendStatus(503);
+    }
+  })
+  .post(express.json({ limit: '128kb' }), async (req, res) => {
+    try {
+      const { status, record } = await changeStaffMeal(req.params.day, req.body);
+      return res.status(status).json(record);
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot update staff meal:', error.message);
+      return res.sendStatus(503);
+    }
+  });
 router.get('/sales/latest', async (_req, res) => {
   try {
     return res.json(await latestClosing());

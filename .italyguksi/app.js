@@ -1,6 +1,7 @@
 import { digits, formatLunch, formatReports, summarizeEvent, totals } from './reports.js';
 import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
+import { initStaffMeal } from './staff-meal.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
@@ -52,18 +53,21 @@ const orders = initOrders({
   },
 });
 
+const staffMeal = initStaffMeal({ byId, element });
+const isOrderView = value => value === 'orders' || value === 'search';
+
 function switchView(next) {
   const orderNote = byId('storage-note');
   const workspaceHeading = byId('workspace-title');
   const currentAnchor = orderNote.hidden ? workspaceHeading : orderNote;
   const scrolled = currentAnchor.getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
-  const ordering = next === 'orders' || next === 'search';
+  const ordering = isOrderView(next);
   view = next;
   orderNote.hidden = !ordering;
   byId('date-control').hidden = next === 'history';
   byId('order-workspace').hidden = !ordering;
   if (next !== 'history') {
-    date = dates[ordering ? 'orders' : 'closing'];
+    date = next === 'staff' ? dates.staff || today() : dates[ordering ? 'orders' : 'closing'];
     dateInput.value = date;
   }
   document.querySelectorAll('[data-view]').forEach(button => {
@@ -76,6 +80,7 @@ function switchView(next) {
     orders.render(next);
     orders.refresh(true);
   }
+  if (next === 'staff') staffMeal.open(date);
   if (next === 'history') orders.load();
   if (scrolled) (ordering ? orderNote : workspaceHeading).scrollIntoView({ block: 'start' });
 }
@@ -83,15 +88,17 @@ function switchView(next) {
 function selectDate(next, refresh = true) {
   date = next;
   dateInput.value = date;
-  dates[view === 'lunch' || view === 'closing' ? 'closing' : 'orders'] = date;
+  const dateKey = view === 'staff' ? 'staff' : isOrderView(view) ? 'orders' : 'closing';
+  dates[dateKey] = date;
   state.lastUsedOn = today();
   state.dates = dates;
   save();
   byId('latest-closing-status').textContent = '';
-  if (view === 'orders' || view === 'search') {
+  if (isOrderView(view)) {
     orders.render();
     orders.refresh(true);
   }
+  if (view === 'staff') staffMeal.open(date);
   if (view === 'lunch' || view === 'closing') renderSalesView(refresh);
 }
 

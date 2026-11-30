@@ -24,11 +24,12 @@
   </header>
   <main class="shell dashboard">
     <nav class="switcher task-nav" id="task-menu" aria-label="업무 메뉴">
-      <button type="button" data-view="lunch" aria-controls="lunch" aria-pressed="false">점심 매출</button>
-      <button type="button" data-view="orders" aria-controls="orders" aria-pressed="true">발주 목록</button>
-      <button type="button" data-view="search" aria-controls="search" aria-pressed="false"><span class="search-icon" aria-hidden="true"></span>품목 검색</button>
-      <button type="button" data-view="closing" aria-controls="closing" aria-pressed="false">마감 작성</button>
-      <button type="button" data-view="history" aria-controls="history" aria-pressed="false">발주 기록</button>
+      <button type="button" data-view="lunch" aria-controls="lunch" aria-pressed="false"><span class="task-label">점심 매출</span></button>
+      <button type="button" data-view="staff" aria-controls="staff" aria-pressed="false"><span class="task-label">직원식 발주</span></button>
+      <button type="button" data-view="orders" aria-controls="orders" aria-pressed="true"><span class="task-label">발주 목록</span></button>
+      <button type="button" data-view="search" aria-controls="search" aria-pressed="false"><span class="search-icon" aria-hidden="true"></span><span class="task-label">품목 검색</span></button>
+      <button type="button" data-view="closing" aria-controls="closing" aria-pressed="false"><span class="task-label">마감 작성</span></button>
+      <button type="button" data-view="history" aria-controls="history" aria-pressed="false"><span class="task-label">발주 기록</span></button>
     </nav>
     <section class="workspace" aria-labelledby="workspace-title">
       <h1 id="workspace-title">발주 · 마감 운영표</h1>
@@ -68,6 +69,40 @@
           </div>
         </div>
       </div>
+    </section>
+    <section id="staff" aria-labelledby="staff-title" hidden>
+      <header class="section-header"><h2 id="staff-title">직원식 발주</h2></header>
+      <form id="staff-entry-form" class="staff-entry-form">
+        <label for="staff-entry">품목명 · 수량 · 단가(원)</label>
+        <p id="staff-entry-help" class="field-note">한 줄씩 입력하고 Enter를 누르세요. 여러 줄을 붙여넣어도 됩니다.</p>
+        <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="삼겹살 2 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
+        <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
+      </form>
+      <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
+        <thead><tr><th scope="col">품목</th><th scope="col">수량</th><th scope="col">단가(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
+        <tbody id="staff-entry-rows"></tbody>
+      </table>
+      <section id="staff-suggestions" class="staff-suggestions" aria-labelledby="staff-suggestion-title" hidden>
+        <h3 id="staff-suggestion-title">비슷한 품목 이름</h3>
+        <ul id="staff-suggestion-list"></ul>
+      </section>
+      <div class="staff-actions">
+        <p id="staff-status" class="feedback" role="status"></p>
+        <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
+        <button id="staff-calculate" class="primary" type="button" disabled>계산 완료</button>
+      </div>
+      <section id="staff-receipt" class="staff-receipt" aria-labelledby="staff-receipt-title" hidden>
+        <div class="staff-receipt-heading">
+          <h3 id="staff-receipt-title">직원식 발주 영수증</h3>
+          <span id="staff-receipt-date"></span>
+        </div>
+        <table class="staff-table" aria-label="직원식 영수증 내역">
+          <thead><tr><th scope="col">품목</th><th scope="col">수량</th><th scope="col">단가(원)</th><th scope="col">금액(원)</th></tr></thead>
+          <tbody id="staff-receipt-rows"></tbody>
+        </table>
+        <div class="staff-receipt-total"><span>합계</span><strong id="staff-receipt-total"></strong></div>
+        <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
+      </section>
     </section>
     <div id="order-workspace">
       <section id="orders" aria-labelledby="order-title">
