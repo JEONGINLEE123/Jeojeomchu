@@ -28,6 +28,8 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   const categoriesNode = byId('categories');
   const searchInput = byId('item-search');
   const searchResults = byId('search-results');
+  const searchSummary = byId('search-summary');
+  const searchBar = searchInput.closest('.order-search');
   const clearSearch = byId('clear-search');
   const finishButton = byId('finish-order');
   const orderCount = byId('order-count');
@@ -48,7 +50,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   let editing;
   let sending = false;
   let statusDate = '';
-  let mode = 'orders';
   const pendingKey = 'italyguksi.order-unsent.v1';
   let pending = {};
   try { pending = JSON.parse(localStorage.getItem(pendingKey)) || {}; } catch {}
@@ -202,7 +203,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     finishButton.textContent = sending ? '기록 저장 중…' : '발주완료';
   }
 
-  function itemRow(item, category, current) {
+  function itemRow(item, category, current, showCategory = false) {
     const day = date();
     const values = current[item.id] || { quantity: '', orderId: null };
     const row = element('li', 'order-row');
@@ -210,7 +211,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     row.classList.toggle('has-quantity', !values.saved && Boolean((pending[day + '/' + item.id]?.quantity ?? values.quantity).trim()));
     row.classList.toggle('is-saved', Boolean(values.saved));
     const heading = element('div', 'order-item-heading');
-    if (mode === 'search') {
+    if (showCategory) {
       heading.append(element('span', 'result-category', category));
     }
     const quantityId = 'order-quantity-' + item.id;
@@ -332,49 +333,45 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     categoriesNode.replaceChildren(...sections);
   }
 
-  function renderSearch(current) {
-    const terms = searchInput.value.trim().split(/\s+/).map(searchKey).filter(Boolean);
+  function renderSearch(current, terms) {
     const matches = [];
-    if (terms.length) {
-      for (const category of categories) {
-        const group = searchKey(category);
-        for (const item of catalog(category)) {
-          const name = searchKey(item.name);
-          if (terms.every(term => (name + group).includes(term) || (group + name).includes(term))) {
-            matches.push(itemRow(item, category, current));
-          }
+    for (const category of categories) {
+      const group = searchKey(category);
+      for (const item of catalog(category)) {
+        const name = searchKey(item.name);
+        if (terms.every(term => (name + group).includes(term) || (group + name).includes(term))) {
+          matches.push(itemRow(item, category, current, true));
         }
       }
     }
     searchResults.replaceChildren(...matches);
     searchResults.hidden = matches.length === 0;
-    clearSearch.hidden = !searchInput.value;
-    const summary = byId('search-summary');
-    summary.classList.toggle('empty-search', !matches.length);
-    if (!terms.length) summary.textContent = '품목명이나 카테고리를 입력해 주세요.';
-    else summary.textContent = matches.length ? '검색 결과 ' + matches.length + '개' : '검색 결과가 없습니다.';
+    searchSummary.textContent = matches.length ? '검색 결과 ' + matches.length + '개' : '검색 결과가 없습니다.';
   }
 
-  function render(nextMode = mode) {
-    mode = nextMode;
+  function render() {
     inputs.clear();
+    clearSearch.hidden = !searchInput.value;
     if (statusDate !== date()) announce('');
     if (loadedDay !== date()) {
       categoriesNode.replaceChildren();
       searchResults.replaceChildren();
       searchResults.hidden = true;
-      byId('search-summary').textContent = '';
+      searchSummary.textContent = '';
       orderCount.textContent = '';
       finishButton.disabled = true;
       return;
     }
     const current = shared.items;
-    if (mode === 'search') {
+    const terms = searchInput.value.trim().split(/\s+/).map(searchKey).filter(Boolean);
+    if (terms.length) {
       counters.clear();
       categoriesNode.replaceChildren();
-      renderSearch(current);
+      renderSearch(current, terms);
     } else {
       searchResults.replaceChildren();
+      searchResults.hidden = true;
+      searchSummary.textContent = '';
       renderCategories(current);
     }
     updateOrderSummary();
@@ -495,11 +492,16 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     change(editing.day, { action: 'remove', category: editing.category, id: editing.item.id });
   });
   byId('refresh-history').addEventListener('click', load);
-  searchInput.addEventListener('input', () => render());
+  function updateSearch() {
+    const pinned = searchBar.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(searchBar).top) + 1;
+    render();
+    if (pinned) byId('order-title').scrollIntoView({ block: 'start' });
+  }
+  searchInput.addEventListener('input', updateSearch);
   clearSearch.addEventListener('click', () => {
     searchInput.value = '';
-    render();
-    searchInput.focus();
+    updateSearch();
+    searchInput.focus({ preventScroll: true });
   });
   byId('more-history').addEventListener('click', () => {
     load(true);

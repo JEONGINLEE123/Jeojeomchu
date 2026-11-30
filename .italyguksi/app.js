@@ -77,13 +77,16 @@ const closingPhoto = { async open(options) {
   } catch { window.alert('사진 판독 화면을 열지 못했습니다. 연결을 확인해 주세요.'); }
 } };
 let monthly;
-const isOrderView = value => value === 'orders' || value === 'search';
+const taskMenu = byId('task-menu');
+new ResizeObserver(() => {
+  const height = taskMenu.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--task-menu-height', height + 'px');
+}).observe(taskMenu);
 
 function switchView(next) {
   const orderNote = byId('storage-note');
-  const menu = byId('task-menu');
-  const scrolled = menu.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(menu).top) + 1;
-  const ordering = isOrderView(next);
+  const scrolled = taskMenu.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(taskMenu).top) + 1;
+  const ordering = next === 'orders';
   const usesWorkDate = next !== 'history' && next !== 'monthly';
   view = next;
   orderNote.hidden = !ordering;
@@ -100,7 +103,7 @@ function switchView(next) {
   });
   if (next === 'lunch' || next === 'closing') renderSalesView();
   if (ordering) {
-    orders.render(next);
+    orders.render();
     orders.refresh(true);
   }
   if (next === 'staff') openStaff();
@@ -116,14 +119,14 @@ function switchView(next) {
 function selectDate(next, refresh = true) {
   date = next;
   dateInput.value = date;
-  const dateKey = view === 'staff' ? 'staff' : isOrderView(view) ? 'orders' : 'closing';
+  const dateKey = view === 'staff' ? 'staff' : view === 'orders' ? 'orders' : 'closing';
   dates[dateKey] = date;
   state.lastUsedOn = today();
   state.dates = dates;
   save();
   byId('latest-closing-status').textContent = '';
   byId('closing-photo-status').textContent = '';
-  if (isOrderView(view)) {
+  if (view === 'orders') {
     orders.render();
     orders.refresh(true);
   }
@@ -132,10 +135,7 @@ function selectDate(next, refresh = true) {
 }
 
 document.querySelectorAll('[data-view]').forEach(button => {
-  button.addEventListener('click', () => {
-    switchView(button.dataset.view);
-    if (button.dataset.view === 'search') byId('item-search').focus();
-  });
+  button.addEventListener('click', () => switchView(button.dataset.view));
 });
 dateInput.addEventListener('change', () => {
   if (dateInput.checkValidity()) selectDate(dateInput.value);

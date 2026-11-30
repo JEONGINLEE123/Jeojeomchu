@@ -37,7 +37,6 @@
       <button type="button" data-view="lunch" aria-controls="lunch" aria-pressed="false"><span class="task-label">점심 매출</span></button>
       <button type="button" data-view="staff" aria-controls="staff" aria-pressed="false"><span class="task-label">직원식 발주</span></button>
       <button type="button" data-view="orders" aria-controls="orders" aria-pressed="true"><span class="task-label">발주 목록</span></button>
-      <button type="button" data-view="search" aria-controls="search" aria-pressed="false"><span class="search-icon" aria-hidden="true"></span><span class="task-label">품목 검색</span></button>
       <button type="button" data-view="closing" aria-controls="closing" aria-pressed="false"><span class="task-label">마감 작성</span></button>
       <button type="button" data-view="monthly" aria-controls="monthly" aria-pressed="false" aria-label="월말정산"><span class="task-label">월말 정산</span></button>
       <button type="button" data-view="history" aria-controls="history" aria-pressed="false"><span class="task-label">발주 기록</span></button>
@@ -134,18 +133,15 @@
               <p>수량을 입력한 품목만 발주에 포함됩니다.</p>
             </div>
           </header>
-          <div id="categories" class="categories"></div>
-        </section>
-        <section id="search" aria-labelledby="search-title" hidden>
-          <div class="search-panel">
-            <h2 id="search-title">품목 검색</h2>
-            <div class="search-controls" role="search" aria-labelledby="search-title">
+          <div class="order-search">
+            <div class="search-controls" role="search" aria-label="발주 품목 검색">
               <span class="search-icon" aria-hidden="true"></span>
               <label for="item-search" class="visually-hidden">품목명 또는 카테고리</label>
-              <input id="item-search" type="text" role="searchbox" enterkeyhint="search" placeholder="품목명 또는 카테고리" maxlength="80" autocomplete="off">
+              <input id="item-search" type="text" role="searchbox" enterkeyhint="search" placeholder="품목명 또는 카테고리 검색" maxlength="80" autocomplete="off">
               <button id="clear-search" class="quiet" type="button" hidden>지우기</button>
             </div>
           </div>
+          <div id="categories" class="categories"></div>
           <p id="search-summary" class="search-summary" role="status"></p>
           <ul id="search-results" class="order-items search-results" aria-label="검색 결과" hidden></ul>
         </section>
