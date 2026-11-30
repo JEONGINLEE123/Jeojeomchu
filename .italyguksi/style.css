@@ -366,6 +366,11 @@ input[aria-invalid="true"] { border-color: var(--error); }
 #staff-entry-table th:nth-child(4) { width: 22%; }
 #staff-entry-table th:last-child { width: 56px; }
 #staff-show-more { margin-top: 12px; }
+.staff-name-suggestions { margin-top: 14px; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--tile); }
+.staff-name-suggestions ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.staff-name-suggestions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 7px 0; word-break: keep-all; overflow-wrap: anywhere; }
+.staff-name-suggestions li + li { border-top: 1px solid var(--line); }
+.staff-name-suggestions button { font-size: .85rem; }
 .staff-day-start td { border-top: 2px solid var(--line); }
 .staff-actions, .staff-receipt-heading, .staff-receipt-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .staff-actions { margin-top: 12px; }

@@ -1,5 +1,5 @@
 import { copyText } from './sales.js';
-import { editStaffEntries, maxStaffBatch, maxStaffEntries, money, orderDateText, parseStaffLine, quantityText, staffMonthText, staffReceipt, staffSuppliers, won } from './staff-meal-model.mjs';
+import { editStaffEntries, maxStaffBatch, maxStaffEntries, money, orderDateText, parseStaffLine, quantityText, staffMonthText, staffNameSuggestions, staffReceipt, staffSuppliers, won } from './staff-meal-model.mjs';
 
 export function initStaffMeal({ byId, element }) {
   const sheets = new Map();
@@ -12,7 +12,9 @@ export function initStaffMeal({ byId, element }) {
   const status = byId('staff-status');
   const receipt = byId('staff-receipt');
   const showMore = byId('staff-show-more');
+  const showMoreNames = byId('staff-name-more');
   const pageSize = 30;
+  const suggestionPage = 6;
   let active;
   let workDay;
 
@@ -62,6 +64,31 @@ export function initStaffMeal({ byId, element }) {
     return select;
   }
 
+  function renderNameSuggestions(sheet, entries) {
+    const suggestions = staffNameSuggestions(entries);
+    byId('staff-name-suggestions').hidden = !suggestions.length;
+    showMoreNames.hidden = suggestions.length <= sheet.nameLimit;
+    const renamingDisabled = !sheet.record || sheet.pending.length > 0;
+    byId('staff-name-options').replaceChildren(...suggestions.slice(0, sheet.nameLimit).map(({ from, to, count, either }) => {
+      const row = element('li');
+      const text = either ? from + ' · ' + to : from + ' (' + count + '건) → ' + to;
+      row.append(element('p', '', text));
+      const rename = (source, target) => {
+        const label = either ? target + ' 적용' : '이름 변경';
+        const button = actionButton(label, () => {
+          enqueue({ type: 'rename', from: source, to: target, revision: sheet.record.revision });
+        }, renamingDisabled);
+        button.setAttribute('aria-label', source + ' → ' + target + ' 이름 변경');
+        return button;
+      };
+      const actions = element('div', 'section-actions');
+      actions.append(rename(from, to));
+      if (either) actions.append(rename(to, from));
+      row.append(actions);
+      return row;
+    }));
+  }
+
   function render(sheet) {
     if (sheet !== active || byId('staff').hidden) return;
     const entries = currentEntries(sheet);
@@ -82,6 +109,7 @@ export function initStaffMeal({ byId, element }) {
     status.textContent = sheet.message || (!sheet.record ? '직원식 발주를 불러오는 중입니다.' :
       sheet.pending.length ? '저장하는 중입니다.' : '');
     status.classList.toggle('error', sheet.failed || Boolean(sheet.invalid));
+    renderNameSuggestions(sheet, entries);
 
     byId('staff-entry-table').hidden = !entries.length;
     showMore.hidden = entries.length <= sheet.limit;
@@ -135,6 +163,8 @@ export function initStaffMeal({ byId, element }) {
             : '입력값을 확인하고 다시 시도하세요.';
         } else if (action.type === 'finish' && !sheet.invalid) {
           sheet.message = '직원식 영수증을 저장했습니다.';
+        } else if (action.type === 'rename' && !sheet.invalid) {
+          sheet.message = '품목명을 변경했습니다.';
         } else if (action.type === 'move' && !sheet.invalid) {
           sheet.message = staffSuppliers[action.to] + ' 발주로 옮겼습니다.';
           if (active.month === sheet.month && active.supplier === action.to) open(workDay, active.supplier);
@@ -166,7 +196,7 @@ export function initStaffMeal({ byId, element }) {
     const key = month + '/' + supplier;
     let sheet = sheets.get(key);
     if (!sheet) {
-      sheet = { month, supplier, record: null, pending: [], text: '', version: 0, limit: pageSize };
+      sheet = { month, supplier, record: null, pending: [], text: '', version: 0, limit: pageSize, nameLimit: suggestionPage };
       sheets.set(key, sheet);
     }
     if (active !== sheet) input.value = sheet.text;
@@ -197,6 +227,10 @@ export function initStaffMeal({ byId, element }) {
   }
   showMore.addEventListener('click', () => {
     active.limit += pageSize;
+    render(active);
+  });
+  showMoreNames.addEventListener('click', () => {
+    active.nameLimit += suggestionPage;
     render(active);
   });
 

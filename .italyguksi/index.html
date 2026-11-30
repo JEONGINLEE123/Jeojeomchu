@@ -84,6 +84,12 @@
         <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="30 삼겹살 2kg 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
         <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
       </form>
+      <section id="staff-name-suggestions" class="staff-name-suggestions" aria-labelledby="staff-name-suggestions-title" hidden>
+        <h3 id="staff-name-suggestions-title">품목명 통일 제안</h3>
+        <p class="field-note">같은 상품이라면 이름을 바꿔 주세요.</p>
+        <ul id="staff-name-options"></ul>
+        <button id="staff-name-more" class="quiet" type="button" hidden>제안 더 보기</button>
+      </section>
       <div class="staff-actions">
         <p id="staff-status" class="feedback" role="status"></p>
         <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>

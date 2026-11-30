@@ -62,7 +62,7 @@ async function readStaffMeal(period, supplier) {
 
 function changeStaffMeal(period, supplier, action) {
   const write = writes.then(async () => {
-    const { editStaffEntries, validEntry, maxStaffBatch, maxStaffEntries, staffSuppliers } = await model;
+    const { editStaffEntries, validEntry, validStaffName, maxStaffBatch, maxStaffEntries, staffSuppliers } = await model;
     if (supplier && !Object.hasOwn(staffSuppliers, supplier)) return { status: 400, record: null };
     const data = await readData(file, {});
     const month = period.slice(0, 7);
@@ -95,6 +95,12 @@ function changeStaffMeal(period, supplier, action) {
       if (typeof action.entryId !== 'string' || !uuid.test(action.entryId)) return reply(400);
       record.entries = editStaffEntries(record.entries, action);
       record.calculatedAt = null;
+    } else if (action.type === 'rename') {
+      if (!validStaffName(action.from) || !validStaffName(action.to) || action.from === action.to) return reply(400);
+      if (action.revision !== revision(record.entries) ||
+          !record.entries.some(entry => entry.name === action.from) ||
+          !record.entries.some(entry => entry.name === action.to)) return reply(409);
+      record.entries = editStaffEntries(record.entries, action);
     } else if (action.type === 'finish') {
       const matches = typeof action.revision === 'string' ? action.revision === revision(record.entries) :
         Array.isArray(action.entries) && action.entries.length === record.entries.length &&
