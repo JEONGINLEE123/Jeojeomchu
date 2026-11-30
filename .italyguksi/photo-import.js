@@ -18,9 +18,7 @@ function drawOriented(canvas, image, turns, maxSide) {
   context.drawImage(image, -width / 2, -height / 2, width, height);
 }
 
-function prepareImages(image, turns) {
-  const source = document.createElement('canvas');
-  drawOriented(source, image, turns, 3200);
+function prepareImages(source) {
   const [width, height] = [source.width, source.height];
   const tile = document.createElement('canvas');
   const encode = (x, y, cropWidth, cropHeight) => {
@@ -43,6 +41,40 @@ function prepareImages(image, turns) {
   return images;
 }
 
+function flattenTable(source, guides) {
+  const canvas = document.createElement('canvas');
+  const input = source.getContext('2d').getImageData(0, 0, source.width, source.height).data;
+  const width = guides.reduce((sum, row) => sum + (row[2][0] - row[0][0]), 0) / 3 * source.width;
+  const heights = guides.slice(1).map((row, i) =>
+    row.reduce((sum, point, column) => sum + point[1] - guides[i][column][1], 0) / 3 * source.height);
+  [canvas.width, canvas.height] = size(width, (heights[0] + heights[1]) * 1.12, 3200);
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const corrected = ctx.createImageData(canvas.width, canvas.height);
+  const mix = (a, b, t) => a + (b - a) * t;
+  const columns = Array.from({ length: canvas.width }, (_, x) => {
+    const u = 2 * x / (canvas.width - 1), left = Math.min(1, Math.floor(u));
+    return guides.map(row => [0, 1].map(axis => mix(row[left][axis], row[left + 1][axis], u - left)));
+  });
+  const height = heights[0] + heights[1];
+  for (let y = 0; y < canvas.height; y++) {
+    const row = (1.12 * y / canvas.height - 0.10) * height;
+    const upper = row < heights[0] ? 0 : 1;
+    const t = upper ? (row - heights[0]) / heights[1] : row / heights[0];
+    for (let x = 0; x < canvas.width; x++) {
+      const a = columns[x][upper], b = columns[x][upper + 1];
+      const sx = Math.round(mix(a[0], b[0], t) * source.width);
+      const sy = Math.round(mix(a[1], b[1], t) * source.height);
+      const at = 4 * (y * canvas.width + x);
+      const from = 4 * (sy * source.width + sx);
+      const inside = sx >= 0 && sx < source.width && sy >= 0 && sy < source.height;
+      for (let c = 0; c < 3; c++) corrected.data[at + c] = inside ? input[from + c] : 255;
+      corrected.data[at + 3] = 255;
+    }
+  }
+  ctx.putImageData(corrected, 0, 0);
+  return canvas;
+}
+
 function matchesPeriod(source, selected) {
   if (!source) return true;
   if (source.length === 10 && selected.length === 7) return false;
@@ -58,6 +90,8 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const file = byId('photo-file');
   const canvas = byId('photo-preview');
   const rotate = byId('photo-rotate');
+  const align = byId('photo-align');
+  const hint = byId('photo-align-hint');
   const read = byId('photo-read');
   const apply = byId('photo-apply');
   const status = byId('photo-status');
@@ -83,6 +117,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
     read.disabled = false;
     rotate.hidden = true;
     rotate.disabled = false;
+    align.hidden = hint.hidden = true;
+    align.disabled = false;
+    delete canvas.dataset.aligning;
     clearResults();
     feedback(status, '');
   }
@@ -108,16 +145,85 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   function redraw() {
     drawOriented(canvas, active.image, active.turns, 720);
+    const points = active.points;
+    align.hidden = active.mode !== 'monthly';
+    hint.hidden = !points && !active.corrected;
+    align.textContent = points || active.corrected ? '줄 맞추기 취소' : '표 줄 맞추기';
+    canvas.toggleAttribute('data-aligning', Boolean(points));
     canvas.hidden = rotate.hidden = read.hidden = false;
+    read.disabled = Boolean(points);
+    if (!points) {
+      if (active.corrected) {
+        const [width, height] = size(active.corrected.width, active.corrected.height, 720);
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(active.corrected, 0, 0, width, height);
+        hint.textContent = '줄을 맞췄습니다. 사진 읽기를 눌러 주세요.';
+      }
+      return;
+    }
+    const rows = ['표 위쪽 줄', '가운데 품목 한 줄', '표 아래쪽 줄'];
+    const positions = ['왼쪽 끝', '수량 열', '오른쪽 끝'];
+    hint.textContent = (points.length + 1) + '/9 · ' + rows[Math.floor(points.length / 3)] + '의 ' + positions[points.length % 3] + '을 터치하세요.';
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#006bf3';
+    ctx.strokeStyle = '#006bf3';
+    ctx.lineWidth = 2;
+    for (let start = 0; start < points.length; start += 3) {
+      ctx.beginPath();
+      points.slice(start, start + 3).forEach(([x, y], index) => {
+        if (index) ctx.lineTo(x * canvas.width, y * canvas.height);
+        else ctx.moveTo(x * canvas.width, y * canvas.height);
+      });
+      ctx.stroke();
+    }
+    for (const [x, y] of points) {
+      ctx.beginPath();
+      ctx.arc(x * canvas.width, y * canvas.height, 4, 0, 2 * Math.PI);
+      ctx.fill();
+    }
   }
+
+  function resetAlignment(points = null) {
+    active.points = points;
+    active.corrected = active.cropSource = null;
+    clearResults();
+    feedback(status, '');
+    redraw();
+  }
+
+  align.addEventListener('click', () => resetAlignment(active.points || active.corrected ? null : []));
+  canvas.addEventListener('click', event => {
+    if (!active?.points) return;
+    const rect = canvas.getBoundingClientRect();
+    const point = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
+    const points = active.points;
+    const column = points.length % 3;
+    if ((column && point[0] - points.at(-1)[0] < 0.025) ||
+        (points.length >= 3 && point[1] - points[points.length - 3][1] < 0.025)) {
+      feedback(status, '같은 줄은 왼쪽부터, 다음 줄은 아래쪽에서 선택해 주세요.', true);
+      return;
+    }
+    feedback(status, '');
+    points.push(point);
+    if (points.length === 9) {
+      const source = document.createElement('canvas');
+      drawOriented(source, active.image, active.turns, 3200);
+      active.corrected = flattenTable(source, [points.slice(0, 3), points.slice(3, 6), points.slice(6, 9)]);
+      active.points = null;
+    }
+    redraw();
+  });
 
   file.addEventListener('change', async () => {
     if (!active) return;
     active.controller?.abort();
-    const context = active = { ...active, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
+    const context = active = { ...active, points: null, corrected: null, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
     const selected = file.files[0];
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
+    align.hidden = hint.hidden = true;
     read.disabled = rotate.disabled = false;
     feedback(status, '');
     if (!selected) return;
@@ -143,10 +249,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   rotate.addEventListener('click', () => {
     active.turns = (active.turns + 3) % 4;
-    active.cropSource = null;
-    clearResults();
-    feedback(status, '');
-    redraw();
+    resetAlignment();
   });
 
   const textValue = value => isBlank(value) ? '' : String(value).trim();
@@ -205,8 +308,8 @@ export function initClosingPhoto({ byId, element, feedback }) {
       if (source?.box) {
         const [top, left, bottom, right] = source.box;
         if (!context.cropSource) {
-          context.cropSource = document.createElement('canvas');
-          drawOriented(context.cropSource, context.image, context.turns, 3200);
+          context.cropSource = context.corrected || document.createElement('canvas');
+          if (!context.corrected) drawOriented(context.cropSource, context.image, context.turns, 3200);
         }
         const sourceCanvas = context.cropSource;
         const crop = element('canvas', 'photo-row-crop');
@@ -241,16 +344,18 @@ export function initClosingPhoto({ byId, element, feedback }) {
     const context = active;
     if (!context?.image) return;
     const controller = context.controller = new AbortController();
-    read.disabled = rotate.disabled = true;
+    read.disabled = rotate.disabled = align.disabled = true;
     clearResults();
     feedback(status, '사진을 읽고 있습니다.');
     try {
       const provider = await context.providerRequest;
       if (active !== context) return;
       if (!provider) throw new Error('Photo service unavailable');
+      const source = context.corrected || document.createElement('canvas');
+      if (!context.corrected) drawOriented(source, context.image, context.turns, 3200);
       const response = await fetch('/italyguksi/sales/photo/' + context.mode, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ provider, images: prepareImages(context.image, context.turns) }),
+        body: JSON.stringify({ provider, images: prepareImages(source) }),
       });
       if (active !== context) return;
       if (response.status === 401) {
@@ -281,7 +386,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     } finally {
       if (active === context) {
         context.controller = null;
-        read.disabled = rotate.disabled = false;
+        read.disabled = rotate.disabled = align.disabled = false;
       }
     }
   });
