@@ -7,7 +7,7 @@ export async function requestSales(path, body) {
     body: JSON.stringify(body),
   });
   if (response.status === 401) location.assign('/italyguksi/');
-  if (!response.ok && response.status !== 409) throw new Error('Sales request failed');
+  if (!response.ok && response.status !== 409 && response.status !== 422) throw new Error('Sales request failed');
   return { status: response.status, record: await response.json() };
 }
 

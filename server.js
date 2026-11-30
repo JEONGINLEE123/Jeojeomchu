@@ -10,10 +10,7 @@ const UNSPLASH_KEY = process.env.UNSPLASH_ACCESS_KEY;
 // Optional. If unset, /api/local returns 503 and the client hides the "내 주변" feature.
 const KAKAO_KEY = process.env.KAKAO_REST_API_KEY;
 
-if (!ANTHROPIC_KEY) {
-  console.error('[FATAL] ANTHROPIC_API_KEY 환경변수가 설정되지 않았습니다.');
-  process.exit(1);
-}
+if (!ANTHROPIC_KEY) console.warn('[INFO] 메뉴 추천용 Anthropic API 키가 설정되지 않았습니다.');
 
 if (!UNSPLASH_KEY) {
   console.warn('[INFO] UNSPLASH_ACCESS_KEY 미설정 — 메뉴 사진 없이 이모지 카드로 표시됩니다.');
@@ -30,6 +27,7 @@ app.set('etag', false);
 
 // Proxy to Anthropic
 app.post('/api/chat', async (req, res) => {
+  if (!ANTHROPIC_KEY) return res.status(503).json({ error: '메뉴 추천 서비스를 사용할 수 없습니다.' });
   try {
     const upstream = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -231,5 +229,6 @@ app.get('*', (_req, res) => {
 });
 
 app.listen(PORT, () => {
+  require('./.italyguksi/backup').startBackups();
   console.log(`저점추 서버가 포트 ${PORT}에서 실행 중`);
 });

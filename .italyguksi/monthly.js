@@ -1,5 +1,5 @@
 import { formatMonthlyClose, monthlyMenu, monthlyPayments, monthlySalesFields } from './monthly-model.mjs';
-import { amount, showCalculatedAmount } from './sales-calculation.mjs';
+import { amount, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
 import { copyText, requestSales } from './sales.js';
 import { initBandShare } from './band-share.js';
 
@@ -53,6 +53,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
       entered ||= quantities.length > 0;
     }
     byId('monthly-quantity-total').textContent = entered ? '입력 수량 합계 ' + numberFormat.format(total) + '개' : '';
+    byId('monthly-difference').textContent = paymentWarning(calculated, 'easy-pay');
     preview.value = formatMonthlyClose(sheet.period, sheet.fields, calculated);
     copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사';
     band.refresh();

@@ -33,6 +33,7 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
   const empty = [];
   const filesFor = scope => attachments.get(scope) || empty;
   let prepared;
+  let fallbackTimer;
 
   const choose = element('button', 'quiet', '사진 첨부');
   choose.type = 'button';
@@ -57,6 +58,8 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
   root.append(choose, picker, files, status, next);
 
   function clearPrepared() {
+    clearTimeout(fallbackTimer);
+    direct.hidden = web.hidden = true;
     prepared = null;
     next.hidden = true;
     direct.removeAttribute('href');
@@ -120,10 +123,16 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
 
   function launch(draft) {
     if (prepared !== draft || !isCurrent(draft)) return;
+    function alternatives() {
+      if (prepared !== draft || document.hidden) return;
+      direct.hidden = !onMobile() || !sharesPhotos(draft);
+      web.hidden = false;
+    }
     if (sharesPhotos(draft)) {
       feedback(status, '공유 메뉴에서 밴드를 선택하세요.');
       navigator.share({ text: draft.text, files: draft.files }).catch(error => {
         if (prepared !== draft) return;
+        if (error.name !== 'AbortError') alternatives();
         feedback(status, error.name === 'AbortError' ? '밴드 열기를 누르면 다시 공유할 수 있습니다.' :
           '사진 공유를 열지 못했습니다. 밴드에서 사진을 직접 첨부해 주세요.', error.name !== 'AbortError');
       });
@@ -131,13 +140,17 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
     }
     feedback(status, draft.files.length ? '글쓰기 화면에서 사진을 첨부해 주세요.' : '밴드에서 게시할 곳을 선택하세요.');
     openBandText(draft.text);
+    if (onMobile()) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = setTimeout(alternatives, 2000);
+    }
   }
 
   function openPrepared(draft) {
     if (!isCurrent(draft) || !draft.text.trim()) return;
     prepared = draft;
-    direct.hidden = !onMobile() || !sharesPhotos(draft);
-    if (!direct.hidden) direct.href = bandUrl(draft.text, true);
+    direct.hidden = web.hidden = true;
+    direct.href = bandUrl(draft.text, true);
     web.href = bandUrl(draft.text, false);
     next.hidden = false;
     if (navigator.userActivation?.isActive === false) {
@@ -147,6 +160,7 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
     launch(draft);
   }
 
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(fallbackTimer); });
   choose.addEventListener('click', () => picker.click());
   picker.addEventListener('change', () => {
     addPhotos(getScope(), [...picker.files]);

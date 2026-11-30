@@ -118,7 +118,13 @@ export function initStaffMeal({ byId, element }) {
     byId('staff-entry-rows').replaceChildren(...entries.slice(-sheet.limit).reverse().map(entry =>
       cells([orderDateText(entry.orderDate), entry.name, quantityText(entry), money(entry.amount), entryAction(entry, unassigned, locked)])));
 
-    receipt.hidden = !sheet.record?.calculatedAt || sheet.pending.length > 0;
+    const showingReceipt = Boolean(sheet.record?.calculatedAt && !sheet.pending.length);
+    const editor = byId('staff-edit-list');
+    if (editor.dataset.receipt !== String(showingReceipt) || editor.dataset.supplier !== sheet.supplier) editor.open = unassigned || !showingReceipt;
+    editor.dataset.receipt = String(showingReceipt);
+    editor.dataset.supplier = sheet.supplier;
+    editor.hidden = !entries.length;
+    receipt.hidden = !showingReceipt;
     if (!receipt.hidden) {
       const result = staffReceipt(sheet.record.entries);
       byId('staff-receipt-date').textContent = staffMonthText(sheet.month) + ' · ' + staffSuppliers[sheet.supplier];
@@ -158,6 +164,7 @@ export function initStaffMeal({ byId, element }) {
         const result = await request(sheet, action);
         applyRecord(sheet, result.record);
         sheet.pending.shift();
+        persist(sheet);
         if (result.status !== 200) {
           sheet.invalid = true;
           sheet.message = result.status === 409
@@ -181,12 +188,21 @@ export function initStaffMeal({ byId, element }) {
     }
   }
 
+  function persist(sheet) {
+    const key = 'italyguksi.staff.' + sheet.month + '/' + sheet.supplier;
+    try {
+      if (sheet.pending.length || sheet.text) localStorage.setItem(key, JSON.stringify({ pending: sheet.pending, text: sheet.text }));
+      else localStorage.removeItem(key);
+    } catch { byId('local-storage-note').hidden = false; byId('local-storage-note').textContent = '이 기기에 직원식 초안을 저장할 공간이 없습니다.'; }
+  }
+
   function enqueue(action) {
     if (!active || disabled(active)) return;
     active.version += 1;
     active.message = '';
     active.invalid = false;
     active.pending.push({ ...action, id: crypto.randomUUID() });
+    persist(active);
     render(active);
     drain(active);
   }
@@ -199,11 +215,15 @@ export function initStaffMeal({ byId, element }) {
     let sheet = sheets.get(key);
     if (!sheet) {
       sheet = { month, supplier, record: null, pending: [], text: '', version: 0, limit: pageSize, nameLimit: suggestionPage };
+      try {
+        const saved = JSON.parse(localStorage.getItem('italyguksi.staff.' + key));
+        if (saved) { sheet.pending = saved.pending || []; sheet.text = saved.text || ''; }
+      } catch {}
       sheets.set(key, sheet);
     }
     if (active !== sheet) input.value = sheet.text;
     active = sheet;
-    if (sheet.pending.length) {
+    if (sheet.record && sheet.pending.length) {
       render(sheet);
       return drain(sheet);
     }
@@ -214,7 +234,7 @@ export function initStaffMeal({ byId, element }) {
     render(sheet);
     try {
       const result = await request(sheet);
-      if (version === sheet.version) applyRecord(sheet, result.record);
+      if (version === sheet.version) { applyRecord(sheet, result.record); if (sheet.pending.length) drain(sheet); }
     } catch {
       if (version === sheet.version) {
         sheet.failed = true;
@@ -236,7 +256,7 @@ export function initStaffMeal({ byId, element }) {
     render(active);
   });
 
-  input.addEventListener('input', () => { if (active) active.text = input.value; });
+  input.addEventListener('input', () => { if (active) { active.text = input.value; persist(active); } });
   input.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();

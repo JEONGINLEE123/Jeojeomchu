@@ -87,13 +87,13 @@ export function updateDailySalesAmounts(text, fields) {
 
 export function summarizeEvent(entries) {
   const valid = entries.filter(entry => entry.name?.trim() || ['teams', 'guests', 'naver', 'google', 'map', 'friend'].some(key => digits(entry[key]) !== ''));
-  const count = key => valid.reduce((total, entry) => total + number(entry[key]), 0);
+  const count = key => sum(valid.map(entry => entry[key]));
   return {
     teams: count('teams'), guests: count('guests'),
     naver: count('naver'), google: count('google'), map: count('map'), friend: count('friend'),
-    lines: valid.map(entry => '-' + (entry.name?.trim() || '담당자 미입력') + ' ' + number(entry.teams) +
-      '건(' + number(entry.guests) + '명 N-' + number(entry.naver) + ' / G-' + number(entry.google) +
-      ' / K맵-' + number(entry.map) + ' / 카친-' + number(entry.friend) + ')'),
+    lines: valid.map(entry => '-' + (entry.name?.trim() || '담당자 미입력') + ' ' + digits(entry.teams) +
+      '건(' + digits(entry.guests) + '명 N-' + digits(entry.naver) + ' / G-' + digits(entry.google) +
+      ' / K맵-' + digits(entry.map) + ' / 카친-' + digits(entry.friend) + ')'),
   };
 }
 
@@ -109,7 +109,7 @@ export function formatReports(date, draft) {
   const visitGuests = amount(f.visitGuests) ?? total.guests;
   const event = [
     '■ ' + (year % 100) + '년 ' + month + '월 ' + day + '일 뽑기 이벤트 현황',
-    '방문팀수 / 방문인원수 : ' + number(visitTeams) + '팀/' + number(visitGuests) + '명',
+    '방문팀수 / 방문인원수 : ' + digits(visitTeams) + '팀/' + digits(visitGuests) + '명',
     '참여팀수 / 참여인원수 : ' + s.teams + '팀/' + s.guests + '명',
     '(네이버 ' + s.naver + ' 구글 ' + s.google + ' 카맵 ' + s.map + ' 카친 ' + s.friend + ')',
     ...(s.lines.length ? ['', ...s.lines] : []),
@@ -153,10 +153,10 @@ export function formatReports(date, draft) {
       '',
       ...event,
       '',
-      '-중국손님 ' + number(f.chinaTeams) + '팀 ' + number(f.chinaGuests) + '명',
-      '-일본손님 ' + number(f.japanTeams) + '팀 ' + number(f.japanGuests) + '명',
-      '-서양손님 ' + number(f.westTeams) + '팀 ' + number(f.westGuests) + '명',
-      '-체험단팀 ' + number(f.reviewTeams) + '팀 ' + number(f.reviewGuests) + '명',
+      '-중국손님 ' + digits(f.chinaTeams) + '팀 ' + digits(f.chinaGuests) + '명',
+      '-일본손님 ' + digits(f.japanTeams) + '팀 ' + digits(f.japanGuests) + '명',
+      '-서양손님 ' + digits(f.westTeams) + '팀 ' + digits(f.westGuests) + '명',
+      '-체험단팀 ' + digits(f.reviewTeams) + '팀 ' + digits(f.reviewGuests) + '명',
       '',
       '■ 근무일지',
       '[직원]',

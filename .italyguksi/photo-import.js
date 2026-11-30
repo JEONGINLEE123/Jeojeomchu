@@ -60,7 +60,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const rotate = byId('photo-rotate');
   const read = byId('photo-read');
   const apply = byId('photo-apply');
-  const selectChanges = byId('photo-select-changes');
   const status = byId('photo-status');
   const list = byId('photo-results');
   const format = new Intl.NumberFormat('ko-KR');
@@ -71,7 +70,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
     list.hidden = true;
     apply.hidden = true;
     apply.textContent = '선택한 값 적용';
-    selectChanges.hidden = true;
   }
 
   function reset() {
@@ -90,8 +88,19 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   function open({ mode, period, values, canReplace, onApply }) {
     reset();
-    active = { mode, period, values, canReplace, onApply, turns: 0 };
-    byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : '마감정산') + ' 사진 업로드';
+    const info = byId('photo-provider');
+    info.textContent = '판독 서비스를 확인하는 중입니다.';
+    const providerRequest = fetch('/italyguksi/sales/photo-provider').then(async response => {
+      if (!response.ok) throw new Error();
+      return (await response.json()).provider;
+    }).catch(() => null);
+    active = { mode, period, values, canReplace, onApply, turns: 0, providerRequest };
+    providerRequest.then(provider => {
+      if (active?.providerRequest !== providerRequest) return;
+      info.textContent = provider === 'gemini' ? 'Gemini로 사진을 읽습니다.' : provider === 'claude' ?
+        '현재 판독 서비스는 Claude입니다. 사진 읽기를 누르면 전송됩니다.' : '판독 서비스 연결을 확인해 주세요.';
+    });
+    byId('photo-title').textContent = (mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심매출' : '마감정산') + ' 사진 업로드';
     byId('photo-period').textContent = '입력 대상 ' + period;
     dialog.showModal();
   }
@@ -104,7 +113,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   file.addEventListener('change', async () => {
     if (!active) return;
     active.controller?.abort();
-    const context = active = { ...active, image: null, sourceFile: null, turns: 0, controller: null };
+    const context = active = { ...active, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
     const selected = file.files[0];
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
@@ -133,6 +142,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   rotate.addEventListener('click', () => {
     active.turns = (active.turns + 3) % 4;
+    active.cropSource = null;
     clearResults();
     feedback(status, '');
     redraw();
@@ -141,7 +151,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const textValue = value => isBlank(value) ? '' : String(value).trim();
   const display = (value, type) => type === 'text' ? value : format.format(Number(value));
 
-  function showResults(context, { period, fields }) {
+  function showResults(context, { period, fields, evidence = {} }) {
     clearResults();
     if (!matchesPeriod(period, context.period)) {
       feedback(status, '사진에 표시된 기간(' + period + ')이 입력 대상(' + context.period + ')과 다릅니다.', true);
@@ -149,9 +159,12 @@ export function initClosingPhoto({ byId, element, feedback }) {
     }
     const current = context.values();
     if (!current) return;
-    context.result = { period, fields };
+    context.result = { period, fields, evidence };
     const rows = [];
     context.proposed = new Map();
+    const spicy = 'pasta-jangjorim-spicy', mild = 'pasta-jangjorim-mild';
+    const swapped = !isBlank(current[spicy]) && !isBlank(current[mild]) && current[spicy] !== current[mild] &&
+      fields?.[spicy] === String(current[mild]) && fields?.[mild] === String(current[spicy]);
     let unchanged = 0;
     let protectedCount = 0;
     let fills = 0;
@@ -180,6 +193,23 @@ export function initClosingPhoto({ byId, element, feedback }) {
       const comparison = element('span', 'photo-comparison');
       if (before) comparison.append(element('small', '', '기존 ' + (previous === null ? before : display(previous, type))));
       comparison.append(element('strong', '', (before ? '새 값 ' : '') + display(value, type)));
+      if (swapped && (key === spicy || key === mild)) comparison.append(element('small', '', '두 옵션의 수량이 서로 바뀌었습니다. 원본 확인 필요'));
+      const source = evidence[key];
+      if (source?.label) comparison.append(element('small', '', '읽은 원문 · ' + source.label));
+      if (source?.box) {
+        const [top, left, bottom, right] = source.box;
+        if (!context.cropSource) {
+          context.cropSource = document.createElement('canvas');
+          drawOriented(context.cropSource, context.image, context.turns, 3200);
+        }
+        const sourceCanvas = context.cropSource;
+        const crop = element('canvas', 'photo-row-crop');
+        const w = (right - left) * sourceCanvas.width / 1000, h = (bottom - top) * sourceCanvas.height / 1000;
+        [crop.width, crop.height] = size(w, h, 850);
+        crop.getContext('2d').drawImage(sourceCanvas, left * sourceCanvas.width / 1000, top * sourceCanvas.height / 1000, w, h, 0, 0, crop.width, crop.height);
+        crop.setAttribute('aria-label', '영수증 원본 행');
+        comparison.append(crop);
+      }
       row.append(checked, element('span', '', label), comparison);
       rows.push(row);
     }
@@ -196,7 +226,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
     list.replaceChildren(...rows);
     list.hidden = apply.hidden = false;
     apply.disabled = !fills;
-    selectChanges.hidden = !changes;
     feedback(status, [fills && '빈칸 ' + fills + '개', changes && '변경 ' + changes + '개', unchanged && '같은 값 ' + unchanged + '개',
       protectedCount && '저장·계산된 값 ' + protectedCount + '개 제외'].filter(Boolean).join(' · ') +
       (changes ? '. 교체할 값을 선택해 주세요.' : '. 확인 후 적용하세요.'));
@@ -210,9 +239,12 @@ export function initClosingPhoto({ byId, element, feedback }) {
     clearResults();
     feedback(status, '사진을 읽고 있습니다.');
     try {
+      const provider = await context.providerRequest;
+      if (active !== context) return;
+      if (!provider) throw new Error('Photo service unavailable');
       const response = await fetch('/italyguksi/sales/photo/' + context.mode, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-        body: JSON.stringify({ images: prepareImages(context.image, context.turns) }),
+        body: JSON.stringify({ provider, images: prepareImages(context.image, context.turns) }),
       });
       if (active !== context) return;
       if (response.status === 401) {
@@ -233,12 +265,6 @@ export function initClosingPhoto({ byId, element, feedback }) {
   });
 
   list.addEventListener('change', () => {
-    apply.disabled = !list.querySelector('input:checked');
-  });
-  selectChanges.addEventListener('click', () => {
-    for (const input of list.querySelectorAll('input')) {
-      if (active.proposed.get(input.value).before) input.checked = true;
-    }
     apply.disabled = !list.querySelector('input:checked');
   });
   apply.addEventListener('click', () => {

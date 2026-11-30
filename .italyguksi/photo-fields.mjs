@@ -22,7 +22,7 @@ const closingFields = [
 
 const monthlyFields = [...monthlySalesFields, ...monthlyMenu.flatMap(([, items]) => items)];
 
-export const photoFields = { closing: closingFields, monthly: monthlyFields };
+export const photoFields = { closing: closingFields, monthly: monthlyFields, lunch: closingFields.slice(0, 3) };
 export const photoMoney = monthlySalesFields.map(([key]) => key);
 
 export function isBlank(value) {

@@ -1,6 +1,6 @@
 const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
-const { isDay, orderFrom, readOrders, saveOrder } = require('./order-history');
+const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
 const { validDate, readDay, latestClosing, readMonthly, saveMonthly, saveReport } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
@@ -10,7 +10,6 @@ const router = express.Router();
 const base = '/italyguksi';
 const password = process.env.ITALYGUKSI_PASSWORD;
 const sessionKey = process.env.ITALYGUKSI_SESSION_KEY;
-const example = process.env.ITALYGUKSI_EXAMPLE;
 const cookieName = 'italyguksi_session';
 const sessionLifetime = 12 * 60 * 60 * 1000;
 const attemptWindow = 10 * 60 * 1000;
@@ -121,6 +120,7 @@ router.get('/monthly.js', (_req, res) => page(res, 'monthly.js'));
 router.get('/monthly-model.mjs', (_req, res) => page(res.type('js'), 'monthly-model.mjs'));
 router.get('/photo-fields.mjs', (_req, res) => page(res.type('js'), 'photo-fields.mjs'));
 router.get('/photo-import.js', (_req, res) => page(res, 'photo-import.js'));
+router.get('/sales/photo-provider', (_req, res) => res.json({ provider: process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : null }));
 router.post('/sales/photo/:mode', express.json({ limit: '6mb' }), async (req, res) => {
   try {
     const { status, record } = await readClosingPhoto(req.params.mode, req.body);
@@ -219,9 +219,10 @@ router.route('/order-workspace/:day')
       return res.sendStatus(503);
     }
   });
+// Installed clients used this endpoint recently.
 router.post('/example', (_req, res) => {
-  if (!example) return res.sendStatus(404);
-  return res.type('json').send(example);
+  const example = process.env.ITALYGUKSI_EXAMPLE;
+  return example ? res.type('json').send(example) : res.sendStatus(404);
 });
 router.post('/orders/read', async (_req, res) => {
   try {
@@ -231,15 +232,12 @@ router.post('/orders/read', async (_req, res) => {
     return res.sendStatus(503);
   }
 });
-router.post('/orders', express.json({ limit: '160kb' }), async (req, res) => {
-  const order = orderFrom(req.body);
-  if (!order) return res.sendStatus(400);
+router.get('/orders/history', async (req, res) => {
   try {
-    return res.json(await saveOrder(order));
-  } catch (error) {
-    console.error('[ITALYGUKSI] Cannot save order:', error.message);
-    return res.sendStatus(503);
-  }
+    const rows = (await readOrders()).sort((a, b) => b.date.localeCompare(a.date) || b.savedAt.localeCompare(a.savedAt) || b.id.localeCompare(a.id));
+    const cursor = typeof req.query.after === 'string' ? rows.findIndex(row => row.id === req.query.after) + 1 : 0;
+    res.json({ records: rows.slice(cursor, cursor + 20), total: rows.length });
+  } catch { res.sendStatus(503); }
 });
 router.use((_req, res) => res.sendStatus(404));
 

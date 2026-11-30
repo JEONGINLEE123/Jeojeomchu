@@ -51,7 +51,7 @@ input:not([type="checkbox"]), textarea {
 textarea { display: block; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 input[data-calculated]::placeholder { color: var(--deep); font-weight: 700; opacity: 1; }
-#lunch-averages:empty, #staff-live-total:empty, #monthly-quantity-total:empty { display: none; }
+#staff-live-total:empty, #monthly-quantity-total:empty { display: none; }
 input[aria-invalid="true"] { border-color: var(--error); }
 .primary, .quiet, .danger {
   display: inline-flex;
@@ -501,3 +501,10 @@ dialog form { display: grid; gap: 9px; }
 @media (prefers-reduced-motion: reduce) {
   .primary, .quiet, .danger { transition: none; }
 }
+
+[data-section="shifts"] .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+label[data-auto-label]::after { content: '자동'; color: var(--deep); font-size: .72rem; margin-inline-start: .3em; }
+.monthly-row[data-auto-label]::after { content: none; }
+.monthly-row[data-auto-label] > span::after { content: '자동'; margin-left: .4em; color: var(--deep); font-size: .72rem; }
+.photo-row-crop { width: 100%; max-width: 260px; height: auto; display: block; }
+#staff-edit-list { margin-block: 12px; }

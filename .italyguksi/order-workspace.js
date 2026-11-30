@@ -34,7 +34,22 @@ function snapshot(workspace, orders, day) {
       } else if (saved) items[item.id] = saved;
     }
   }
-  return { catalog: workspace.catalog, items, latestOrder: orders.at(-1)?.id || null };
+  const byId = new Map(), byName = new Map();
+  for (const order of orders) {
+    for (const item of order.items) {
+      const key = nameKey(item.category, item.name);
+      if ((byId.get(item.id) || '') < order.date) byId.set(item.id, order.date);
+      if ((byName.get(key) || '') < order.date) byName.set(key, order.date);
+    }
+  }
+  const lastOrders = {};
+  for (const [category, products] of Object.entries(workspace.catalog)) {
+    for (const item of products) {
+      const a = byId.get(item.id) || '', b = byName.get(nameKey(category, item.name)) || '';
+      if (a || b) lastOrders[item.id] = a > b ? a : b;
+    }
+  }
+  return { catalog: workspace.catalog, items, lastOrders, latestOrder: orders.at(-1)?.id || null };
 }
 
 function importLegacy(workspace, orders, payload) {
@@ -77,13 +92,6 @@ function updateCatalog(workspace, body) {
   if (!categories.includes(body.category)) return 400;
   const products = workspace.catalog[body.category] ||= [];
   const keyFor = name => nameKey(body.category, name);
-  if (body.action === 'reorder') {
-    const byId = new Map(products.map(item => [item.id, item]));
-    if (!Array.isArray(body.ids) || body.ids.length !== byId.size ||
-        new Set(body.ids).size !== byId.size || !body.ids.every(id => byId.has(id))) return 409;
-    workspace.catalog[body.category] = body.ids.map(id => byId.get(id));
-    return 200;
-  }
   if (!validId(body.id)) return 400;
   const existing = products.find(item => item.id === body.id);
   const name = itemName(body.name);
@@ -125,6 +133,8 @@ function updateDraft(workspace, orders, day, body) {
     return 200;
   }
   if (typeof body.quantity !== 'string' || body.quantity.length > 40) return 400;
+  const previous = hasDraft ? current.quantity : '';
+  if (body.quantity !== previous && (body.previous ?? '') !== previous) return 409;
   draft[item.id] = { quantity: body.quantity, orderId };
   return 200;
 }
@@ -153,9 +163,19 @@ async function finish(workspace, orders, day, payload) {
   return { status: 200, completed };
 }
 
+const snapshots = new Map();
+let workspaceRevision = 0;
 async function readOrderWorkspace(day) {
+  const cached = snapshots.get(day);
+  if (cached?.revision === workspaceRevision) return cached.data;
+  const revision = workspaceRevision;
   const [workspace, orders] = await Promise.all([readWorkspace(), readOrders()]);
-  return snapshot(workspace, orders, day);
+  const data = snapshot(workspace, orders, day);
+  if (revision === workspaceRevision) {
+    if (snapshots.size >= 16) snapshots.delete(snapshots.keys().next().value);
+    snapshots.set(day, { data, revision });
+  }
+  return data;
 }
 
 function changeOrderWorkspace(day, body) {
@@ -163,13 +183,14 @@ function changeOrderWorkspace(day, body) {
     const [workspace, orders] = await Promise.all([readWorkspace(), readOrders()]);
     if (body.action === 'finish') {
       const result = await finish(workspace, orders, day, body.order);
+      if (result.status === 200) workspaceRevision++;
       return { ...result, workspace: snapshot(workspace, orders, day) };
     }
     let status = 200;
     if (body.action === 'import') importLegacy(workspace, orders, body);
     else if (body.action === 'draft' || body.action === 'reopen') status = updateDraft(workspace, orders, day, body);
     else status = updateCatalog(workspace, body);
-    if (status === 200) await writeData(file, workspace);
+    if (status === 200) { await writeData(file, workspace); workspaceRevision++; }
     return { status, workspace: snapshot(workspace, orders, day) };
   });
   writes = write.catch(() => {});

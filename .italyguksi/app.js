@@ -1,10 +1,10 @@
 import { accumulatedSales, digits, dinnerDifference, formatLunch, formatReports, summarizeEvent, totals, updateDailySalesAmounts } from './reports.js';
-import { amount, showCalculatedAmount } from './sales-calculation.mjs';
+import { paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
 import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
-import { initStaffMeal } from './staff-meal.js';
-import { initMonthlyClosing } from './monthly.js';
-import { initClosingPhoto } from './photo-import.js';
+
+
+
 import { isBlank } from './photo-fields.mjs';
 import { initBandShare } from './band-share.js';
 
@@ -58,9 +58,25 @@ const orders = initOrders({
   },
 });
 
-const staffMeal = initStaffMeal({ byId, element });
-const closingPhoto = initClosingPhoto({ byId, element, feedback });
-const monthly = initMonthlyClosing({ byId, element, feedback, today, drafts: state.monthlyDrafts ||= {}, save, closingPhoto });
+let staffMeal;
+async function openStaff() {
+  try {
+    const { initStaffMeal } = await import('./staff-meal.js');
+    if (view !== 'staff') return;
+    staffMeal ||= initStaffMeal({ byId, element });
+    await staffMeal.open(date);
+  } catch { feedback(byId('staff-status'), '직원식 발주를 열지 못했습니다. 탭을 다시 눌러 주세요.', true); }
+}
+let photoDialog;
+const closingPhoto = { async open(options) {
+  try {
+    const { initClosingPhoto } = await import('./photo-import.js');
+    if (!options.values()) return;
+    photoDialog ||= initClosingPhoto({ byId, element, feedback });
+    photoDialog.open(options);
+  } catch { window.alert('사진 판독 화면을 열지 못했습니다. 연결을 확인해 주세요.'); }
+} };
+let monthly;
 const isOrderView = value => value === 'orders' || value === 'search';
 
 function switchView(next) {
@@ -87,8 +103,12 @@ function switchView(next) {
     orders.render(next);
     orders.refresh(true);
   }
-  if (next === 'staff') staffMeal.open(date);
-  if (next === 'monthly') monthly.open();
+  if (next === 'staff') openStaff();
+  if (next === 'monthly') import('./monthly.js').then(({ initMonthlyClosing }) => {
+    if (view !== 'monthly') return;
+    monthly ||= initMonthlyClosing({ byId, element, feedback, today, drafts: state.monthlyDrafts ||= {}, save, closingPhoto });
+    monthly.open();
+  }).catch(() => feedback(byId('monthly-status'), '월말정산을 열지 못했습니다. 탭을 다시 눌러 주세요.', true));
   if (next === 'history') orders.load();
   if (scrolled) (ordering ? orderNote : byId(next)).scrollIntoView({ block: 'start' });
 }
@@ -107,7 +127,7 @@ function selectDate(next, refresh = true) {
     orders.render();
     orders.refresh(true);
   }
-  if (view === 'staff') staffMeal.open(date);
+  if (view === 'staff') openStaff();
   if (view === 'lunch' || view === 'closing') renderSalesView(refresh);
 }
 
@@ -134,6 +154,17 @@ let report = 'sales';
 let savingLunch = false;
 let savingClosing = false;
 const salesByDate = new Map();
+function restoreClosing(day, record) {
+  const stored = record.closing;
+  const draft = structuredClone(stored.draft);
+  if (formatReports(day, { ...draft, fields: { ...draft.fields, ...record.lunch?.fields } }).closing !== stored.report) {
+    draft.edits.closing = stored.report;
+  }
+  draft.version = stored.savedAt;
+  state.closing[day] = draft;
+  save();
+}
+
 const salesReads = new Map();
 const lunchStatus = byId('lunch-status');
 const lunchReport = byId('lunch-report');
@@ -178,10 +209,17 @@ async function refreshSales(day) {
   try {
     const { record } = await requestSales(day);
     if (salesReads.get(day) !== token) return;
+    const local = state.closing[day];
+    let restored = false;
+    if (record?.closing && (!local || draftSignature(local) === '[[],[],[]]' ||
+        (local.version !== record.closing.savedAt && draftSignature(local) === draftSignature(record.closing.draft)))) {
+      restoreClosing(day, record);
+      restored = true;
+    }
     salesByDate.set(day, record);
     salesReads.delete(day);
-    if (day === date && view === 'lunch') renderLunch();
-    if (day === date && view === 'closing') updateClosing();
+    if (day === date && view === 'lunch' && !savingLunch) renderLunch();
+    if (day === date && view === 'closing') restored ? renderClosing() : updateClosing();
   } catch {
     if (salesReads.get(day) !== token) return;
     salesReads.delete(day);
@@ -191,12 +229,6 @@ async function refreshSales(day) {
 }
 
 function updateLunchPreview(values) {
-  const sales = amount(values.lunchSales);
-  const averages = [['lunchTables', '테이블당'], ['lunchGuests', '고객 1인당']].flatMap(([key, label]) => {
-    const count = amount(values[key]);
-    return sales !== null && count > 0 ? [label + ' ' + numberFormat.format(Math.round(sales / count)) + '원'] : [];
-  });
-  byId('lunch-averages').textContent = averages.join(' · ');
   lunchReport.value = formatLunch(date, values);
   lunchBand.refresh();
 }
@@ -216,6 +248,10 @@ for (const key of lunchKeys) {
     const input = event.currentTarget;
     input.value = digits(input.value);
     const fields = state.lunchDrafts[date] ||= {};
+    if (!Object.hasOwn(fields, 'version')) {
+      fields.version = salesByDate.get(date)?.lunch?.savedAt || null;
+      fields.base = { ...salesByDate.get(date)?.lunch?.fields };
+    }
     fields[key] = input.value;
     save();
     updateLunchPreview(Object.fromEntries(lunchKeys.map(name => [name, byId(name).value])));
@@ -230,20 +266,40 @@ byId('lunch-form').addEventListener('submit', async event => {
   const local = state.lunchDrafts[day];
   const fields = Object.fromEntries(lunchKeys.map(key => [key, byId(key).value]));
   const text = formatLunch(day, fields);
-  const bandDraft = lunchBand.snapshot(text);
+  let bandDraft = lunchBand.snapshot(text);
   savingLunch = true;
   saveLunch.disabled = true;
   for (const key of lunchKeys) byId(key).readOnly = true;
   feedback(lunchStatus, '점심 매출을 저장하는 중입니다.');
-  const clipboard = copyText(text);
+  let clipboard = copyText(text);
   let stored = false;
   try {
-    const { record } = await requestSales(day + '/lunch', { fields });
+    const version = local && Object.hasOwn(local, 'version') ? local.version : salesByDate.get(day)?.lunch?.savedAt || null;
+    const { record, status: code } = await requestSales(day + '/lunch', { fields, version, base: local?.base, edited: lunchKeys.filter(key => !local || Object.hasOwn(local, key)) });
+    if (code === 409) {
+      const labels = ['매출액', '테이블 수', '고객 수'];
+      const differences = lunchKeys.flatMap((key, i) => fields[key] === record.lunch.fields[key] ? [] :
+        [labels[i] + '  서버 ' + record.lunch.fields[key] + ' / 내 입력 ' + fields[key]]);
+      if (day === date && window.confirm('다른 기기에서 점심을 수정했습니다.\n' + differences.join('\n') + '\n내 입력으로 다시 저장할까요?')) {
+        state.lunchDrafts[day] = { ...record.lunch.fields, ...Object.fromEntries(lunchKeys.filter(key => !local || Object.hasOwn(local, key)).map(key => [key, fields[key]])), version: record.lunch.savedAt, base: record.lunch.fields };
+      } else if (day === date) delete state.lunchDrafts[day];
+      salesByDate.set(day, record);
+      save();
+      savingLunch = false;
+      for (const key of lunchKeys) byId(key).readOnly = false;
+      renderLunch();
+      feedback(lunchStatus, '수치를 확인한 뒤 저장해 주세요.', true);
+      return;
+    }
     salesReads.delete(day);
     salesByDate.set(day, record);
     if (state.lunchDrafts[day] === local) delete state.lunchDrafts[day];
     save();
     stored = true;
+    const merged = formatLunch(day, record.lunch.fields);
+    if (merged !== text && day === date && view === 'lunch') {
+      renderLunch(); clipboard = copyText(merged); bandDraft = lunchBand.snapshot(merged);
+    }
   } catch {
     // The clipboard result is reported separately from the server result.
   }
@@ -562,6 +618,7 @@ function updateClosing() {
     'gross', 'net', 'discount', 'card', 'cash', 'easyPay', 'visitTeams', 'visitGuests']) {
     showCalculatedAmount(byId(key), current.fields[key], autofill[key]);
   }
+  byId('closing-difference').textContent = paymentWarning(total);
   const s = summarizeEvent(current.entries);
   updateLunchSummary();
   const shiftSummary = [[total.sales, '원'], [total.tables, '테이블'], [total.guests, '명']]
@@ -571,6 +628,23 @@ function updateClosing() {
   byId('event-totals').textContent = '참여 합계 ' + s.teams + '팀 · ' + s.guests + '명';
   updateReport();
 }
+
+byId('lunch-photo-open').addEventListener('click', () => {
+  const day = date;
+  closingPhoto.open({
+    mode: 'lunch', period: day,
+    values: () => day === date && view === 'lunch' ? Object.fromEntries(lunchKeys.map(key => [key, byId(key).value])) : null,
+    onApply(values, file) {
+      for (const [key, value] of Object.entries(values)) {
+        const input = byId(key);
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      }
+      if (file) lunchBand.setReadPhoto(day, file);
+      feedback(lunchStatus, '점심 사진을 반영했습니다. 수치를 확인하고 저장하세요.');
+    },
+  });
+});
 
 byId('closing-photo-open').addEventListener('click', () => {
   const day = date;
@@ -629,7 +703,7 @@ function updateReport() {
 }
 
 function closingCopyBlocked(fields) {
-  return (report === 'closing' && date > today()) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
+  return (report === 'closing' && (date > today() || draftSignature(draft()) === '[[],[],[]]')) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
 }
 
 function selectReport(next) {
@@ -646,6 +720,7 @@ document.querySelectorAll('[data-report]').forEach(button => {
 
 reportText.addEventListener('input', () => {
   draft().edits[report] = reportText.value;
+  byId('copy-report').disabled = savingClosing || closingCopyBlocked(reportDraft().fields);
   byId('regenerate').hidden = false;
   byId('report-note').textContent = '직접 수정한 문안입니다. 입력값을 반영하려면 다시 만들기를 누르세요.';
   byId('copy-status').textContent = '';
@@ -691,12 +766,17 @@ byId('copy-report').addEventListener('click', async event => {
         report: text,
         draft: reportDraft(),
         lunchVersion: before.lunch?.savedAt || null,
-        closingVersion: before.closing?.savedAt || null,
+        closingVersion: draft().version || null,
       });
       salesReads.delete(day);
       salesByDate.set(day, record);
+      if (code === 422) {
+        feedback(status, '기존 정산 수치가 모두 비워져 있어 저장할 수 없습니다.', true);
+        return;
+      }
       conflict = code === 409;
       saved = !conflict;
+      if (saved) { state.closing[day].version = record.closing.savedAt; save(); }
     } catch {
       // A failed server save can be retried without changing the draft.
     } finally {
@@ -707,6 +787,11 @@ byId('copy-report').addEventListener('click', async event => {
   const copied = await clipboard;
   if (view !== 'closing' || day !== date || kind !== report) return;
   if (conflict) {
+    const current = salesByDate.get(day);
+    if (current.closing && window.confirm('다른 마감 저장본이 있습니다. 이 기기의 초안을 서버 기록으로 바꿔 확인할까요?')) {
+      restoreClosing(day, current);
+      renderClosing();
+    }
     updateClosing();
     feedback(status, '다른 기기에서 점심 매출 또는 마감정산을 저장했습니다. 최신 수치와 문안을 확인하고 다시 눌러 주세요.', true);
     return;
@@ -754,7 +839,7 @@ byId('latest-closing').addEventListener('click', async event => {
     if (Object.hasOwn(edits, 'closing') || record.closing.report !== formatReports(record.date, effective).closing) {
       edits.closing = record.closing.report;
     }
-    state.closing[record.date] = { ...savedDraft, edits };
+    state.closing[record.date] = { ...savedDraft, edits, version: record.closing.savedAt };
     salesReads.delete(record.date);
     salesByDate.set(record.date, record);
     selectDate(record.date, false);
@@ -773,4 +858,3 @@ document.addEventListener('visibilitychange', () => {
 
 orders.render();
 orders.refresh(true);
-orders.load();

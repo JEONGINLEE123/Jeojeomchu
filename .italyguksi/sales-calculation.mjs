@@ -42,4 +42,17 @@ export function showCalculatedAmount(input, entered, calculated) {
   const value = amount(entered) === null ? amount(calculated) : null;
   input.placeholder = value === null ? '' : numberFormat.format(value);
   input.toggleAttribute('data-calculated', value !== null);
+  const label = input.labels?.[0];
+  if (label) label.toggleAttribute('data-auto-label', value !== null);
+}
+
+export function paymentWarning(values, easyPay = 'easyPay') {
+  const messages = [];
+  for (const [total, parts, label] of [['net', ['card', 'cash', easyPay], '순매출과 결제 합계'], ['gross', ['net', 'discount'], '총매출과 순매출·할인 합계']]) {
+    const numbers = [total, ...parts].map(key => amount(values[key]));
+    if (numbers.includes(null)) continue;
+    const difference = numbers[0] - numbers.slice(1).reduce((sum, n) => sum + n, 0);
+    if (difference) messages.push(label + ' 차액 ' + numberFormat.format(difference) + '원');
+  }
+  return messages.join(' · ');
 }

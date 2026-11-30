@@ -111,6 +111,22 @@ function saveReport(day, type, body) {
     if (existing && Object.entries(data).every(([key, value]) => JSON.stringify(value) === JSON.stringify(existing[key]))) {
       return { status: 200, record: current };
     }
+    if (type === 'lunch' && existing && body.version !== existing.savedAt) {
+      const changed = body.edited;
+      if (!Array.isArray(changed) || !body.base || changed.some(key => !lunchKeys.includes(key) ||
+          (existing.fields[key] !== body.base[key] && existing.fields[key] !== data.fields[key]))) {
+        return { status: 409, record: current };
+      }
+      data.fields = { ...existing.fields, ...Object.fromEntries(changed.map(key => [key, data.fields[key]])) };
+    }
+    if (type === 'closing') {
+      const meaningful = Object.entries(data.draft.fields).some(([key, val]) => !lunchKeys.includes(key) && String(val).trim()) ||
+        data.draft.entries.some(entry => Object.values(entry).some(val => String(val).trim())) ||
+        Object.values(data.draft.edits).some(val => val.trim());
+      const hasFinancialData = fields => numberKeys.some(key => !lunchKeys.includes(key) && numeric(fields[key]) && String(fields[key]) !== '');
+      if (existing && hasFinancialData(existing.draft.fields) && !hasFinancialData(data.draft.fields)) return { status: 422, record: current };
+      if (!meaningful) return { status: 422, record: current };
+    }
     if (type === 'closing' && (body.lunchVersion !== (current.lunch?.savedAt || null) ||
         body.closingVersion !== (current.closing?.savedAt || null))) return { status: 409, record: current };
     const savedAt = new Date(Math.max(Date.now(), existing ? Date.parse(existing.savedAt) + 1 : 0)).toISOString();
