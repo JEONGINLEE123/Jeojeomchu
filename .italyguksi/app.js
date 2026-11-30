@@ -65,9 +65,8 @@ const isOrderView = value => value === 'orders' || value === 'search';
 
 function switchView(next) {
   const orderNote = byId('storage-note');
-  const workspaceHeading = byId('workspace-title');
-  const currentAnchor = orderNote.hidden ? workspaceHeading : orderNote;
-  const scrolled = currentAnchor.getBoundingClientRect().bottom < byId('task-menu').getBoundingClientRect().bottom;
+  const menu = byId('task-menu');
+  const scrolled = menu.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(menu).top) + 1;
   const ordering = isOrderView(next);
   const usesWorkDate = next !== 'history' && next !== 'monthly';
   view = next;
@@ -91,7 +90,7 @@ function switchView(next) {
   if (next === 'staff') staffMeal.open(date);
   if (next === 'monthly') monthly.open();
   if (next === 'history') orders.load();
-  if (scrolled) (ordering ? orderNote : workspaceHeading).scrollIntoView({ block: 'start' });
+  if (scrolled) (ordering ? orderNote : byId(next)).scrollIntoView({ block: 'start' });
 }
 
 function selectDate(next, refresh = true) {
