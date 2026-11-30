@@ -2,7 +2,7 @@ const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
-const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport, shareClosingDraft } = require('./sales-records');
+const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport, listClosingDrafts, readClosingDraft, shareClosingDraft, visibleSalesRecord } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
 const { photoProvider, readClosingPhoto } = require('./photo-reader');
 
@@ -221,14 +221,34 @@ router.get('/sales/:day', async (req, res) => {
     return res.sendStatus(503);
   }
 });
+router.get('/sales/:day/draft', async (req, res) => {
+  if (!isDay(req.params.day)) return res.sendStatus(400);
+  try {
+    return res.json(await listClosingDrafts(req.params.day));
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot list closing drafts:', error.message);
+    return res.sendStatus(503);
+  }
+});
+router.get('/sales/:day/draft/:name', async (req, res) => {
+  const { day, name } = req.params;
+  if (!isDay(day) || !/^\d{4}(?:-\d{2}){5}$/.test(name)) return res.sendStatus(400);
+  try {
+    const record = await readClosingDraft(day, name);
+    return res.status(record ? 200 : 404).json(record);
+  } catch (error) {
+    console.error('[ITALYGUKSI] Cannot read closing draft:', error.message);
+    return res.sendStatus(503);
+  }
+});
 router.put('/sales/:day/:type', express.json({ limit: '1mb' }), async (req, res) => {
   const { day, type } = req.params;
   if (!validDate(day) || !['lunch', 'closing', 'draft'].includes(type)) return res.sendStatus(400);
   try {
-    const { status, record } = type === 'draft'
+    const { status, record, savedDraft } = type === 'draft'
       ? await shareClosingDraft(day, req.body)
       : await saveReport(day, type, req.body);
-    return res.status(status).json(record || null);
+    return res.status(status).json(savedDraft ? { ...visibleSalesRecord(record), savedDraft } : visibleSalesRecord(record));
   } catch (error) {
     console.error('[ITALYGUKSI] Cannot save sales:', error.message);
     return res.sendStatus(503);

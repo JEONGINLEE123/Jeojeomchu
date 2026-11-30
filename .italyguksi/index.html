@@ -176,19 +176,12 @@
           <div class="closing-toolbar" role="group" aria-label="마감 작업">
             <button id="latest-closing" class="quiet" type="button" aria-label="최근 마감 불러오기">최근 마감</button>
             <button id="closing-photo-open" class="quiet" type="button" aria-label="사진으로 빈칸 채우기" aria-haspopup="dialog" hidden>사진 읽기</button>
-            <button id="toggle-closing-draft" class="quiet" type="button" aria-expanded="false" aria-controls="shared-closing-draft">공유 초안</button>
-            <a href="#copy-card" class="quiet copy-jump" aria-label="복사 문안 보기">문안 보기</a>
+            <button id="toggle-closing-draft" class="quiet" type="button" aria-haspopup="dialog" aria-controls="closing-draft-dialog">임시 저장</button>
           </div>
         </header>
         <p id="latest-closing-status" class="feedback" role="status"></p>
         <p id="closing-photo-status" class="feedback" role="status"></p>
-        <div id="shared-closing-draft" class="shared-closing-draft" hidden>
-          <div class="section-actions">
-            <button id="share-closing-draft" class="quiet" type="button">초안 공유</button>
-            <button id="load-closing-draft" class="quiet" type="button">공유 초안 불러오기</button>
-          </div>
-          <p id="shared-closing-status" class="feedback" role="status"></p>
-        </div>
+        <p id="closing-draft-message" class="feedback" role="status"></p>
         <div class="closing-layout">
           <div id="closing-fields" class="closing-fields"></div>
           <section class="copy-card" id="copy-card" aria-labelledby="copy-title">
@@ -230,7 +223,6 @@
               <label class="visually-hidden" for="monthly-month">정산 월</label>
               <select id="monthly-month"></select>
             </div>
-            <a class="copy-jump" href="#monthly-copy-card">문안 보기 ↓</a>
           </div>
         </header>
         <p id="monthly-photo-status" class="feedback" role="status"></p>
@@ -314,6 +306,20 @@
       <button class="quiet" value="cancel" autofocus>돌아가기</button>
       <button class="primary" value="confirm">발주완료</button>
     </form>
+  </dialog>
+  <dialog id="closing-draft-dialog" class="ops-dialog" aria-labelledby="closing-draft-title">
+    <h2 id="closing-draft-title">임시 저장</h2>
+    <p id="closing-draft-date" class="field-note"></p>
+    <fieldset id="closing-draft-list" class="closing-draft-list">
+      <legend class="visually-hidden">저장본 목록</legend>
+      <div id="closing-draft-options"></div>
+    </fieldset>
+    <p id="shared-closing-status" class="feedback" role="status"></p>
+    <div class="dialog-actions">
+      <form method="dialog"><button class="quiet" autofocus>닫기</button></form>
+      <button id="load-closing-draft" class="quiet" type="button" disabled>불러오기</button>
+      <button id="share-closing-draft" class="primary" type="button" disabled>새로 저장</button>
+    </div>
   </dialog>
   <dialog id="saved-closing-review" class="ops-dialog" aria-labelledby="saved-closing-title">
     <h2 id="saved-closing-title">최근 마감정산</h2>

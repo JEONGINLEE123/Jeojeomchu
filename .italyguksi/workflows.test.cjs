@@ -45,6 +45,7 @@ test('closing handoff stays separate, detects other editors and clears on final 
   assert.equal(first.record.closing, undefined);
   assert.equal(first.record.sharedDraft.draft.fields.lunchSales, undefined);
   assert.equal(first.record.sharedDraft.draft.editBases.closing, '기존 문안');
+  assert.match(first.record.sharedDraft.name, /^\d{4}(?:-\d{2}){5}$/);
   assert.deepEqual(await records.shareClosingDraft(day, body), first);
 
   const next = { ...draft, fields: { dinnerSales: '50000' } };
@@ -53,6 +54,10 @@ test('closing handoff stays separate, detects other editors and clears on final 
   assert.equal(updated.status, 200);
   const { sharedDraft } = await records.readDay(day);
   assert.equal(sharedDraft.draft.fields.dinnerSales, '50000');
+  assert.notEqual(sharedDraft.name, first.record.sharedDraft.name);
+  assert.deepEqual((await records.listClosingDrafts(day)).map(entry => entry.name), [sharedDraft.name, first.record.sharedDraft.name]);
+  assert.equal((await records.readClosingDraft(day, first.record.sharedDraft.name)).draft.fields.dinnerSales, '46000');
+  assert.equal((await records.readDay(day)).draftSaves, undefined);
   const final = { draft: { ...next, fields: { todaySales: '50000', yesterdaySales: '0' } }, report: '마감', lunchVersion: null, closingVersion: null };
   assert.equal((await records.saveReport(day, 'closing', final)).status, 409);
   assert.equal((await records.saveReport(day, 'closing', { ...final, sharedDraftVersion: first.record.sharedDraft.savedAt })).status, 409);
@@ -60,7 +65,42 @@ test('closing handoff stays separate, detects other editors and clears on final 
   assert.equal(completed.status, 200);
   assert.equal(completed.record.sharedDraft, undefined);
   assert.equal(completed.record.closing.report, '마감');
+  assert.equal((await records.listClosingDrafts(day)).length, 2);
   assert.equal((await records.shareClosingDraft(day, body)).status, 409);
+});
+
+test('an explicit new save can copy the same content while a request retry is idempotent', async () => {
+  await sandbox;
+  const day = '2026-11-18';
+  const draft = { fields: { todaySales: '123' }, entries: [], edits: {} };
+  const payload = { draft, closingVersion: null, version: null, requestId: randomUUID() };
+  const first = await records.shareClosingDraft(day, payload);
+  assert.equal(first.status, 200);
+  const second = await records.shareClosingDraft(day, { ...payload, version: first.record.sharedDraft.savedAt, requestId: randomUUID() });
+  assert.equal(second.status, 200);
+  const replay = await records.shareClosingDraft(day, payload);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.savedDraft.name, first.record.sharedDraft.name);
+  assert.equal(replay.record.sharedDraft.name, second.record.sharedDraft.name);
+  assert.equal((await records.listClosingDrafts(day)).length, 2);
+});
+
+test('a legacy temporary save retains its Seoul timestamp and stays in the list after closing', async () => {
+  const file = path.join(await sandbox, 'italyguksi-sales.json');
+  const entries = JSON.parse(await fs.readFile(file, 'utf8'));
+  const day = '2026-11-19';
+  const draft = { fields: { todaySales: '5000', yesterdaySales: '0' }, entries: [], edits: {} };
+  const savedAt = '2026-11-19T14:30:45.000Z';
+  entries[day] = { sharedDraft: { draft, savedAt, closingVersion: null } };
+  await fs.writeFile(file, JSON.stringify(entries));
+  const name = '2026-11-19-23-30-45';
+  assert.deepEqual(await records.listClosingDrafts(day), [{ name, savedAt }]);
+  assert.deepEqual((await records.readClosingDraft(day, name)).draft, draft);
+  const result = await records.saveReport(day, 'closing', { draft, report: '마감', sharedDraftVersion: savedAt,
+    closingVersion: null, lunchVersion: null });
+  assert.equal(result.status, 200);
+  assert.deepEqual(await records.listClosingDrafts(day), [{ name, savedAt }]);
+  assert.equal(await records.readClosingDraft('2026-11-18', name), null);
 });
 
 test('an empty closing never replaces a completed record', async () => {

@@ -24,7 +24,7 @@ function renderOverview() {
   if (!overview || overview.day !== today()) return;
   const { lunchAt, closingAt, draftAt, pendingOrders } = overview;
   const local = state.closing[overview.day];
-  const closing = draftAt ? '마감 공유 초안' : closingAt ? '마감 저장 ' + workTime.format(new Date(closingAt)) :
+  const closing = draftAt ? '마감 임시 저장' : closingAt ? '마감 저장 ' + workTime.format(new Date(closingAt)) :
     local && draftSignature(local) !== emptyClosing ? '마감 작성 중' : '마감 미작성';
   const text = [
     lunchAt ? '점심 저장 ' + workTime.format(new Date(lunchAt)) : '점심 미저장',
@@ -211,13 +211,15 @@ const shareClosingButton = byId('share-closing-draft');
 const loadClosingButton = byId('load-closing-draft');
 const sharedClosingStatus = byId('shared-closing-status');
 const closingDraftToggle = byId('toggle-closing-draft');
-const closingDraftPanel = byId('shared-closing-draft');
-closingDraftToggle.addEventListener('click', () => toggleClosingDraft(closingDraftPanel.hidden));
+const closingDraftDialog = byId('closing-draft-dialog');
+const closingDraftOptions = byId('closing-draft-options');
+let closingDraftSession;
 
-function toggleClosingDraft(open) {
-  closingDraftToggle.setAttribute('aria-expanded', String(open));
-  closingDraftPanel.hidden = !open;
+const draftDialogCurrent = session => closingDraftSession === session && closingDraftDialog.open && view === 'closing' && date === session.day;
+function selectedDraftName() {
+  return closingDraftOptions.querySelector('input:checked')?.value;
 }
+
 const salesByDate = new Map();
 function restoreClosing(day, record) {
   const stored = record.closing;
@@ -271,7 +273,8 @@ function feedback(node, message, error = false) {
 function renderSalesView(refresh = true) {
   if (view === 'lunch') renderLunch();
   else {
-    toggleClosingDraft(false);
+    if (closingDraftDialog.open) closingDraftDialog.close();
+    feedback(byId('closing-draft-message'), '');
     feedback(sharedClosingStatus, '');
     renderClosing();
   }
@@ -718,13 +721,12 @@ function updateLunchSummary() {
 }
 
 function updateSharedClosing() {
-  const record = salesByDate.get(date);
-  const shared = record?.sharedDraft;
-  const busy = sharingClosing || savingClosing || salesReads.has(date);
+  const busy = sharingClosing || savingClosing || salesReads.has(date) || closingDraftSession?.loading;
   if (sharingClosing && report === 'closing') byId('copy-report').disabled = true;
+  closingDraftToggle.disabled = savingClosing || sharingClosing || date > today();
   shareClosingButton.disabled = busy || date > today() || draftSignature(draft()) === emptyClosing;
-  loadClosingButton.disabled = busy || date > today();
-  loadClosingButton.textContent = shared ? '공유 초안 불러오기 · ' + workTime.format(new Date(shared.savedAt)) : '공유 초안 불러오기';
+  loadClosingButton.disabled = busy || !selectedDraftName();
+  byId('closing-draft-list').disabled = Boolean(busy);
 }
 
 function updateClosing() {
@@ -948,7 +950,7 @@ byId('copy-report').addEventListener('click', async event => {
   }
   const sharedVersion = before?.sharedDraft?.savedAt || null;
   if (final && sharedVersion && draft().sharedVersion !== sharedVersion &&
-      !window.confirm('다른 기기에서 공유한 마감 초안이 있습니다. 지금 화면의 내용으로 마감하고 공유 초안을 닫을까요?')) return;
+      !window.confirm('다른 기기에서 저장한 임시 저장본이 있습니다. 지금 화면의 내용으로 마감할까요?')) return;
   const bandDraft = kind !== 'event' ? closingBand.snapshot(text) : null;
   const completeCopy = final ? prepareSavedCopy() : null;
   let clipboard = final ? null : copyText(text);
@@ -1005,7 +1007,7 @@ byId('copy-report').addEventListener('click', async event => {
       renderClosing();
     }
     updateClosing();
-    feedback(status, draftConflict ? '다른 기기에서 공유 초안을 변경했습니다. 내용을 확인한 뒤 다시 눌러 주세요.' :
+    feedback(status, draftConflict ? '다른 기기에서 새 임시 저장본을 만들었습니다. 내용을 확인한 뒤 다시 눌러 주세요.' :
       '다른 기기에서 점심 매출 또는 마감정산을 저장했습니다. 최신 수치와 문안을 확인하고 다시 눌러 주세요.', true);
     return;
   }
@@ -1027,21 +1029,65 @@ function draftSignature(value) {
   return JSON.stringify([fields, value.entries.map(present).filter(entry => entry.length), present(value.edits)]);
 }
 
+async function renderDraftSaves(session, selectedAt) {
+  const { record } = await requestSales(session.day + '/draft');
+  if (!draftDialogCurrent(session)) return;
+  closingDraftOptions.replaceChildren(...record.map(({ name, savedAt }) => {
+    const row = element('label');
+    const input = element('input');
+    input.type = 'radio';
+    input.name = 'closing-draft-file';
+    input.value = name;
+    input.checked = savedAt === selectedAt;
+    row.append(input, element('span', '', name));
+    return row;
+  }));
+  byId('closing-draft-list').hidden = !record.length;
+  return record;
+}
+
+closingDraftToggle.addEventListener('click', async () => {
+  const session = closingDraftSession = { day: date, loading: true };
+  closingDraftOptions.replaceChildren();
+  byId('closing-draft-date').textContent = date + ' 업무일';
+  byId('closing-draft-list').hidden = true;
+  feedback(sharedClosingStatus, '저장 목록을 불러오는 중입니다.');
+  feedback(byId('closing-draft-message'), '');
+  closingDraftDialog.showModal();
+  updateSharedClosing();
+  try {
+    const items = await renderDraftSaves(session);
+    if (items) feedback(sharedClosingStatus, items.length ? '' : '이 날짜의 임시 저장본이 없습니다.');
+  } catch {
+    if (draftDialogCurrent(session)) feedback(sharedClosingStatus, '저장 목록을 불러오지 못했습니다.', true);
+  } finally {
+    session.loading = false;
+    if (draftDialogCurrent(session)) updateSharedClosing();
+  }
+});
+
+closingDraftDialog.addEventListener('close', () => {
+  if (closingDraftDialog.open) return;
+  closingDraftSession = null;
+  if (view === 'closing') updateSharedClosing();
+});
+closingDraftOptions.addEventListener('change', updateSharedClosing);
+
 shareClosingButton.addEventListener('click', async () => {
-  const day = date;
+  const session = closingDraftSession;
+  if (!session || !draftDialogCurrent(session) || shareClosingButton.disabled) return;
+  const { day } = session;
   const current = draft();
   const fingerprint = draftSignature(current);
-  if (sharingClosing || savingClosing || day > today() || fingerprint === emptyClosing) return;
-  const snapshot = structuredClone(current);
   const payload = {
-    draft: snapshot,
+    draft: structuredClone(current),
     version: current.sharedVersion || null,
     closingVersion: current.version || null,
+    requestId: crypto.randomUUID(),
   };
   sharingClosing = true;
   updateSharedClosing();
-  feedback(sharedClosingStatus, '공유 초안을 저장하는 중입니다.');
-  const stillEditing = () => date === day && view === 'closing';
+  feedback(sharedClosingStatus, '임시 저장 중입니다.');
   const receive = result => {
     if (!result.record) return;
     salesReads.delete(day);
@@ -1050,24 +1096,30 @@ shareClosingButton.addEventListener('click', async () => {
   try {
     let result = await requestSales(day + '/draft', payload);
     receive(result);
-    if (result.status === 409 && stillEditing() && draft() === current && draftSignature(current) === fingerprint &&
+    if (result.status === 409 && draftDialogCurrent(session) && draft() === current && draftSignature(current) === fingerprint &&
         payload.closingVersion === (result.record?.closing?.savedAt || null) &&
-        window.confirm('다른 기기에서 공유 초안을 저장했습니다. 이 기기의 입력으로 공유 초안을 교체할까요?')) {
+        window.confirm('다른 기기의 저장본이 있습니다. 지금 입력한 내용도 새로 임시 저장할까요?')) {
       result = await requestSales(day + '/draft', { ...payload, version: result.record.sharedDraft?.savedAt || null });
       receive(result);
     }
-    if (result.status === 200 && state.closing[day] === current) {
-      current.sharedVersion = result.record.sharedDraft.savedAt;
+    const saved = result.status === 200 ? result.record.savedDraft || result.record.sharedDraft : null;
+    if (saved && state.closing[day] === current) {
+      current.sharedVersion = saved.savedAt;
       save();
       refreshOverview();
     }
-    if (!stillEditing()) return;
-    const success = result.status === 200;
-    feedback(sharedClosingStatus, success ? '공유 초안을 저장했습니다. 다른 기기에서 이어서 작성할 수 있습니다.' :
-      result.status === 409 ? '공유 초안이나 마감 저장본이 바뀌었습니다. 최신 내용을 확인해 주세요.' :
-      '공유할 내용을 먼저 입력해 주세요.', !success);
+    if (!draftDialogCurrent(session)) return;
+    if (!saved) {
+      feedback(sharedClosingStatus, result.status === 409 ? '최근 저장본을 확인한 뒤 다시 시도해 주세요.' : '임시 저장할 내용을 입력해 주세요.', true);
+      return;
+    }
+    feedback(sharedClosingStatus, '서버에 임시 저장했습니다.');
+    try { await renderDraftSaves(session, saved.savedAt); }
+    catch {
+      if (draftDialogCurrent(session)) feedback(sharedClosingStatus, '임시 저장했습니다. 목록을 다시 열면 새 저장본을 볼 수 있습니다.');
+    }
   } catch {
-    if (stillEditing()) feedback(sharedClosingStatus, '초안을 공유하지 못했습니다. 다시 시도해 주세요.', true);
+    if (draftDialogCurrent(session)) feedback(sharedClosingStatus, '임시 저장하지 못했습니다. 다시 시도해 주세요.', true);
   } finally {
     sharingClosing = false;
     if (view === 'closing') {
@@ -1078,27 +1130,42 @@ shareClosingButton.addEventListener('click', async () => {
 });
 
 loadClosingButton.addEventListener('click', async () => {
-  const day = date;
-  const loaded = await refreshSales(day);
-  if (day !== date || view !== 'closing') return;
-  if (!loaded) {
-    feedback(sharedClosingStatus, '공유 초안을 확인하지 못했습니다. 다시 시도해 주세요.', true);
-    return;
+  const session = closingDraftSession;
+  const name = selectedDraftName();
+  if (!session || !name || !draftDialogCurrent(session) || loadClosingButton.disabled) return;
+  const { day } = session;
+  session.loading = true;
+  updateSharedClosing();
+  feedback(sharedClosingStatus, '임시 저장본을 불러오는 중입니다.');
+  try {
+    const [{ record: selected }, loaded] = await Promise.all([
+      requestSales(day + '/draft/' + encodeURIComponent(name)),
+      refreshSales(day),
+    ]);
+    if (!draftDialogCurrent(session)) return;
+    if (!loaded) throw new Error('Current closing not verified');
+    const latest = salesByDate.get(day);
+    const version = latest?.closing?.savedAt || null;
+    const local = draftSignature(draft());
+    const replaced = local !== emptyClosing && local !== draftSignature(selected.draft);
+    const finalized = version !== selected.closingVersion;
+    if ((replaced || finalized) && !window.confirm(finalized
+      ? '최종 마감 저장본이 바뀌었습니다. 선택한 임시 저장본을 편집 화면에 불러올까요?'
+      : '화면에 입력한 내용을 선택한 임시 저장본으로 바꿀까요?')) {
+      feedback(sharedClosingStatus, '');
+      return;
+    }
+    state.closing[day] = { ...structuredClone(selected.draft), version, sharedVersion: latest?.sharedDraft ? selected.savedAt : null };
+    save();
+    closingDraftDialog.close();
+    renderClosing();
+    feedback(byId('closing-draft-message'), name + ' 임시 저장본을 불러왔습니다.');
+  } catch {
+    if (draftDialogCurrent(session)) feedback(sharedClosingStatus, '임시 저장본을 불러오지 못했습니다. 다시 시도해 주세요.', true);
+  } finally {
+    session.loading = false;
+    if (draftDialogCurrent(session)) updateSharedClosing();
   }
-  const shared = salesByDate.get(day)?.sharedDraft;
-  if (!shared) {
-    feedback(sharedClosingStatus, '이 날짜에 공유된 초안이 없습니다.');
-    return;
-  }
-  const current = draftSignature(draft());
-  if (current !== emptyClosing && current !== draftSignature(shared.draft) &&
-      !window.confirm('이 기기에 입력한 내용을 공유 초안으로 바꿀까요?')) return;
-  state.closing[date] = {
-    ...structuredClone(shared.draft), version: shared.closingVersion, sharedVersion: shared.savedAt,
-  };
-  save();
-  renderClosing();
-  feedback(sharedClosingStatus, '공유 초안을 불러왔습니다.');
 });
 
 const savedClosingReview = byId('saved-closing-review');
