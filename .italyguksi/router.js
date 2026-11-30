@@ -77,7 +77,7 @@ router.use((_req, res, next) => {
   next();
 });
 
-for (const file of ['style.css', 'login.js', 'install.js', 'app-icon-180.png', 'app-icon-192.png', 'app-icon-512.png']) {
+for (const file of ['style.css', 'login.js', 'install.js', 'brand-logo.png', 'app-icon-180.png', 'app-icon-192.png', 'app-icon-512.png']) {
   router.get('/' + file, (_req, res) => page(res, file));
 }
 router.get('/manifest.webmanifest', (_req, res) => page(res.type('application/manifest+json'), 'manifest.webmanifest'));
