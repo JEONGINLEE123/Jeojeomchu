@@ -264,9 +264,15 @@
     </div>
     <canvas id="photo-preview" role="img" aria-label="선택한 정산 사진" hidden></canvas>
     <canvas id="photo-loupe" width="200" height="100" hidden aria-hidden="true"></canvas>
+    <div id="photo-inspector" hidden>
+      <label for="photo-row-number">행 확인 <strong id="photo-row-label"></strong></label>
+      <canvas id="photo-row-sample" role="img" aria-label="선택한 행과 이웃 행의 품목명 및 수량"></canvas>
+      <input type="range" id="photo-row-number" min="1" max="1" value="1" step="1">
+    </div>
     <div class="section-actions photo-tools">
       <button id="photo-rotate" class="quiet" type="button" hidden>왼쪽으로 회전</button>
       <button id="photo-align" class="quiet" type="button" hidden>표 줄 맞추기</button>
+      <button id="photo-adjust" class="quiet" type="button" hidden>보정점 수정</button>
       <button id="photo-undo" class="quiet" type="button" hidden>한 점 뒤로</button>
       <button id="photo-read" class="primary" type="button" hidden>사진 읽기</button>
     </div>

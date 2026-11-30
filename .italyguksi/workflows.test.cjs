@@ -251,3 +251,48 @@ test('staff edits check the original line and restored lines keep their dates an
   assert.equal((await send({ type: 'remove', before: entry, entryId: entry.id })).record.entries.length, 0);
   assert.deepEqual((await send({ type: 'add', entries: [entry] })).record.entries, [entry]);
 });
+
+function printedTable(withAmounts) {
+  const width = 430, height = 720, data = new Uint8ClampedArray(width * height * 4).fill(255);
+  const first = 84, pitch = 14, count = 39, labelX = 90, quantityX = 265, amountX = 334;
+  // This fold moves the label by more than one printed row near the middle.
+  const fold = y => 3 - 17 * Math.sin(Math.PI * Math.max(0, Math.min(1, (y - first) / (count * pitch))));
+  function mark(x, y) {
+    const at = 4 * (Math.round(y) * width + x);
+    data[at] = data[at + 1] = data[at + 2] = 24;
+  }
+  const shift = (x, y) => fold(y) * Math.max(0, (quantityX - x) / (quantityX - labelX));
+  for (const y of [first - 2, first + count * pitch + 2]) {
+    for (let x = labelX; x < amountX + 8; x++) mark(x, y + shift(x, y));
+  }
+  for (let i = 0; i < count; i++) {
+    const y = first + i * pitch + 7;
+    for (const [start, length] of [[labelX, 39 + i % 6 * 12], [quantityX - 5, 10], ...(withAmounts ? [[amountX - 7, 15]] : [])]) {
+      for (let x = start; x < start + length; x++) {
+        for (let dy = -4; dy <= 4; dy++) if ((x - start) % 4 < 2 || Math.abs(dy) === 4) mark(x, y + dy + shift(x, y));
+      }
+    }
+  }
+  return { pixels: { width, height, data }, first, pitch, count, fold };
+}
+
+test('curved product rows keep each quantity inside the same two cuts as its label', async () => {
+  const { findReceiptRows } = await import('./receipt-rows.mjs');
+  const { pixels, first, pitch, count, fold } = printedTable(true);
+  const layout = findReceiptRows(pixels);
+  assert.equal(layout?.bounds.length, count + 1);
+  for (let i = 0; i < count; i++) {
+    const center = first + (i + .5) * pitch;
+    const upper = layout.bounds[i], lower = layout.bounds[i + 1];
+    assert(upper[0][1] < center + fold(center) && lower[0][1] > center + fold(center));
+    assert(upper[2][1] < center && lower[2][1] > center);
+  }
+});
+
+test('a missing numeric column or an empty image requires manual alignment', async () => {
+  const { findReceiptRows } = await import('./receipt-rows.mjs');
+  const { pixels } = printedTable(false);
+  assert.equal(findReceiptRows(pixels), null);
+  pixels.data.fill(255);
+  assert.equal(findReceiptRows(pixels), null);
+});

@@ -619,3 +619,7 @@ button[data-photos]::after { content: ' · ' attr(data-photos); font-weight: 500
 #photo-loupe.lower { top: auto; bottom: 12%; }
 #photo-missing { margin-block: .65rem; }
 #photo-missing p { line-height: 1.6; }
+
+#photo-inspector label { display: flex; justify-content: space-between; }
+#photo-row-sample { display: block; width: 100%; margin-block: 6px; }
+#photo-row-number { width: 100%; min-height: 32px; padding: 0; }

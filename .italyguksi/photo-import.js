@@ -1,4 +1,5 @@
 import { isBlank, photoFields, photoMoney, photoValue } from './photo-fields.mjs';
+import { findReceiptRows, renderReceiptRows } from './receipt-rows.mjs';
 
 function size(width, height, maxSide) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
@@ -15,7 +16,35 @@ function drawOriented(canvas, image, turns, maxSide) {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.translate(canvas.width / 2, canvas.height / 2);
   context.rotate(turns * Math.PI / 2);
+  context.imageSmoothingQuality = 'high';
   context.drawImage(image, -width / 2, -height / 2, width, height);
+}
+
+// Average a small pixel block so thin receipt digits survive mobile browsers' different image filters.
+function rowProbe(image, turn) {
+  const canvas = document.createElement('canvas');
+  const longest = Math.max(image.naturalWidth, image.naturalHeight);
+  const factor = Math.max(1, Math.min(3, Math.floor(longest / 960)));
+  drawOriented(canvas, image, turn, 960 * factor);
+  const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  canvas.width = canvas.height = 1;
+  if (factor === 1) return pixels;
+  const width = Math.floor(pixels.width / factor), height = Math.floor(pixels.height / factor);
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      for (let dy = 0; dy < factor; dy++) {
+        let p = 4 * ((y * factor + dy) * pixels.width + x * factor);
+        for (let dx = 0; dx < factor; dx++, p += 4) {
+          sum += pixels.data[p] + 2 * pixels.data[p + 1] + pixels.data[p + 2];
+        }
+      }
+      const at = (y * width + x) * 4;
+      data[at] = data[at + 1] = data[at + 2] = sum / (4 * factor * factor);
+    }
+  }
+  return { width, height, data };
 }
 
 function prepareImages(source) {
@@ -31,7 +60,7 @@ function prepareImages(source) {
   const vertical = height >= width;
   const length = vertical ? height : width;
   if (length > 1800) {
-    const segments = Math.ceil(length / 1200);
+    const segments = Math.min(4, Math.ceil(length / 1200));
     for (let index = 0; index < segments; index++) {
       const start = Math.max(0, Math.floor(index * length / segments) - 110);
       const end = Math.min(length, Math.ceil((index + 1) * length / segments) + 110);
@@ -101,6 +130,25 @@ export function initClosingPhoto({ byId, element, feedback }) {
   const undo = byId('photo-undo');
   const loupe = byId('photo-loupe');
   const missing = byId('photo-missing');
+  const adjust = byId('photo-adjust');
+  const inspector = byId('photo-inspector');
+  const inspectRow = byId('photo-row-number');
+  const sample = byId('photo-row-sample');
+  function inspect(index) {
+    const table = active?.table;
+    if (!table) return;
+    index = Math.max(1, Math.min(table.count, Math.round(index)));
+    inspectRow.value = index;
+    byId('photo-row-label').textContent = index + ' / ' + table.count + '행';
+    const start = Math.max(0, index - 2), end = Math.min(table.count, index + 1);
+    sample.width = table.canvas.width;
+    sample.height = Math.min(table.canvas.height - table.header - start * table.step, (end - start) * table.step);
+    const ctx = sample.getContext('2d');
+    ctx.drawImage(table.canvas, 0, table.header + start * table.step, sample.width, sample.height, 0, 0, sample.width, sample.height);
+    ctx.fillStyle = '#2677c7';
+    ctx.fillRect(0, (index - 1 - start) * table.step, Math.max(2, sample.width / 120), table.step);
+  }
+  inspectRow.addEventListener('input', () => inspect(Number(inspectRow.value)));
   const cacheKey = 'italyguksi.photo-results.v2';
   let cache = new Map();
   try { cache = new Map(JSON.parse(sessionStorage.getItem(cacheKey) || '[]')); } catch {}
@@ -125,9 +173,10 @@ export function initClosingPhoto({ byId, element, feedback }) {
     read.disabled = false;
     rotate.hidden = true;
     rotate.disabled = false;
-    undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;
-    align.disabled = false;
+    adjust.hidden = inspector.hidden = undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;
+    adjust.disabled = align.disabled = false;
     delete canvas.dataset.aligning;
+    sample.width = sample.height = 1;
     clearResults();
     feedback(status, '');
   }
@@ -152,9 +201,12 @@ export function initClosingPhoto({ byId, element, feedback }) {
   }
 
   function redraw() {
-    drawOriented(canvas, active.image, active.turns, 720);
     const points = active.points;
-    undo.hidden = !(points?.length || active.corrected);
+    if (points || !active.corrected) drawOriented(canvas, active.image, active.turns, 720);
+    adjust.hidden = !(active.corrected || active.editing);
+    adjust.textContent = active.editing ? '보정 확인' : active.table ? '직접 맞추기' : '보정점 수정';
+    inspector.hidden = !active.table;
+    undo.hidden = !(points?.length || active.appliedPoints) || Boolean(active.editing);
     align.hidden = active.mode !== 'monthly';
     hint.hidden = !points && !active.corrected;
     align.textContent = points || active.corrected ? '줄 맞추기 취소' : '표 줄 맞추기';
@@ -167,13 +219,19 @@ export function initClosingPhoto({ byId, element, feedback }) {
         canvas.width = width;
         canvas.height = height;
         canvas.getContext('2d').drawImage(active.corrected, 0, 0, width, height);
-        hint.textContent = '줄을 맞췄습니다. 사진 읽기를 눌러 주세요.';
+        hint.textContent = active.table ? '품목과 수량을 ' + active.table.count + '줄로 맞췄습니다. 슬라이더로 품목과 수량이 같은 줄인지 확인하세요.' :
+          '줄을 맞췄습니다. 사진 읽기를 눌러 주세요.';
+        if (active.table) {
+          inspectRow.max = active.table.count;
+          inspect(Number(inspectRow.value) || 1);
+        }
       }
       return;
     }
     const rows = ['표 위쪽 줄', '가운데 품목 한 줄', '표 아래쪽 줄'];
     const positions = ['왼쪽 끝', '수량 열', '오른쪽 끝'];
-    hint.textContent = (points.length + 1) + '/9 · ' + rows[Math.floor(points.length / 3)] + '의 ' + positions[points.length % 3] + '을 터치하세요.';
+    if (active.editing) hint.textContent = '고칠 점을 끌어 옮긴 뒤 보정 확인을 누르세요.';
+    else hint.textContent = (points.length + 1) + '/9 · ' + rows[Math.floor(points.length / 3)] + '의 ' + positions[points.length % 3] + '을 터치하세요.';
     const ctx = canvas.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#006bf3';
@@ -196,6 +254,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
 
   function resetAlignment(points = null) {
     active.points = points;
+    active.table = null;
+    active.editing = false;
+    active.drag = null;
     active.appliedPoints = null;
     active.result = null;
     active.readKey = null;
@@ -207,7 +268,65 @@ export function initClosingPhoto({ byId, element, feedback }) {
     redraw();
   }
 
-  align.addEventListener('click', () => resetAlignment(active.points || active.corrected ? null : []));
+  function sourceCanvas() {
+    if (!active.source) {
+      active.source = document.createElement('canvas');
+      drawOriented(active.source, active.image, active.turns, 3200);
+    }
+    return active.source;
+  }
+
+  function finishManual() {
+    const points = active.points;
+    active.corrected = flattenTable(sourceCanvas(), [points.slice(0, 3), points.slice(3, 6), points.slice(6, 9)]);
+    active.appliedPoints = points;
+    active.points = null;
+    active.editing = false;
+    redraw();
+  }
+
+  align.addEventListener('click', async () => {
+    if (active.points || active.corrected) { resetAlignment(); return; }
+    const context = active;
+    align.disabled = rotate.disabled = read.disabled = true;
+    feedback(status, '인쇄된 행을 찾고 있습니다.');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (active !== context) return;
+    try {
+      const sideways = active.image.naturalWidth > active.image.naturalHeight;
+      const landscape = active.turns % 2 ? !sideways : sideways;
+      const turns = landscape ? [(active.turns + 3) % 4, (active.turns + 1) % 4] : [active.turns];
+      for (const turn of turns) {
+        const layout = findReceiptRows(rowProbe(active.image, turn));
+        if (!layout) continue;
+        active.turns = turn;
+        active.source = null;
+        resetAlignment();
+        active.table = renderReceiptRows(sourceCanvas(), layout);
+        active.corrected = active.table.canvas;
+        inspectRow.value = '1';
+        redraw();
+        return;
+      }
+    } catch {
+      active.table = active.corrected = null;
+    } finally {
+      if (active === context) {
+        align.disabled = rotate.disabled = false;
+        if (!active.corrected) {
+          resetAlignment([]);
+          feedback(status, '행을 확실히 구분하기 어려워 직접 맞추기를 열었습니다.');
+        }
+      }
+    }
+  });
+  adjust.addEventListener('click', () => {
+    if (active.editing) { finishManual(); return; }
+    const points = active.appliedPoints;
+    resetAlignment(points ? points.map(p => [...p]) : []);
+    active.editing = Boolean(points);
+    redraw();
+  });
   undo.addEventListener('click', () => {
     const points = active.points || active.appliedPoints;
     if (points?.length) resetAlignment(points.slice(0, -1));
@@ -220,49 +339,82 @@ export function initClosingPhoto({ byId, element, feedback }) {
     const zoom = loupe.getContext('2d');
     zoom.fillStyle = '#fff';
     zoom.fillRect(0, 0, 200, 100);
-    zoom.drawImage(canvas, x - 40, y - 20, 80, 40, 0, 0, 200, 100);
+    const original = sourceCanvas();
+    const scale = original.width / canvas.width;
+    zoom.drawImage(original, (x-20)*scale, (y-10)*scale, 40*scale, 20*scale, 0, 0, 200, 100);
     zoom.strokeStyle = '#006bf3';
     zoom.strokeRect(97, 47, 6, 6);
     loupe.classList.toggle('lower', event.clientY < innerHeight / 2);
     loupe.hidden = false;
   }
-  canvas.addEventListener('pointerdown', event => {
-    if (active?.points) { canvas.setPointerCapture(event.pointerId); magnify(event); }
-  });
-  canvas.addEventListener('pointermove', magnify);
-  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { loupe.hidden = true; });
-  canvas.addEventListener('click', event => {
-    if (!active?.points) return;
+  function pointAt(event) {
     const rect = canvas.getBoundingClientRect();
-    const point = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
-    const points = active.points;
-    const column = points.length % 3;
-    if ((column && point[0] - points.at(-1)[0] < 0.025) ||
-        (points.length >= 3 && point[1] - points[points.length - 3][1] < 0.025)) {
-      feedback(status, '같은 줄은 왼쪽부터, 다음 줄은 아래쪽에서 선택해 주세요.', true);
+    return [Math.max(0, Math.min(1, (event.clientX-rect.left)/rect.width)), Math.max(0, Math.min(1, (event.clientY-rect.top)/rect.height))];
+  }
+  function validPoint(points, index, point) {
+    const left = index % 3 && points[index-1], right = index % 3 < 2 && points[index+1];
+    const above = points[index-3], below = points[index+3];
+    return (!left || point[0] > left[0]+.012) && (!right || point[0] < right[0]-.012) &&
+      (!above || point[1] > above[1]+.015) && (!below || point[1] < below[1]-.015);
+  }
+  canvas.addEventListener('pointerdown', event => {
+    if (!active?.points || !event.isPrimary) return;
+    const points = active.points, at = pointAt(event), rect = canvas.getBoundingClientRect();
+    const distances = points.map(([x,y]) => Math.hypot((x-at[0])*rect.width,(y-at[1])*rect.height));
+    const nearest = distances.indexOf(Math.min(...distances));
+    const index = nearest >= 0 && distances[nearest] <= 13 ? nearest : points.length;
+    if (active.editing && index === points.length) return;
+    if (index >= 9) return;
+    canvas.setPointerCapture(event.pointerId);
+    active.drag = { index, pointer: event.pointerId, before: points[index] };
+    magnify(event);
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (active?.drag?.pointer !== event.pointerId) return;
+    const i = active.drag.index, point = pointAt(event);
+    if (i < active.points.length && validPoint(active.points,i,point)) {
+      active.points[i] = point;
+      redraw();
+    }
+    magnify(event);
+  });
+  canvas.addEventListener('pointercancel', () => {
+    if (active?.drag?.before) active.points[active.drag.index] = active.drag.before;
+    if (active) { active.drag = null; if (active.points) redraw(); }
+    loupe.hidden = true;
+  });
+  canvas.addEventListener('pointerup', event => {
+    const drag = active?.drag;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    active.drag = null;
+    loupe.hidden = true;
+    const point = pointAt(event), points = active.points;
+    if (!validPoint(points,drag.index,point)) {
+      if (drag.before) points[drag.index] = drag.before;
+      feedback(status, '점이 다른 줄이나 열을 넘었습니다. 위치를 다시 선택하세요.');
+      redraw();
       return;
     }
+    points[drag.index] = point;
     feedback(status, '');
-    points.push(point);
-    if (points.length === 9) {
-      const source = document.createElement('canvas');
-      drawOriented(source, active.image, active.turns, 3200);
-      active.corrected = flattenTable(source, [points.slice(0, 3), points.slice(3, 6), points.slice(6, 9)]);
-      active.appliedPoints = points;
-      active.points = null;
-    }
-    redraw();
+    if (points.length === 9 && !active.editing) finishManual();
+    else redraw();
+  });
+  canvas.addEventListener('click', event => {
+    if (!active?.table) return;
+    const y = pointAt(event)[1] * active.corrected.height;
+    inspect(1 + Math.floor((y - active.table.header) / active.table.step));
   });
 
   file.addEventListener('change', async () => {
     if (!active) return;
     active.controller?.abort();
-    const context = active = { ...active, points: null, appliedPoints: null, result: null, readKey: null, corrected: null, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
+    const context = active = { ...active, source: null, table: null, editing: false, drag: null, points: null, appliedPoints: null, result: null, readKey: null, corrected: null, cropSource: null, image: null, sourceFile: null, turns: 0, controller: null };
     const selected = file.files[0];
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
-    undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;
-    read.disabled = rotate.disabled = align.disabled = false;
+    inspector.hidden = adjust.hidden = undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;
+    adjust.disabled = read.disabled = rotate.disabled = align.disabled = false;
     feedback(status, '');
     if (!selected) return;
     if (selected.size > 30 * 1024 * 1024) {
@@ -286,6 +438,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   });
 
   rotate.addEventListener('click', () => {
+    active.source = null;
     active.turns = (active.turns + 3) % 4;
     resetAlignment();
   });
@@ -395,7 +548,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     if (!context?.image) return;
     const controller = context.controller = new AbortController();
     const force = context.result != null;
-    read.disabled = undo.disabled = rotate.disabled = align.disabled = true;
+    read.disabled = adjust.disabled = undo.disabled = rotate.disabled = align.disabled = true;
     apply.disabled = true;
     feedback(status, '사진을 읽고 있습니다.');
     try {
@@ -450,7 +603,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     } finally {
       if (active === context) {
         context.controller = null;
-        read.disabled = undo.disabled = rotate.disabled = align.disabled = false;
+        read.disabled = adjust.disabled = undo.disabled = rotate.disabled = align.disabled = false;
         if (!apply.hidden) apply.disabled = context.proposed?.size > 0 && !list.querySelector('input:checked');
       }
     }
