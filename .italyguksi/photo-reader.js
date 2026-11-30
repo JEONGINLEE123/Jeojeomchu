@@ -62,9 +62,13 @@ async function openAIPhoto(images, instructions) {
   if (!response.ok) {
     if (response.status === 429) {
       const error = (await response.json().catch(() => null))?.error;
-      const quotaCodes = ['insufficient_quota', 'billing_hard_limit_reached'];
-      const reason = [error?.code, error?.type].some(code => quotaCodes.includes(code)) ? 'openai_quota'
-        : [error?.code, error?.type].includes('rate_limit_exceeded') ? 'openai_rate' : 'openai_limit';
+      const codes = [error?.code, error?.type];
+      const quotaCodes = ['insufficient_quota', 'billing_hard_limit_reached', 'organization_spend_limit_exceeded',
+        'project_spend_limit_exceeded', 'organization_usage_limit_exceeded'];
+      const rateCodes = ['rate_limit_exceeded', 'rate_limit_error', 'slow_down'];
+      const reason = codes.includes('credit_balance_exhausted') ? 'openai_credit'
+        : codes.some(code => quotaCodes.includes(code)) ? 'openai_quota'
+          : codes.some(code => rateCodes.includes(code)) ? 'openai_rate' : 'openai_limit';
       console.error('[ITALYGUKSI] OpenAI photo status:', response.status, reason);
       throw new PhotoReadLimit(reason);
     }

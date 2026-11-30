@@ -260,9 +260,12 @@ export function initClosingPhoto({ byId, element, feedback }) {
       if (response.status === 429) {
         const { reason } = await response.json().catch(() => ({}));
         if (active !== context) return;
-        const message = reason === 'openai_quota' ? 'OpenAI API 결제 또는 사용 한도를 확인해 주세요.'
-          : reason === 'openai_rate' ? 'OpenAI 요청이 몰렸습니다. 잠시 후 사진 읽기를 다시 눌러 주세요.'
-            : 'OpenAI가 일시적으로 요청을 제한했습니다. 잠시 후 다시 시도해 주세요.';
+        const messages = {
+          openai_credit: '사용 가능한 OpenAI API 크레딧이 없습니다. OpenAI 결제 설정을 확인해 주세요.',
+          openai_quota: 'OpenAI API 결제 또는 사용 한도를 확인해 주세요.',
+          openai_rate: 'OpenAI 요청이 몰렸습니다. 잠시 후 사진 읽기를 다시 눌러 주세요.',
+        };
+        const message = messages[reason] || 'OpenAI가 요청을 제한했습니다. 잠시 후 다시 시도해 주세요.';
         feedback(status, message, true);
         return;
       }

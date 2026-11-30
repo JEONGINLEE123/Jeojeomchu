@@ -149,5 +149,7 @@ test('GPT photo reader uses the Responses API and never sends a changed provider
   assert.deepEqual(await readClosingPhoto('monthly', request), { status: 429, record: { reason: 'openai_quota' } });
   limitCode = 'rate_limit_exceeded';
   assert.deepEqual(await readClosingPhoto('monthly', request), { status: 429, record: { reason: 'openai_rate' } });
-  assert.equal(fetch.mock.callCount(), 4);
+  limitCode = 'credit_balance_exhausted';
+  assert.deepEqual(await readClosingPhoto('monthly', request), { status: 429, record: { reason: 'openai_credit' } });
+  assert.equal(fetch.mock.callCount(), 5);
 });
