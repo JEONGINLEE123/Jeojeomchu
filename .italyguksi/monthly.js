@@ -68,7 +68,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     byId('monthly-difference').textContent = paymentWarning(calculated, 'easy-pay');
     photo.hidden = !emptyPhotoFields('monthly', monthlyPhotoValues(sheet, calculated)).length;
     preview.value = formatMonthlyClose(sheet.period, sheet.fields, calculated);
-    copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사';
+    copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사 후 밴드 열기';
     band.refresh();
   }
 
@@ -244,8 +244,11 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   copy.addEventListener('click', async () => {
     const sheet = active;
     if (!hasValues(sheet)) {
-      const copied = await copyText(preview.value);
-      if (active === sheet) feedback(status, copied ? '빈 양식을 복사했습니다.' : '복사 문안에서 직접 복사해 주세요.', !copied);
+      const bandDraft = band.snapshot(preview.value);
+      const copied = await copyText(bandDraft.text);
+      if (active !== sheet) return;
+      feedback(status, copied ? '빈 양식을 복사했습니다.' : '밴드에서 문안을 확인해 주세요.', !copied);
+      band.openPrepared(bandDraft);
       return;
     }
     const completeCopy = prepareSavedCopy();

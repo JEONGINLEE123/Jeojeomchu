@@ -10,39 +10,26 @@ function onMobile() {
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-function openBandText(text) {
-  const mobile = onMobile();
-  const link = document.createElement('a');
-  link.href = bandUrl(text, mobile);
-  if (!mobile) {
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-  }
-  document.body.append(link);
-  link.click();
-  link.remove();
-}
-
 export function initBandShare({ root, element, feedback, getScope, getText }) {
   let prepared;
   let fallbackTimer;
   const next = element('div', 'section-actions');
-  const open = element('button', 'quiet', '밴드 열기');
-  open.type = 'button';
+  const app = element('a', 'quiet', '밴드 앱 다시 열기');
   const web = element('a', 'quiet', '웹 밴드 열기');
-  web.target = '_blank';
-  web.rel = 'noopener noreferrer';
-  web.hidden = true;
   const status = element('p', 'feedback');
   status.setAttribute('role', 'status');
-  next.append(open, web);
+  next.append(app, web);
   root.append(next, status);
 
-  function clearPrepared() {
+  function stopFallback() {
     clearTimeout(fallbackTimer);
+  }
+
+  function clearPrepared() {
+    stopFallback();
     prepared = null;
     root.hidden = true;
-    web.hidden = true;
+    app.removeAttribute('href');
     web.removeAttribute('href');
     feedback(status, '');
   }
@@ -58,33 +45,41 @@ export function initBandShare({ root, element, feedback, getScope, getText }) {
     return { scope: getScope(), text };
   }
 
-  function launch(draft) {
-    if (prepared !== draft || !isCurrent(draft)) return;
-    feedback(status, '밴드에서 게시할 곳을 선택하세요.');
-    openBandText(draft.text);
-    if (onMobile()) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = setTimeout(() => {
-        if (prepared === draft && !document.hidden) web.hidden = false;
-      }, 2000);
-    }
-  }
-
   function openPrepared(draft) {
-    if (!isCurrent(draft) || !draft.text.trim()) return;
+    if (!isCurrent(draft) || !draft.text.trim() || document.hidden) return;
+    stopFallback();
     prepared = draft;
-    web.hidden = true;
-    web.href = bandUrl(draft.text, false);
     root.hidden = false;
-    if (navigator.userActivation?.isActive === false) {
-      feedback(status, '밴드 열기를 누르면 준비한 문안으로 이어집니다.');
+    const mobile = onMobile();
+    app.hidden = !mobile;
+    app.href = bandUrl(draft.text, true);
+    web.href = bandUrl(draft.text, false);
+    feedback(status, '밴드 글쓰기 화면을 여는 중입니다.');
+    if (!mobile) {
+      web.click();
       return;
     }
-    launch(draft);
+
+    // iOS and Android may block the app link after saving has used up the tap.
+    // A same-tab HTTPS navigation can still reach BAND without opening a popup.
+    fallbackTimer = setTimeout(() => {
+      if (prepared !== draft || !isCurrent(draft) || document.hidden) return;
+      feedback(status, '웹 밴드에서 글쓰기 화면을 엽니다.');
+      web.click();
+    }, 2200);
+    app.click();
   }
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(fallbackTimer); });
-  open.addEventListener('click', () => { if (prepared) launch(prepared); });
+  function guardLink(event) {
+    if (event.isTrusted) stopFallback();
+    if (!prepared || !isCurrent(prepared)) event.preventDefault();
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopFallback(); });
+  window.addEventListener('blur', stopFallback);
+  window.addEventListener('pagehide', stopFallback);
+  app.addEventListener('click', guardLink);
+  web.addEventListener('click', guardLink);
   clearPrepared();
   return { openPrepared, refresh, snapshot };
 }
