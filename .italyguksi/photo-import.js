@@ -224,7 +224,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
     align.hidden = hint.hidden = true;
-    read.disabled = rotate.disabled = false;
+    read.disabled = rotate.disabled = align.disabled = false;
     feedback(status, '');
     if (!selected) return;
     if (selected.size > 30 * 1024 * 1024) {
