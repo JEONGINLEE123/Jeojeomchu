@@ -188,12 +188,14 @@ export function initClosingPhoto({ byId, element, feedback }) {
       const row = element('label', 'photo-row');
       const checked = element('input');
       checked.type = 'checkbox';
-      checked.checked = !before;
+      const isSpiceOption = key === spicy || key === mild;
+      checked.checked = !before && !isSpiceOption;
       checked.value = key;
       const comparison = element('span', 'photo-comparison');
       if (before) comparison.append(element('small', '', '기존 ' + (previous === null ? before : display(previous, type))));
       comparison.append(element('strong', '', (before ? '새 값 ' : '') + display(value, type)));
-      if (swapped && (key === spicy || key === mild)) comparison.append(element('small', '', '두 옵션의 수량이 서로 바뀌었습니다. 원본 확인 필요'));
+      if (isSpiceOption) comparison.append(element('small', '', swapped
+        ? '두 옵션의 수량이 서로 바뀌었습니다. 원본 확인 필요' : '영수증의 맵기와 수량을 확인한 뒤 선택하세요.'));
       const source = evidence[key];
       if (source?.label) comparison.append(element('small', '', '읽은 원문 · ' + source.label));
       if (source?.box) {
@@ -225,7 +227,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     }
     list.replaceChildren(...rows);
     list.hidden = apply.hidden = false;
-    apply.disabled = !fills;
+    apply.disabled = !list.querySelector('input:checked');
     feedback(status, [fills && '빈칸 ' + fills + '개', changes && '변경 ' + changes + '개', unchanged && '같은 값 ' + unchanged + '개',
       protectedCount && '저장·계산된 값 ' + protectedCount + '개 제외'].filter(Boolean).join(' · ') +
       (changes ? '. 교체할 값을 선택해 주세요.' : '. 확인 후 적용하세요.'));

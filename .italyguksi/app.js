@@ -625,7 +625,8 @@ function updateClosing() {
     .filter(([value]) => value !== '').map(([value, unit]) => numberFormat.format(Number(value)) + unit);
   byId('shift-totals').textContent = shiftSummary.length ? '일일 합계 ' + shiftSummary.join(' · ') :
     '런치와 디너를 입력하면 합계가 표시됩니다.';
-  byId('event-totals').textContent = '참여 합계 ' + s.teams + '팀 · ' + s.guests + '명';
+  const participants = [s.teams !== '' && s.teams + '팀', s.guests !== '' && s.guests + '명'].filter(Boolean);
+  byId('event-totals').textContent = participants.length ? '참여 합계 ' + participants.join(' · ') : '';
   updateReport();
 }
 
