@@ -115,6 +115,7 @@ router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
 router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
+router.get('/band-share.js', (_req, res) => page(res, 'band-share.js'));
 router.get('/monthly.js', (_req, res) => page(res, 'monthly.js'));
 router.get('/monthly-model.mjs', (_req, res) => page(res.type('js'), 'monthly-model.mjs'));
 router.get('/photo-fields.mjs', (_req, res) => page(res.type('js'), 'photo-fields.mjs'));

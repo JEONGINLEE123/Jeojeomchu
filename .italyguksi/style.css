@@ -411,6 +411,12 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .report-switcher { margin-block: 10px; }
 #report-text { margin-block: 5px 8px; font-size: .91rem; line-height: 1.65; background: var(--tile); }
 .copy-actions { margin-top: 10px; }
+.band-attachment { display: grid; justify-items: start; gap: 7px; margin-top: 10px; }
+.band-files { width: 100%; display: grid; list-style: none; gap: 4px; margin: 0; padding: 0; }
+.band-files li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: .85rem; }
+.band-files span { overflow-wrap: anywhere; }
+.band-files button { flex: none; padding-inline: 9px; }
+.band-attachment .feedback:empty { display: none; }
 .monthly-period { display: flex; gap: 6px; }
 .monthly-period select { min-height: 44px; padding-inline: 8px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font: inherit; }
 .closing-section .monthly-rows { gap: 0; }

@@ -5,6 +5,7 @@ import { initStaffMeal } from './staff-meal.js';
 import { initMonthlyClosing } from './monthly.js';
 import { initClosingPhoto } from './photo-import.js';
 import { isBlank } from './photo-fields.mjs';
+import { initBandShare } from './band-share.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
@@ -127,7 +128,7 @@ window.addEventListener('pageshow', event => {
 
 const closingFields = byId('closing-fields');
 const reportText = byId('report-text');
-const reportNames = { sales: '밴드 · 매출', closing: '밴드 · 마감정산', event: '카톡 · 뽑기 현황' };
+const reportNames = { sales: '밴드 · 하루매출', closing: '밴드 · 마감정산', event: '카톡 · 뽑기 현황' };
 const expanded = new Set(['shifts']);
 let report = 'sales';
 let savingLunch = false;
@@ -138,6 +139,16 @@ const lunchStatus = byId('lunch-status');
 const lunchReport = byId('lunch-report');
 const saveLunch = byId('save-lunch');
 const numberFormat = new Intl.NumberFormat('ko-KR');
+const lunchBand = initBandShare({
+  root: byId('lunch-band'), element, feedback,
+  getScope: () => view === 'lunch' ? date : null,
+  getText: () => lunchReport.value,
+});
+const closingBand = initBandShare({
+  root: byId('closing-band'), element, feedback,
+  getScope: () => view === 'closing' && report !== 'event' ? date + '/' + report : null,
+  getText: () => reportText.value,
+});
 
 function draft() {
   return state.closing[date] ||= { fields: {}, entries: [], edits: {} };
@@ -184,6 +195,7 @@ function renderLunch() {
   const values = { ...state.closing[date]?.fields, ...record?.fields, ...state.lunchDrafts[date] };
   for (const key of lunchKeys) byId(key).value = values[key] ?? '';
   lunchReport.value = formatLunch(date, values);
+  lunchBand.refresh();
   saveLunch.disabled = savingLunch || date > today();
   feedback(lunchStatus, date > today() ? '미래 날짜에는 매출을 저장할 수 없습니다.' :
     record && !state.lunchDrafts[date] ? '저장된 점심 매출입니다.' : '');
@@ -197,6 +209,7 @@ for (const key of lunchKeys) {
     fields[key] = input.value;
     save();
     lunchReport.value = formatLunch(date, Object.fromEntries(lunchKeys.map(name => [name, byId(name).value])));
+    lunchBand.refresh();
     feedback(lunchStatus, '');
   });
 }
@@ -208,6 +221,7 @@ byId('lunch-form').addEventListener('submit', async event => {
   const local = state.lunchDrafts[day];
   const fields = Object.fromEntries(lunchKeys.map(key => [key, byId(key).value]));
   const text = formatLunch(day, fields);
+  const bandDraft = lunchBand.snapshot(text);
   savingLunch = true;
   saveLunch.disabled = true;
   for (const key of lunchKeys) byId(key).readOnly = true;
@@ -236,8 +250,9 @@ byId('lunch-form').addEventListener('submit', async event => {
     lunchReport.select();
   }
   feedback(lunchStatus, stored
-    ? copied ? '점심 매출을 저장하고 밴드 문안을 복사했습니다.' : '점심 매출을 저장했습니다. 선택된 문안을 기기 메뉴에서 복사하세요.'
+    ? copied ? '점심 매출을 저장하고 밴드 문안을 복사했습니다.' : '점심 매출을 저장했습니다. 밴드에서 문안을 확인해 주세요.'
     : copied ? '문안을 복사했습니다. 점심 매출을 저장하지 못했으니 다시 눌러 주세요.' : '저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.', !stored);
+  if (stored) lunchBand.openPrepared(bandDraft);
 });
 
 function field(id, label, value, onInput, type = 'number', hint = '') {
@@ -521,6 +536,7 @@ function updateClosing() {
 
 byId('closing-photo-open').addEventListener('click', () => {
   const day = date;
+  const bandScope = day + '/' + (report === 'sales' ? 'sales' : 'closing');
   const status = byId('closing-photo-status');
   feedback(status, '');
   closingPhoto.open({
@@ -536,8 +552,9 @@ byId('closing-photo-open').addEventListener('click', () => {
       }
       return values;
     },
-    onApply(fields) {
+    onApply(fields, photo) {
       Object.assign(draft().fields, fields);
+      if (photo) closingBand.addPhotos(bandScope, [photo]);
       save();
       renderClosing();
       feedback(status, Object.keys(fields).length + '개 빈칸을 채웠습니다.');
@@ -551,12 +568,13 @@ function updateReport() {
   byId('report-label').textContent = reportNames[report];
   const text = edited ? current.edits[report] : formatReports(date, current)[report];
   if (reportText.value !== text) reportText.value = text;
+  closingBand.refresh();
   byId('regenerate').hidden = !edited;
   byId('report-note').textContent = edited
     ? '직접 수정한 문안입니다. 입력값을 반영하려면 다시 만들기를 누르세요.'
     : report === 'closing' ? '복사할 때 정산 수치와 문안을 서버에 저장합니다.' : '문안을 직접 수정한 뒤 복사할 수 있습니다.';
   const button = byId('copy-report');
-  button.textContent = report === 'closing' ? '복사하고 마감정산 저장' : '문안 복사';
+  button.textContent = report === 'closing' ? '저장·복사 후 밴드 열기' : report === 'sales' ? '복사하고 밴드 열기' : '문안 복사';
   button.disabled = savingClosing || (report === 'closing' && date > today());
   feedback(byId('copy-status'), '');
 }
@@ -578,6 +596,7 @@ reportText.addEventListener('input', () => {
   byId('regenerate').hidden = false;
   byId('report-note').textContent = '직접 수정한 문안입니다. 입력값을 반영하려면 다시 만들기를 누르세요.';
   byId('copy-status').textContent = '';
+  closingBand.refresh();
   save();
 });
 byId('regenerate').addEventListener('click', () => {
@@ -606,6 +625,7 @@ byId('copy-report').addEventListener('click', async event => {
     feedback(status, '저장할 마감정산 문안을 입력해 주세요.', true);
     return;
   }
+  const bandDraft = kind !== 'event' ? closingBand.snapshot(text) : null;
   const clipboard = copyText(text);
   let saved = false;
   let conflict = false;
@@ -642,10 +662,12 @@ byId('copy-report').addEventListener('click', async event => {
     reportText.focus();
     reportText.select();
   }
-  const copyMessage = copied ? '복사했습니다. ' + (kind === 'event' ? '카톡' : '밴드') + '에 붙여넣으세요.'
-    : '선택된 문안을 기기 메뉴에서 복사하세요.';
+  const copyMessage = kind === 'event'
+    ? copied ? '복사했습니다. 카톡에 붙여넣으세요.' : '선택된 문안을 기기 메뉴에서 복사하세요.'
+    : copied ? '문안을 복사했습니다.' : '밴드에서 문안을 확인해 주세요.';
   feedback(status, !final ? copyMessage : saved ? '마감정산을 서버에 저장했습니다. ' + copyMessage
     : '마감정산을 저장하지 못했습니다. 연결을 확인하고 다시 눌러 주세요.' + (copied ? ' 문안은 복사했습니다.' : ''), final && !saved);
+  if (bandDraft && (!final || saved)) closingBand.openPrepared(bandDraft);
 });
 
 function draftSignature(value) {

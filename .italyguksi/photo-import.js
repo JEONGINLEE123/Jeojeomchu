@@ -101,7 +101,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
   file.addEventListener('change', async () => {
     if (!active) return;
     active.controller?.abort();
-    const context = active = { ...active, image: null, turns: 0, controller: null };
+    const context = active = { ...active, image: null, sourceFile: null, turns: 0, controller: null };
     const selected = file.files[0];
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
@@ -119,6 +119,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
       await image.decode();
       if (active !== context) return;
       context.image = image;
+      context.sourceFile = selected;
       redraw();
     } catch {
       if (active === context) feedback(status, '사진을 열지 못했습니다. JPG나 PNG 파일로 다시 선택해 주세요.', true);
@@ -215,7 +216,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
       feedback(status, '선택한 칸에 이미 값이 들어 있습니다.');
       return;
     }
-    active.onApply(fields);
+    active.onApply(fields, active.sourceFile);
     dialog.close();
   });
   byId('photo-close').addEventListener('click', () => dialog.close());

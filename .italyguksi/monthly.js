@@ -1,5 +1,6 @@
 import { formatMonthlyClose, monthlyMenu, monthlySalesFields } from './monthly-model.mjs';
 import { copyText, requestSales } from './sales.js';
+import { initBandShare } from './band-share.js';
 
 export function initMonthlyClosing({ byId, element, feedback, today, drafts, save, closingPhoto }) {
   const year = byId('monthly-year');
@@ -13,6 +14,11 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const photoStatus = byId('monthly-photo-status');
   const inputs = new Map();
   let active;
+  const band = initBandShare({
+    root: byId('monthly-band'), element, feedback,
+    getScope: () => active?.loaded && !byId('monthly').hidden ? active.period : null,
+    getText: () => preview.value,
+  });
 
   function addOption(select, value, label) {
     const option = element('option', '', label);
@@ -33,7 +39,8 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
 
   function renderPreview(sheet) {
     preview.value = formatMonthlyClose(sheet.period, sheet.fields);
-    copy.textContent = hasValues(sheet) ? '복사하고 정산 저장' : '양식 복사';
+    copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사';
+    band.refresh();
   }
 
   function renderControls(sheet) {
@@ -137,8 +144,9 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     closingPhoto.open({
       mode: 'monthly', period: sheet.period,
       values: () => active === sheet && !sheet.saving && !isConflict(sheet) ? sheet.fields : null,
-      onApply(fields) {
+      onApply(fields, image) {
         Object.assign(sheet.fields, fields);
+        if (image) band.addPhotos(sheet.period, [image]);
         drafts[sheet.period] = { fields: sheet.fields, version: sheet.version };
         save();
         renderControls(sheet);
@@ -154,6 +162,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
       if (active === sheet) feedback(status, copied ? '빈 양식을 복사했습니다.' : '복사 문안에서 직접 복사해 주세요.', !copied);
       return;
     }
+    const bandDraft = band.snapshot(preview.value);
     sheet.saving = true;
     renderControls(sheet);
     feedback(status, '월말정산을 저장하는 중입니다.');
@@ -168,7 +177,8 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
         sheet.version = serverVersion(sheet);
         delete drafts[sheet.period];
         save();
-        feedback(status, copied ? '월말정산을 저장하고 문안을 복사했습니다.' : '월말정산을 저장했습니다. 복사 문안에서 직접 복사해 주세요.', !copied);
+        feedback(status, copied ? '월말정산을 저장하고 문안을 복사했습니다.' : '월말정산을 저장했습니다. 밴드에서 문안을 확인해 주세요.', !copied);
+        band.openPrepared(bandDraft);
       }
     } catch {
       const copied = await copying;
