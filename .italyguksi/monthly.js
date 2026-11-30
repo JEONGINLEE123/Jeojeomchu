@@ -27,6 +27,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const hasValues = sheet => Object.keys(sheet.fields).length > 0;
   const serverVersion = sheet => sheet.record?.savedAt || null;
   const isConflict = sheet => sheet.loaded && sheet.version !== serverVersion(sheet);
+  const visibleFields = (fields = {}) => Object.fromEntries(Object.entries(fields).filter(([key]) => inputs.has(key)));
 
   function renderPreview(sheet) {
     preview.value = formatMonthlyClose(sheet.period, sheet.fields);
@@ -87,7 +88,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     if (active?.saving) return;
     const period = year.value + '-' + month.value;
     const draft = drafts[period];
-    const sheet = { period, fields: { ...draft?.fields }, version: draft?.version ?? null };
+    const sheet = { period, fields: visibleFields(draft?.fields), version: draft?.version ?? null };
     active = sheet;
     renderControls(sheet);
     feedback(status, '월말정산을 불러오는 중입니다.');
@@ -96,10 +97,11 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
       if (active !== sheet) return;
       sheet.record = record;
       sheet.loaded = true;
-      const alreadySaved = draft && record && Object.keys(draft.fields).length === Object.keys(record.fields).length &&
-        Object.entries(draft.fields).every(([key, value]) => record.fields[key] === value);
+      const savedFields = visibleFields(record?.fields);
+      const alreadySaved = draft && record && Object.keys(sheet.fields).length === Object.keys(savedFields).length &&
+        Object.entries(sheet.fields).every(([key, value]) => savedFields[key] === value);
       if (!draft || alreadySaved) {
-        sheet.fields = { ...record?.fields };
+        sheet.fields = savedFields;
         sheet.version = serverVersion(sheet);
         if (alreadySaved) {
           delete drafts[period];

@@ -10,7 +10,6 @@ export const monthlyMenu = [
     ['pasta-gnocchi', '머쉬룸트러플뇨끼'],
     ['pasta-vongole', '청양봉골레크림파스타'],
     ['pasta-clam', '얼큰바지락전골파스타'],
-    ['pasta-galbi-butter', '갈비찜버터파스타'],
     ['pasta-brisket', '차돌깻잎들기름파스타'],
     ['pasta-tteokbokki', '부라타라구돌솥떡볶이'],
     ['pasta-bulgogi', '청양불고기크림파스타'],
@@ -32,7 +31,8 @@ export const monthlyMenu = [
     ['salad-fries', '감자튀김/트러플마요'],
     ['salad-caprese', '깻잎카프레제'],
   ]],
-  ['스테이크', [
+  ['피자/스테이크', [
+    ['pizza-bulgogi', '숯불불고기쌈피자'],
     ['steak-hanwoo', '한우++채끝스테이크'],
   ]],
   ['주류', [
@@ -48,7 +48,7 @@ export const monthlyMenu = [
     ['drink-earl-grey', '얼그레이진저하이볼'],
     ['wine-g-merlot', 'G/ 장 발몽 메를로'],
     ['drink-sujeonggwa', '수정과하이볼'],
-    ['wine-sauvignon', '장 발몽 소비뇽'],
+    ['wine-sauvignon', '장 발몽 까베르네소비뇽'],
     ['wine-merlot', '장 발몽 메를로'],
     ['wine-g-cabernet', 'G/ 장 발몽 까베르네쇼'],
   ]],
@@ -59,11 +59,10 @@ export const monthlyMenu = [
     ['soft-cider', '사이다'],
     ['soft-muscat', '샤인머스켓에이드'],
     ['soft-grapefruit', '오렌지자몽에이드'],
-    ['soft-peach', '복숭아아이스티'],
+    ['soft-peach', '복숭아에이드'],
     ['soft-americano', '아메리카노'],
+    ['soft-chamomile', '캐모마일'],
     ['soft-dalsim', '달심 클렌즈 스파클링'],
-    ['soft-latte', '라떼'],
-    ['soft-san-pellegrino', '산펠레그리노 750ml'],
   ]],
   ['디저트', [
     ['dessert-gelato', '인절미젤라또'],
