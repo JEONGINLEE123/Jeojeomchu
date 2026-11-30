@@ -6,8 +6,8 @@ const resultSchema = {
     period: { type: 'string' },
     values: {
       type: 'array', items: {
-        type: 'object', additionalProperties: false, required: ['key', 'value'],
-        properties: { key: { type: 'string' }, value: { type: 'string' } },
+        type: 'object', additionalProperties: false, required: ['key', 'value', 'sourceLabel'],
+        properties: { key: { type: 'string' }, value: { type: 'string' }, sourceLabel: { type: 'string' } },
       },
     },
   },
@@ -17,6 +17,17 @@ function isImage(data) {
   if (typeof data !== 'string' || data.length > 1_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return false;
   const bytes = Buffer.from(data, 'base64');
   return bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
+}
+
+function monthlyWineKey(key, sourceLabel) {
+  const label = String(sourceLabel ?? '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
+  const glass = label.startsWith('g/');
+  if (!label.includes('장발몽')) return key;
+  if (label.includes('까베르네')) return glass ? 'wine-g-cabernet' : 'wine-sauvignon';
+  if (/메를로|메룰로/.test(label)) return glass ? 'wine-g-merlot' : 'wine-merlot';
+  if (/소비뇽|쇼비뇽/.test(label)) return glass ? 'wine-g-sauvignon' : null;
+  if (/샤르도네|샤르도내/.test(label)) return glass ? 'wine-g-chardonnay' : null;
+  return key;
 }
 
 async function readClosingPhoto(mode, body) {
@@ -46,6 +57,7 @@ async function readClosingPhoto(mode, body) {
     '요청마다 이 사진만 독립적으로 판독한다. 이전 사진, 기존 입력값, 적용 여부를 가정하지 않는다. 읽을 수 있는 모든 대상 값을 반환한다.',
     '읽기 어렵거나 정확히 연결할 수 없는 값, 서로 충돌하는 값, 빈칸은 생략한다. 명시적인 0은 포함한다. 합계를 새로 계산하거나 추측하지 않는다.',
     '숫자는 음수가 아닌 정수를 문자열로 쓴다. 날짜가 거래/집계 기간으로 명시되면 period에 YYYY-MM-DD, YYYY-MM, MM-DD 또는 MM을 기록한다. 인쇄 날짜는 무시한다. 기간이 명확하지 않으면 빈 문자열을 쓴다.',
+    'sourceLabel에는 숫자와 같은 줄에 실제로 인쇄된 항목명을 적는다. 양식의 이름으로 고쳐 쓰지 않는다. 바로 앞이나 다음 줄의 G/ 접두어를 가져오지 않는다.',
     '매출 기간이 한 달 전체라면 일자 없이 월만 쓴다. 하루치 자료에서 명시된 일자를 월로 바꾸거나 그 반대로 바꾸지 않는다.',
     '조회기간이 20261101 - 20261130처럼 월 첫날부터 말일까지 명시되면 period는 2026-11이다.',
     ...rules, '각 품목은 자신의 줄에 보이는 값만 읽는다. 제출 직전에 일치하는 줄을 빠뜨리지 않았는지 확인한다.', labels,
@@ -80,7 +92,8 @@ async function readClosingPhoto(mode, body) {
 
   const definitionsByKey = new Map(definitions.map(([key, , type]) => [key, type]));
   const found = new Map();
-  for (const { key, value } of values) {
+  for (const { key: field, value, sourceLabel } of values) {
+    const key = monthly ? monthlyWineKey(field, sourceLabel) : field;
     if (!definitionsByKey.has(key)) continue;
     const clean = photoValue(value, definitionsByKey.get(key));
     if (clean !== null) found.set(key, found.has(key) && found.get(key) !== clean ? null : clean);
