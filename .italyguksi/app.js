@@ -1,4 +1,4 @@
-import { accumulatedSales, digits, formatLunch, formatReports, summarizeEvent, totals } from './reports.js';
+import { accumulatedSales, digits, dinnerDifference, formatLunch, formatReports, summarizeEvent, totals, updateDailySalesAmounts } from './reports.js';
 import { initOrders } from './orders.js';
 import { copyText, lunchKeys, requestSales } from './sales.js';
 import { initStaffMeal } from './staff-meal.js';
@@ -434,6 +434,9 @@ function renderClosing() {
   lunch.append(lunchSummary, openLunch);
   const shiftTotals = element('p', 'field-note');
   shiftTotals.id = 'shift-totals';
+  const dinnerStatus = element('p', 'field-note');
+  dinnerStatus.id = 'dinner-sales-status';
+  dinnerStatus.setAttribute('role', 'status');
   const eventTotals = element('p', 'field-note');
   eventTotals.id = 'event-totals';
   const entryRows = element('div', 'event-entries');
@@ -449,16 +452,17 @@ function renderClosing() {
   });
 
   closingFields.replaceChildren(
-    accordion('shifts', '저녁 매출 · 일일 합계', [
+    accordion('shifts', '오늘매출 · 저녁매출', [
       lunch,
-      element('h3', '', '저녁 매출'),
-      fields([['dinnerSales', '매출액'], ['dinnerTables', '테이블 수'], ['dinnerGuests', '고객 수']]),
+      fields([['todaySales', '오늘매출'], ['dinnerSales', '저녁매출']]),
+      dinnerStatus,
+      fields([['dinnerTables', '테이블 수'], ['dinnerGuests', '고객 수']]),
       shiftTotals,
     ]),
     accordion('payments', '매출 정산 · 할인', [
       fields([
-        ['yesterdaySales', '어제매출', 'number', '어제까지의 누적매출'], ['todaySales', '오늘매출'],
-        ['accumulated', '누적 매출', 'number', '두 매출을 입력하면 자동으로 합산합니다.'], ['card', '카드매출'],
+        ['yesterdaySales', '어제매출', 'number', '어제까지의 누적매출'],
+        ['accumulated', '누적 매출', 'number', '어제매출과 오늘매출을 자동으로 합산합니다.'], ['card', '카드매출'],
         ['gross', '총매출액', 'number', '비워두면 순매출액 + 할인합계'], ['net', '순매출액', 'number', '비워두면 런치 + 디너'],
         ['cash', '현금매출 합계'], ['easyPay', '간편결제'],
       ]),
@@ -520,6 +524,16 @@ function updateLunchSummary() {
 function updateClosing() {
   const current = reportDraft();
   const total = totals(current.fields);
+  const difference = dinnerDifference(current.fields);
+  const invalidToday = difference !== null && difference < 0;
+  const dinnerInput = byId('dinnerSales');
+  const dinnerValue = difference === null ? String(total.dinnerSales ?? '') : invalidToday ? '' : numberFormat.format(difference);
+  dinnerInput.readOnly = difference !== null;
+  if (dinnerInput.value !== dinnerValue) dinnerInput.value = dinnerValue;
+  byId('todaySales').setAttribute('aria-invalid', String(invalidToday));
+  feedback(byId('dinner-sales-status'), invalidToday ? '오늘매출은 점심매출보다 작을 수 없습니다.' : difference !== null
+    ? '오늘매출에서 점심매출을 뺐습니다.' : digits(current.fields.todaySales) !== ''
+      ? '점심매출이 저장되면 저녁매출이 자동으로 계산됩니다.' : '오늘매출을 입력하면 점심매출을 빼서 계산합니다.', invalidToday);
   const accumulated = accumulatedSales(current.fields);
   const accumulatedInput = byId('accumulated');
   const accumulatedValue = accumulated === null ? String(current.fields.accumulated ?? '') : numberFormat.format(accumulated);
@@ -543,6 +557,7 @@ byId('closing-photo-open').addEventListener('click', () => {
     mode: 'closing', period: day,
     canReplace(key) {
       if (key === 'accumulated') return accumulatedSales(reportDraft().fields) === null;
+      if (key === 'dinnerSales') return dinnerDifference(reportDraft().fields) === null;
       return !lunchKeys.includes(key) || (isBlank(salesByDate.get(day)?.lunch?.fields[key]) && isBlank(state.lunchDrafts[day]?.[key]));
     },
     values() {
@@ -550,6 +565,8 @@ byId('closing-photo-open').addEventListener('click', () => {
       const values = reportDraft().fields;
       const accumulated = accumulatedSales(values);
       if (accumulated !== null) values.accumulated = String(accumulated);
+      const dinner = dinnerDifference(values);
+      if (dinner !== null) values.dinnerSales = dinner < 0 ? '' : String(dinner);
       for (const key of lunchKeys) {
         const local = state.lunchDrafts[day]?.[key];
         if (isBlank(values[key]) && !isBlank(local)) values[key] = local;
@@ -573,7 +590,8 @@ function updateReport() {
   const current = reportDraft();
   const edited = Object.hasOwn(current.edits, report);
   byId('report-label').textContent = reportNames[report];
-  const text = edited ? current.edits[report] : formatReports(date, current)[report];
+  const text = edited && report === 'sales' ? updateDailySalesAmounts(current.edits.sales, current.fields) :
+    edited ? current.edits[report] : formatReports(date, current)[report];
   if (reportText.value !== text) reportText.value = text;
   closingBand.refresh();
   byId('regenerate').hidden = !edited;
@@ -582,8 +600,12 @@ function updateReport() {
     : report === 'closing' ? '복사할 때 정산 수치와 문안을 서버에 저장합니다.' : '문안을 직접 수정한 뒤 복사할 수 있습니다.';
   const button = byId('copy-report');
   button.textContent = report === 'closing' ? '저장·복사 후 밴드 열기' : report === 'sales' ? '복사하고 밴드 열기' : '문안 복사';
-  button.disabled = savingClosing || (report === 'closing' && date > today());
+  button.disabled = savingClosing || closingCopyBlocked(current.fields);
   feedback(byId('copy-status'), '');
+}
+
+function closingCopyBlocked(fields) {
+  return (report === 'closing' && date > today()) || (report !== 'event' && (dinnerDifference(fields) ?? 0) < 0);
 }
 
 function selectReport(next) {
@@ -655,7 +677,7 @@ byId('copy-report').addEventListener('click', async event => {
       // A failed server save can be retried without changing the draft.
     } finally {
       savingClosing = false;
-      button.disabled = report === 'closing' && date > today();
+      button.disabled = closingCopyBlocked(reportDraft().fields);
     }
   }
   const copied = await clipboard;

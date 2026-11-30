@@ -393,7 +393,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .field:has(#discount), .event-entry .field:first-child { grid-column: 1 / -1; }
 .field { display: grid; align-content: start; gap: 4px; }
 .field label, #report-label { font-size: .86rem; font-weight: 690; }
-#accumulated[readonly] { background: var(--tile); font-variant-numeric: tabular-nums; }
+:is(#accumulated, #dinnerSales)[readonly] { background: var(--tile); font-variant-numeric: tabular-nums; }
 .field-note { font-size: .82rem; color: var(--muted); }
 .event-entry { min-width: 0; margin: 0; padding: 5px 0 9px; border: 0; border-bottom: 1px solid var(--line); }
 .event-entry + .event-entry { margin-top: 9px; }

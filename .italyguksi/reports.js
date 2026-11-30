@@ -19,6 +19,12 @@ export function accumulatedSales(fields) {
   return yesterday !== '' && today !== '' ? Number(yesterday) + Number(today) : null;
 }
 
+export function dinnerDifference(fields) {
+  const today = digits(fields.todaySales);
+  const lunch = digits(fields.lunchSales);
+  return today !== '' && lunch !== '' ? Number(today) - Number(lunch) : null;
+}
+
 function lunchLines(fields) {
   return [
     '■ 런치',
@@ -38,19 +44,31 @@ function sum(values) {
 }
 
 export function totals(fields) {
-  const sales = sum([fields.lunchSales, fields.dinnerSales]);
+  const difference = dinnerDifference(fields);
+  const invalid = difference !== null && difference < 0;
+  const dinnerSales = difference === null ? fields.dinnerSales : invalid ? '' : String(difference);
+  const sales = invalid ? '' : digits(fields.todaySales) || sum([fields.lunchSales, dinnerSales]);
   const tables = sum([fields.lunchTables, fields.dinnerTables]);
   const guests = sum([fields.lunchGuests, fields.dinnerGuests]);
   const net = fields.net || sales;
   const discount = fields.discount || sum([fields.draw, fields.prepaid, fields.service, fields.otherDiscount]);
   return {
     sales,
+    dinnerSales,
     tables,
     guests,
     net,
     discount,
     gross: fields.gross || sum([net, discount]),
   };
+}
+
+export function updateDailySalesAmounts(text, fields) {
+  const difference = dinnerDifference(fields);
+  if (difference === null || difference < 0) return text;
+  const amounts = { 디너: money(difference), 저녁매출: money(difference), 총매출: money(fields.todaySales) };
+  return text.replace(/^([ \t]*(디너|저녁[ \t]*매출|총[ \t]*매출)[ \t]*:[ \t]*)[\d,]*(?=[ \t]*(?:원)?\r?$)/gm,
+    (_, prefix, label) => prefix + amounts[label.replace(/[ \t]/g, '')]);
 }
 
 export function summarizeEvent(entries) {
@@ -87,12 +105,12 @@ export function formatReports(date, draft) {
       month + '/' + day + ' 매출입니다.',
       ...lunchLines(f),
       '■ 디너',
-      '디너 : ' + money(f.dinnerSales),
+      '디너 : ' + money(total.dinnerSales),
       '테이블 수 : ' + digits(f.dinnerTables),
       '고객수 : ' + digits(f.dinnerGuests),
       '■ 토탈',
       '점심매출 : ' + money(f.lunchSales),
-      '저녁매출 : ' + money(f.dinnerSales),
+      '저녁매출 : ' + money(total.dinnerSales),
       '총 매출 : ' + money(total.sales),
       '테이블 수 : ' + total.tables,
       '고객수 : ' + total.guests,
