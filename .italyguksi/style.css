@@ -347,6 +347,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .history-items strong { text-align: end; }
 #more-history { margin-top: 12px; }
 .staff-suppliers { margin-bottom: 12px; }
+.staff-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .staff-entry-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
 .staff-entry-form label, .staff-entry-form p { grid-column: 1 / -1; }
 .staff-entry-form label { font-weight: 700; }
@@ -364,12 +365,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
 #staff-entry-table th:nth-child(2) { width: auto; }
 #staff-entry-table th:nth-child(4) { width: 22%; }
 #staff-entry-table th:last-child { width: 56px; }
-.staff-suggestions { margin-top: 13px; padding: 10px 12px; border-left: 2px solid var(--accent); background: var(--tile); }
-.staff-suggestions ul { list-style: none; margin: 3px 0 0; padding: 0; }
-.staff-suggestions li { padding: 7px 0; overflow-wrap: anywhere; }
-.staff-suggestions li + li { border-top: 1px solid var(--line); }
-.staff-suggestions .section-actions { margin-top: 4px; }
-.staff-suggestions button { font-size: .8rem; }
+#staff-show-more { margin-top: 12px; }
+.staff-day-start td { border-top: 2px solid var(--line); }
 .staff-actions, .staff-receipt-heading, .staff-receipt-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .staff-actions { margin-top: 12px; }
 .staff-actions p { flex: 1 1 120px; }

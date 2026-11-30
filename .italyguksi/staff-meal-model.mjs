@@ -1,6 +1,6 @@
-export const maxStaffEntries = 250;
+export const maxStaffBatch = 250;
+export const maxStaffEntries = 31 * maxStaffBatch;
 export const staffSuppliers = { ourhome: '아워홈', vegetables: '야채', unassigned: '미분류' };
-export const nameKey = name => name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 
 const wonFormat = new Intl.NumberFormat('ko-KR');
 const quantityFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 });
@@ -8,6 +8,7 @@ export const money = amount => wonFormat.format(amount);
 export const won = amount => money(amount) + '원';
 export const quantityText = entry => quantityFormat.format(entry.quantity / 1000) + entry.unit;
 export const orderDateText = date => Number(date.slice(5, 7)) + '/' + Number(date.slice(8, 10));
+export const staffMonthText = month => Number(month.slice(5, 7)) + '월';
 
 function validOrderDate(value) {
   if (typeof value !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(value)) return false;
@@ -52,65 +53,12 @@ export function editStaffEntries(entries, action) {
     return [...entries, ...action.entries.filter(entry => !existing.has(entry.id))];
   }
   if (action.type === 'remove' || action.type === 'move') return entries.filter(entry => entry.id !== action.entryId);
-  if (action.type === 'merge') {
-    const from = nameKey(action.from);
-    return entries.map(entry => nameKey(entry.name) === from ? { ...entry, name: action.into } : entry);
-  }
   return entries;
 }
 
 export function staffReceipt(entries) {
-  const lines = new Map();
-  let total = 0;
-  for (const entry of entries) {
-    const key = JSON.stringify([entry.orderDate, nameKey(entry.name), entry.unit]);
-    const line = lines.get(key) || {
-      orderDate: entry.orderDate, name: entry.name, quantity: 0, unit: entry.unit, amount: 0,
-    };
-    line.quantity += entry.quantity;
-    line.amount += entry.amount;
-    total += entry.amount;
-    lines.set(key, line);
-  }
-  return { lines: [...lines.values()], total };
-}
-
-function editDistance(left, right, limit) {
-  if (Math.abs(left.length - right.length) > limit) return limit + 1;
-  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= left.length; i++) {
-    const current = [i];
-    for (let j = 1; j <= right.length; j++) {
-      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1,
-        previous[j - 1] + Number(left[i - 1] !== right[j - 1]));
-    }
-    if (Math.min(...current) > limit) return limit + 1;
-    previous = current;
-  }
-  return previous[right.length];
-}
-
-export function similarStaffNames(entries) {
-  const names = new Map();
-  for (const { name } of entries) {
-    const key = nameKey(name);
-    const compact = key.replace(/[\s._-]+/g, '');
-    if (compact.length >= 2 && compact.length <= 32 && !names.has(key)) {
-      names.set(key, { name, compact, sound: Array.from(compact.normalize('NFKD')) });
-    }
-  }
-  const unique = [...names.values()];
-  const suggestions = [];
-  for (let i = 0; i < unique.length; i++) {
-    const left = unique[i];
-    for (let j = i + 1; j < unique.length; j++) {
-      const right = unique[j];
-      const limit = Math.min(3, Math.max(1, Math.floor(Math.min(left.sound.length, right.sound.length) / 3)));
-      if (Math.abs(left.compact.length - right.compact.length) > 1 ||
-          !Array.from(left.compact).some(letter => right.compact.includes(letter))) continue;
-      const distance = editDistance(left.sound, right.sound, limit);
-      if (distance <= limit) suggestions.push({ left: left.name, right: right.name, distance });
-    }
-  }
-  return suggestions.sort((a, b) => a.distance - b.distance).slice(0, 12);
+  return {
+    lines: [...entries].sort((a, b) => a.orderDate.localeCompare(b.orderDate)),
+    total: entries.reduce((total, entry) => total + entry.amount, 0),
+  };
 }

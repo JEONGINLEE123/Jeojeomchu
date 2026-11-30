@@ -71,7 +71,7 @@
       </div>
     </section>
     <section id="staff" aria-labelledby="staff-title" hidden>
-      <header class="section-header"><h2 id="staff-title">직원식 발주</h2></header>
+      <header class="section-header staff-heading"><h2 id="staff-title">직원식 발주</h2><span id="staff-month" class="field-note"></span></header>
       <div class="switcher staff-suppliers" role="group" aria-label="직원식 공급처">
         <button type="button" data-staff-supplier="ourhome" aria-pressed="true">아워홈</button>
         <button type="button" data-staff-supplier="vegetables" aria-pressed="false">야채</button>
@@ -80,18 +80,10 @@
       <p id="staff-legacy-note" class="field-note" hidden>기존 품목마다 공급처를 선택해 옮길 수 있습니다.</p>
       <form id="staff-entry-form" class="staff-entry-form">
         <label for="staff-entry">발주일 · 품목명 · 수량 · 총금액(원)</label>
-        <p id="staff-entry-help" class="field-note">발주일은 생략할 수 있고, 입력할 때는 선택한 달을 기준으로 합니다. Enter로 추가하거나 여러 줄을 붙여넣으세요.</p>
+        <p id="staff-entry-help" class="field-note">발주일은 선택한 달 기준입니다. 생략하면 업무 날짜로 기록됩니다. Enter로 추가하거나 여러 줄을 붙여넣으세요.</p>
         <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="30 삼겹살 2kg 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
         <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
       </form>
-      <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
-        <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
-        <tbody id="staff-entry-rows"></tbody>
-      </table>
-      <section id="staff-suggestions" class="staff-suggestions" aria-labelledby="staff-suggestion-title" hidden>
-        <h3 id="staff-suggestion-title">비슷한 품목 이름</h3>
-        <ul id="staff-suggestion-list"></ul>
-      </section>
       <div class="staff-actions">
         <p id="staff-status" class="feedback" role="status"></p>
         <button id="staff-retry" class="quiet" type="button" hidden>다시 시도</button>
@@ -106,9 +98,14 @@
           <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th></tr></thead>
           <tbody id="staff-receipt-rows"></tbody>
         </table>
-        <div class="staff-receipt-total"><span>합계</span><strong id="staff-receipt-total"></strong></div>
+        <div class="staff-receipt-total"><span>월 합계</span><strong id="staff-receipt-total"></strong></div>
         <button id="staff-copy" class="quiet" type="button">영수증 복사</button>
       </section>
+      <table id="staff-entry-table" class="staff-table" aria-label="입력한 직원식 품목" hidden>
+        <thead><tr><th scope="col">발주일</th><th scope="col">품목</th><th scope="col">수량</th><th scope="col">금액(원)</th><th scope="col"><span class="visually-hidden">관리</span></th></tr></thead>
+        <tbody id="staff-entry-rows"></tbody>
+      </table>
+      <button id="staff-show-more" class="quiet" type="button" hidden>품목 더 보기</button>
     </section>
     <div id="order-workspace">
       <section id="orders" aria-labelledby="order-title">

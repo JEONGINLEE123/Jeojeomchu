@@ -1,9 +1,9 @@
 import { copyText } from './sales.js';
-import { editStaffEntries, maxStaffEntries, money, orderDateText, parseStaffLine, quantityText, similarStaffNames, staffReceipt, staffSuppliers, won } from './staff-meal-model.mjs';
+import { editStaffEntries, maxStaffBatch, maxStaffEntries, money, orderDateText, parseStaffLine, quantityText, staffMonthText, staffReceipt, staffSuppliers, won } from './staff-meal-model.mjs';
 
 export function initStaffMeal({ byId, element }) {
   const sheets = new Map();
-  const unassignedDays = new Set();
+  const unassignedMonths = new Set();
   const supplierButtons = [...document.querySelectorAll('[data-staff-supplier]')];
   const form = byId('staff-entry-form');
   const input = byId('staff-entry');
@@ -11,7 +11,10 @@ export function initStaffMeal({ byId, element }) {
   const retry = byId('staff-retry');
   const status = byId('staff-status');
   const receipt = byId('staff-receipt');
+  const showMore = byId('staff-show-more');
+  const pageSize = 30;
   let active;
+  let workDay;
 
   const currentEntries = sheet => sheet.pending.reduce(editStaffEntries, sheet.record?.entries || []);
   const disabled = sheet => !sheet.record || sheet.pending.some(action => action.type === 'finish');
@@ -64,51 +67,42 @@ export function initStaffMeal({ byId, element }) {
     const entries = currentEntries(sheet);
     const locked = disabled(sheet);
     const unassigned = sheet.supplier === 'unassigned';
+    byId('staff-month').textContent = staffMonthText(sheet.month);
     for (const button of supplierButtons) {
       const key = button.dataset.staffSupplier;
       button.setAttribute('aria-pressed', String(key === sheet.supplier));
-      if (key === 'unassigned') button.hidden = !unassigned && !unassignedDays.has(sheet.day);
+      if (key === 'unassigned') button.hidden = !unassigned && !unassignedMonths.has(sheet.month);
     }
     form.hidden = unassigned;
     byId('staff-legacy-note').hidden = !unassigned;
     input.disabled = locked;
     byId('staff-add').disabled = locked;
-    finish.disabled = locked || entries.length === 0;
+    finish.disabled = locked || sheet.pending.length > 0 || entries.length === 0;
     retry.hidden = !sheet.failed;
     status.textContent = sheet.message || (!sheet.record ? '직원식 발주를 불러오는 중입니다.' :
       sheet.pending.length ? '저장하는 중입니다.' : '');
     status.classList.toggle('error', sheet.failed || Boolean(sheet.invalid));
 
     byId('staff-entry-table').hidden = !entries.length;
-    byId('staff-entry-rows').replaceChildren(...entries.map(entry =>
+    showMore.hidden = entries.length <= sheet.limit;
+    byId('staff-entry-rows').replaceChildren(...entries.slice(-sheet.limit).reverse().map(entry =>
       cells([orderDateText(entry.orderDate), entry.name, quantityText(entry), money(entry.amount), entryAction(entry, unassigned, locked)])));
-
-    const suggestions = similarStaffNames(entries);
-    byId('staff-suggestions').hidden = !suggestions.length;
-    byId('staff-suggestion-list').replaceChildren(...suggestions.map(({ left, right }) => {
-      const row = element('li');
-      row.append(element('p', '', left + ' · ' + right));
-      const actions = element('div', 'section-actions');
-      actions.append(
-        actionButton(left + ' 이름으로 합치기', () => enqueue({ type: 'merge', from: right, into: left }), locked),
-        actionButton(right + ' 이름으로 합치기', () => enqueue({ type: 'merge', from: left, into: right }), locked),
-      );
-      row.append(actions);
-      return row;
-    }));
 
     receipt.hidden = !sheet.record?.calculatedAt || sheet.pending.length > 0;
     if (!receipt.hidden) {
       const result = staffReceipt(sheet.record.entries);
-      byId('staff-receipt-date').textContent = sheet.day + ' · ' + staffSuppliers[sheet.supplier];
-      byId('staff-receipt-rows').replaceChildren(...result.lines.map(line =>
-        cells([orderDateText(line.orderDate), line.name, quantityText(line), money(line.amount)])));
+      byId('staff-receipt-date').textContent = staffMonthText(sheet.month) + ' · ' + staffSuppliers[sheet.supplier];
+      byId('staff-receipt-rows').replaceChildren(...result.lines.map((line, index) => {
+        const row = cells([orderDateText(line.orderDate), line.name, quantityText(line), money(line.amount)]);
+        if (index > 0 && line.orderDate !== result.lines[index - 1].orderDate) row.classList.add('staff-day-start');
+        return row;
+      }));
       byId('staff-receipt-total').textContent = won(result.total);
     }
   }
 
   async function request(sheet, action) {
-    const response = await fetch('/italyguksi/staff-meal/' + sheet.day + '/' + sheet.supplier, action && {
+    const response = await fetch('/italyguksi/staff-meal/' + sheet.month + '/' + sheet.supplier, action && {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
     });
     if (response.status === 401) location.assign('/italyguksi/');
@@ -118,8 +112,8 @@ export function initStaffMeal({ byId, element }) {
 
   function applyRecord(sheet, record) {
     sheet.record = record;
-    if (record.hasUnassigned) unassignedDays.add(sheet.day);
-    else unassignedDays.delete(sheet.day);
+    if (record.hasUnassigned) unassignedMonths.add(sheet.month);
+    else unassignedMonths.delete(sheet.month);
   }
 
   async function drain(sheet) {
@@ -143,7 +137,7 @@ export function initStaffMeal({ byId, element }) {
           sheet.message = '직원식 영수증을 저장했습니다.';
         } else if (action.type === 'move' && !sheet.invalid) {
           sheet.message = staffSuppliers[action.to] + ' 발주로 옮겼습니다.';
-          if (active.day === sheet.day && active.supplier === action.to) open(active.day, active.supplier);
+          if (active.month === sheet.month && active.supplier === action.to) open(workDay, active.supplier);
         }
       }
     } catch {
@@ -166,11 +160,13 @@ export function initStaffMeal({ byId, element }) {
   }
 
   async function open(day, supplier = active?.supplier || 'ourhome') {
-    if (supplier === 'unassigned' && active?.day !== day && !unassignedDays.has(day)) supplier = 'ourhome';
-    const key = day + '/' + supplier;
+    workDay = day;
+    const month = day.slice(0, 7);
+    if (supplier === 'unassigned' && active?.month !== month && !unassignedMonths.has(month)) supplier = 'ourhome';
+    const key = month + '/' + supplier;
     let sheet = sheets.get(key);
     if (!sheet) {
-      sheet = { day, supplier, record: null, pending: [], text: '', version: 0 };
+      sheet = { month, supplier, record: null, pending: [], text: '', version: 0, limit: pageSize };
       sheets.set(key, sheet);
     }
     if (active !== sheet) input.value = sheet.text;
@@ -197,8 +193,12 @@ export function initStaffMeal({ byId, element }) {
   }
 
   for (const button of supplierButtons) {
-    button.addEventListener('click', () => open(active.day, button.dataset.staffSupplier));
+    button.addEventListener('click', () => open(workDay, button.dataset.staffSupplier));
   }
+  showMore.addEventListener('click', () => {
+    active.limit += pageSize;
+    render(active);
+  });
 
   input.addEventListener('input', () => { if (active) active.text = input.value; });
   input.addEventListener('keydown', event => {
@@ -212,7 +212,7 @@ export function initStaffMeal({ byId, element }) {
     const entries = [];
     for (const [index, line] of input.value.split(/\r?\n/).entries()) {
       if (!line.trim()) continue;
-      const entry = parseStaffLine(line, active.day);
+      const entry = parseStaffLine(line, workDay);
       if (!entry) {
         active.invalid = true;
         active.message = (index + 1) + '번째 줄의 발주일, 품목명, 수량, 총금액을 확인하세요.';
@@ -222,9 +222,9 @@ export function initStaffMeal({ byId, element }) {
       entries.push({ id: crypto.randomUUID(), ...entry });
     }
     if (!entries.length) return;
-    if (currentEntries(active).length + entries.length > maxStaffEntries) {
+    if (entries.length > maxStaffBatch || currentEntries(active).length + entries.length > maxStaffEntries) {
       active.invalid = true;
-      active.message = '하루에 250줄까지 입력할 수 있습니다.';
+      active.message = entries.length > maxStaffBatch ? '한 번에 250줄까지 추가할 수 있습니다.' : '이 달의 입력 한도를 초과했습니다.';
       render(active);
       return;
     }
@@ -233,21 +233,23 @@ export function initStaffMeal({ byId, element }) {
     input.focus();
   });
   finish.addEventListener('click', () => {
-    if (active && currentEntries(active).length) enqueue({ type: 'finish', entries: currentEntries(active) });
+    if (active?.record?.entries.length && !active.pending.length) {
+      enqueue({ type: 'finish', revision: active.record.revision });
+    }
   });
   retry.addEventListener('click', () => {
     if (!active) return;
     if (active.pending.length) drain(active);
-    else open(active.day);
+    else open(workDay);
   });
   byId('staff-copy').addEventListener('click', async () => {
     const sheet = active;
     if (!sheet?.record?.calculatedAt || sheet.pending.length) return;
     const { lines, total } = staffReceipt(sheet.record.entries);
     const copied = await copyText([
-      sheet.day + ' 직원식 발주(' + staffSuppliers[sheet.supplier] + ') 영수증',
+      staffMonthText(sheet.month) + ' 직원식 발주(' + staffSuppliers[sheet.supplier] + ') 영수증',
       ...lines.map(line => [orderDateText(line.orderDate), line.name, quantityText(line), won(line.amount)].join(' / ')),
-      '합계 ' + won(total),
+      '월 합계 ' + won(total),
     ].join('\n'));
     sheet.message = copied ? '직원식 영수증을 복사했습니다.' : '복사하지 못했습니다. 영수증 내용을 직접 선택해 주세요.';
     sheet.invalid = !copied;

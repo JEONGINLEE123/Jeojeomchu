@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const { readData, writeData, uuid } = require('./order-history');
 const model = import('./staff-meal-model.mjs');
 
@@ -10,39 +11,72 @@ function cleanEntry(entry, day) {
   return { id, name, orderDate, quantity, unit, amount: amount ?? unitPrice };
 }
 
-function supplierRecord(dayRecord, day, supplier) {
-  const record = supplier === 'unassigned' ? dayRecord : ((dayRecord.suppliers ||= {})[supplier] ||= empty());
-  record.entries = record.entries.map(entry => cleanEntry(entry, day));
+function supplierRecord(monthData, supplier) {
+  return supplier === 'unassigned' ? monthData : ((monthData.suppliers ||= {})[supplier] ||= empty());
+}
+
+function monthRecord(data, month, suppliers) {
+  const record = data[month] ||= empty();
+  for (const [day, old] of Object.entries(data)) {
+    if (!day.startsWith(month + '-')) continue;
+    for (const supplier of Object.keys(suppliers)) {
+      const source = supplier === 'unassigned' ? old : old.suppliers?.[supplier];
+      if (!source) continue;
+      const target = supplierRecord(record, supplier);
+      if (source.entries.length) {
+        if (!target.entries.length) target.calculatedAt = source.calculatedAt;
+        else if (!target.calculatedAt || !source.calculatedAt) target.calculatedAt = null;
+        else if (source.calculatedAt > target.calculatedAt) target.calculatedAt = source.calculatedAt;
+        target.entries.push(...source.entries.map(entry => cleanEntry(entry, day)));
+      }
+      target.actions = [...target.actions, ...source.actions].slice(-1000);
+    }
+    delete data[day];
+  }
   return record;
 }
 
-function publicRecord(dayRecord, record, legacy) {
-  const entries = legacy ? record.entries.map(({ amount, ...entry }) => ({ ...entry, unitPrice: amount })) : record.entries;
-  return { entries, calculatedAt: record.calculatedAt, hasUnassigned: dayRecord.entries.length > 0 };
+function revision(entries) {
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-async function readStaffMeal(day, supplier) {
+function publicRecord(monthData, record, legacy) {
+  const entries = legacy ? record.entries.map(({ amount, ...entry }) => ({ ...entry, unitPrice: amount })) : record.entries;
+  return { entries, calculatedAt: record.calculatedAt, hasUnassigned: monthData.entries.length > 0,
+    revision: revision(record.entries) };
+}
+
+function matchesEntry(entry, expected, day) {
+  if (!entry) return false;
+  const clean = cleanEntry(expected, day);
+  return Object.keys(entry).every(key => entry[key] === clean[key]);
+}
+
+async function readStaffMeal(period, supplier) {
   const { staffSuppliers } = await model;
   if (supplier && !Object.hasOwn(staffSuppliers, supplier)) return null;
-  const dayRecord = (await readData(file, {}))[day] || empty();
-  return publicRecord(dayRecord, supplierRecord(dayRecord, day, supplier || 'unassigned'), !supplier);
+  const data = await readData(file, {});
+  const monthData = monthRecord(data, period.slice(0, 7), staffSuppliers);
+  return publicRecord(monthData, supplierRecord(monthData, supplier || 'unassigned'), !supplier);
 }
 
-function changeStaffMeal(day, supplier, action) {
+function changeStaffMeal(period, supplier, action) {
   const write = writes.then(async () => {
-    const { editStaffEntries, nameKey, validEntry, maxStaffEntries, staffSuppliers } = await model;
+    const { editStaffEntries, validEntry, maxStaffBatch, maxStaffEntries, staffSuppliers } = await model;
     if (supplier && !Object.hasOwn(staffSuppliers, supplier)) return { status: 400, record: null };
-    const days = await readData(file, {});
-    const dayRecord = days[day] ||= empty();
-    const record = supplierRecord(dayRecord, day, supplier || 'unassigned');
-    const reply = status => ({ status, record: publicRecord(dayRecord, record, !supplier) });
+    const data = await readData(file, {});
+    const month = period.slice(0, 7);
+    const day = period.length === 10 ? period : month + '-01';
+    const monthData = monthRecord(data, month, staffSuppliers);
+    const record = supplierRecord(monthData, supplier || 'unassigned');
+    const reply = status => ({ status, record: publicRecord(monthData, record, !supplier) });
     if (typeof action?.id !== 'string' || !uuid.test(action.id)) return reply(400);
     if (record.actions.includes(action.id)) return reply(200);
 
     if (action.type === 'add') {
-      if (!Array.isArray(action.entries) || !action.entries.length) return reply(400);
+      if (!Array.isArray(action.entries) || !action.entries.length || action.entries.length > maxStaffBatch) return reply(400);
       const clean = action.entries.map(entry => cleanEntry(entry, day));
-      if (!clean.every(entry => validEntry(entry) && entry.orderDate.slice(0, 7) === day.slice(0, 7) &&
+      if (!clean.every(entry => validEntry(entry) && entry.orderDate.slice(0, 7) === month &&
           typeof entry.id === 'string' && uuid.test(entry.id)) || new Set(clean.map(entry => entry.id)).size !== clean.length) return reply(400);
       const entries = editStaffEntries(record.entries, { ...action, entries: clean });
       if (entries.length > maxStaffEntries) return reply(409);
@@ -51,7 +85,7 @@ function changeStaffMeal(day, supplier, action) {
     } else if (action.type === 'move') {
       if (supplier !== 'unassigned' || action.to === 'unassigned' || !Object.hasOwn(staffSuppliers, action.to)) return reply(400);
       const entry = record.entries.find(item => item.id === action.entryId);
-      const target = supplierRecord(dayRecord, day, action.to);
+      const target = supplierRecord(monthData, action.to);
       if (!entry || target.entries.length >= maxStaffEntries || target.entries.some(item => item.id === entry.id)) return reply(409);
       target.entries.push(entry);
       target.calculatedAt = null;
@@ -61,17 +95,11 @@ function changeStaffMeal(day, supplier, action) {
       if (typeof action.entryId !== 'string' || !uuid.test(action.entryId)) return reply(400);
       record.entries = editStaffEntries(record.entries, action);
       record.calculatedAt = null;
-    } else if (action.type === 'merge') {
-      if (typeof action.from !== 'string' || typeof action.into !== 'string' ||
-          !record.entries.some(entry => entry.name === action.into) ||
-          !record.entries.some(entry => nameKey(entry.name) === nameKey(action.from))) return reply(409);
-      record.entries = editStaffEntries(record.entries, action);
     } else if (action.type === 'finish') {
-      if (!record.entries.length || !Array.isArray(action.entries) || action.entries.length !== record.entries.length ||
-          !record.entries.every((entry, index) => {
-            const expected = cleanEntry(action.entries[index], day);
-            return Object.keys(entry).every(key => entry[key] === expected[key]);
-          })) return reply(409);
+      const matches = typeof action.revision === 'string' ? action.revision === revision(record.entries) :
+        Array.isArray(action.entries) && action.entries.length === record.entries.length &&
+        record.entries.every((entry, index) => matchesEntry(entry, action.entries[index], day));
+      if (!record.entries.length || !matches) return reply(409);
       record.calculatedAt = new Date().toISOString();
     } else {
       return reply(400);
@@ -79,7 +107,7 @@ function changeStaffMeal(day, supplier, action) {
 
     record.actions.push(action.id);
     if (record.actions.length > 1000) record.actions.shift();
-    await writeData(file, days);
+    await writeData(file, data);
     return reply(200);
   });
   writes = write.catch(() => {});
