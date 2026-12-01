@@ -141,7 +141,7 @@ function clearActiveDraft(record) {
 
 function visibleSalesRecord(record) {
   if (!record) return null;
-  const { draftSaves, ...visible } = record;
+  const { draftSaves, deletedDrafts, ...visible } = record;
   return visible;
 }
 
@@ -153,6 +153,25 @@ async function listClosingDrafts(day) {
 async function readClosingDraft(day, name) {
   const records = await readSales();
   return draftSnapshots(records[day] || {}).find(entry => entry.name === name) || null;
+}
+
+function deleteClosingDraft(day, name) {
+  const write = writes.then(async () => {
+    const records = await readSales();
+    const current = records[day];
+    if (!current) return null;
+    const snapshots = draftSnapshots(current);
+    const selected = snapshots.find(entry => entry.name === name);
+    if (!selected) return current;
+    const { savedAt, requestId } = selected;
+    current.draftSaves = snapshots.filter(entry => entry !== selected);
+    current.deletedDrafts = [...(current.deletedDrafts || []), { name, ...(requestId && { requestId }) }];
+    if (current.sharedDraft?.savedAt === savedAt) delete current.sharedDraft;
+    await writeData(file, records);
+    return current;
+  });
+  writes = write.catch(() => {});
+  return write;
 }
 
 function shareClosingDraft(day, body) {
@@ -179,10 +198,12 @@ function shareClosingDraft(day, body) {
     const closingVersion = current.closing?.savedAt || null;
     const existing = current.sharedDraft;
     const snapshots = draftSnapshots(current);
+    const deleted = current.deletedDrafts || [];
     const requestId = body.requestId;
     const matches = entry => JSON.stringify(entry?.draft) === JSON.stringify(draft);
     if (requestId !== undefined) {
       if (typeof requestId !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId)) return { status: 400 };
+      if (deleted.some(entry => entry.requestId === requestId)) return { status: 409, record: current };
       const replay = snapshots.find(entry => entry.requestId === requestId);
       if (replay) return matches(replay) && body.closingVersion === replay.closingVersion
         ? { status: 200, record: current, savedDraft: { name: replay.name, savedAt: replay.savedAt } }
@@ -194,7 +215,7 @@ function shareClosingDraft(day, body) {
     }
     if (!requestId && matches(existing)) return { status: 200, record: current };
     let timestamp = Math.max(Date.now(), snapshots.length ? Date.parse(snapshots.at(-1).savedAt) + 1 : 0);
-    const names = new Set(snapshots.map(entry => entry.name));
+    const names = new Set([...snapshots, ...deleted].map(entry => entry.name));
     while (names.has(draftName(timestamp))) timestamp += 1000;
     const savedAt = new Date(timestamp).toISOString();
     const snapshot = { name: draftName(savedAt), draft, closingVersion, savedAt, ...(requestId && { requestId }) };
@@ -271,4 +292,4 @@ function saveReport(day, type, body) {
 }
 
 module.exports = { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport,
-  listClosingDrafts, readClosingDraft, shareClosingDraft, visibleSalesRecord };
+  listClosingDrafts, readClosingDraft, deleteClosingDraft, shareClosingDraft, visibleSalesRecord };

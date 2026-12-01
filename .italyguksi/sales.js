@@ -1,10 +1,9 @@
 export const lunchKeys = ['lunchSales', 'lunchTables', 'lunchGuests'];
 
-export async function requestSales(path, body) {
-  const response = await fetch('/italyguksi/sales/' + path, body && {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+export async function requestSales(path, body, method = body ? 'PUT' : 'GET') {
+  const response = await fetch('/italyguksi/sales/' + path, {
+    method,
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
   if (response.status === 401) location.assign('/italyguksi/');
   if (!response.ok && response.status !== 409 && response.status !== 422) throw new Error('Sales request failed');

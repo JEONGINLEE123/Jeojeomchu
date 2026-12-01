@@ -2,7 +2,6 @@ import { formatMonthlyClose, mergeMonthlyFields, monthlyMenu, monthlyPayments, m
 import { amount, wholeNumberInput, paymentWarning, showCalculatedAmount } from './sales-calculation.mjs';
 import { copyText, prepareSavedCopy, requestSales } from './sales.js';
 import { emptyPhotoFields } from './photo-fields.mjs';
-import { initBandShare } from './band-share.js';
 
 export function initMonthlyClosing({ byId, element, feedback, today, drafts, save, closingPhoto }) {
   const year = byId('monthly-year');
@@ -18,11 +17,6 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   const menuSummaries = new Map();
   const numberFormat = new Intl.NumberFormat('ko-KR');
   let active;
-  const band = initBandShare({
-    root: byId('monthly-band'), element, feedback,
-    getScope: () => active?.loaded && !byId('monthly').hidden ? active.period : null,
-    getText: () => preview.value,
-  });
 
   function addOption(select, value, label) {
     const option = element('option', '', label);
@@ -68,8 +62,7 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
     byId('monthly-difference').textContent = paymentWarning(calculated, 'easy-pay');
     photo.hidden = !emptyPhotoFields('monthly', monthlyPhotoValues(sheet, calculated)).length;
     preview.value = formatMonthlyClose(sheet.period, sheet.fields, calculated);
-    copy.textContent = hasValues(sheet) ? '저장·복사 후 밴드 열기' : '양식 복사 후 밴드 열기';
-    band.refresh();
+    copy.textContent = hasValues(sheet) ? '저장·복사' : '양식 복사';
   }
 
   function renderControls(sheet) {
@@ -244,11 +237,10 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
   copy.addEventListener('click', async () => {
     const sheet = active;
     if (!hasValues(sheet)) {
-      const bandDraft = band.snapshot(preview.value);
-      const copied = await copyText(bandDraft.text);
+      const copied = await copyText(preview.value);
       if (active !== sheet) return;
-      feedback(status, copied ? '빈 양식을 복사했습니다.' : '밴드에서 문안을 확인해 주세요.', !copied);
-      band.openPrepared(bandDraft);
+      if (!copied) { preview.focus(); preview.select(); }
+      feedback(status, copied ? '빈 양식을 복사했습니다.' : '선택된 문안을 기기 메뉴에서 복사하세요.', !copied);
       return;
     }
     const completeCopy = prepareSavedCopy();
@@ -266,12 +258,11 @@ export function initMonthlyClosing({ byId, element, feedback, today, drafts, sav
         sheet.fields = visibleFields(record.fields);
         acceptBase(sheet);
         renderPreview(sheet);
-        const bandDraft = band.snapshot(record.report);
         const copied = await completeCopy(record.report);
         delete drafts[sheet.period];
         save();
-        feedback(status, copied ? '월말정산을 저장하고 문안을 복사했습니다.' : '월말정산을 저장했습니다. 밴드에서 문안을 확인해 주세요.', !copied);
-        band.openPrepared(bandDraft);
+        if (!copied && active === sheet && !byId('monthly').hidden) { preview.focus(); preview.select(); }
+        feedback(status, copied ? '월말정산을 저장하고 문안을 복사했습니다.' : '월말정산을 저장했습니다. 선택된 문안을 기기 메뉴에서 복사하세요.', !copied);
       }
     } catch {
       completeCopy(null);

@@ -7,7 +7,6 @@ import { copyText, prepareSavedCopy, lunchKeys, requestSales } from './sales.js'
 
 
 import { emptyPhotoFields, isBlank } from './photo-fields.mjs';
-import { initBandShare } from './band-share.js';
 
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
@@ -171,6 +170,7 @@ let savingClosing = false;
 let sharingClosing = false;
 const shareClosingButton = byId('share-closing-draft');
 const loadClosingButton = byId('load-closing-draft');
+const deleteClosingButton = byId('delete-closing-draft');
 const sharedClosingStatus = byId('shared-closing-status');
 const closingDraftToggle = byId('toggle-closing-draft');
 const closingDraftDialog = byId('closing-draft-dialog');
@@ -201,16 +201,6 @@ const saveLunch = byId('save-lunch');
 const lunchPhoto = byId('lunch-photo-open');
 const closingPhotoButton = byId('closing-photo-open');
 const numberFormat = new Intl.NumberFormat('ko-KR');
-const lunchBand = initBandShare({
-  root: byId('lunch-band'), element, feedback,
-  getScope: () => view === 'lunch' ? date : null,
-  getText: () => lunchReport.value,
-});
-const closingBand = initBandShare({
-  root: byId('closing-band'), element, feedback,
-  getScope: () => view === 'closing' && report !== 'event' ? date + '/' + report : null,
-  getText: () => reportText.value,
-});
 
 function draft() {
   return state.closing[date] ||= { fields: {}, entries: [], edits: {} };
@@ -276,7 +266,6 @@ async function refreshSales(day) {
 
 function updateLunchPreview(values) {
   lunchReport.value = formatLunch(date, values);
-  lunchBand.refresh();
   updateLunchPhoto();
 }
 
@@ -313,7 +302,6 @@ byId('lunch-form').addEventListener('submit', async event => {
   const local = state.lunchDrafts[day];
   const fields = Object.fromEntries(lunchKeys.map(key => [key, byId(key).value]));
   const text = formatLunch(day, fields);
-  let bandDraft = lunchBand.snapshot(text);
   savingLunch = true;
   saveLunch.disabled = true;
   updateLunchPhoto();
@@ -348,7 +336,7 @@ byId('lunch-form').addEventListener('submit', async event => {
     stored = true;
     const merged = formatLunch(day, record.lunch.fields);
     if (merged !== text && day === date && view === 'lunch') {
-      renderLunch(); bandDraft = lunchBand.snapshot(merged);
+      renderLunch();
     }
     clipboard = completeCopy(merged);
   } catch {
@@ -367,9 +355,8 @@ byId('lunch-form').addEventListener('submit', async event => {
     lunchReport.select();
   }
   feedback(lunchStatus, stored
-    ? copied ? '점심 매출을 저장하고 밴드 문안을 복사했습니다.' : '점심 매출을 저장했습니다. 밴드에서 문안을 확인해 주세요.'
+    ? copied ? '점심 매출을 저장하고 문안을 복사했습니다.' : '점심 매출을 저장했습니다. 선택된 문안을 기기 메뉴에서 복사하세요.'
     : '저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.', !stored);
-  if (stored) lunchBand.openPrepared(bandDraft);
 });
 
 function normalizeEntry(input, previous) {
@@ -687,6 +674,7 @@ function updateSharedClosing() {
   closingDraftToggle.disabled = savingClosing || sharingClosing || date > today();
   shareClosingButton.disabled = busy || date > today() || draftSignature(draft()) === emptyClosing;
   loadClosingButton.disabled = busy || !selectedDraftName();
+  deleteClosingButton.disabled = loadClosingButton.disabled;
   byId('closing-draft-list').disabled = Boolean(busy);
 }
 
@@ -835,13 +823,13 @@ function updateReport() {
     save();
   }
   if (reportText.value !== text) reportText.value = text;
-  closingBand.refresh();
+  byId('closing-band').hidden = report === 'event';
   byId('regenerate').hidden = !edited;
   byId('report-note').textContent = edited
     ? '직접 쓴 내용은 유지하고 연결된 수치는 갱신합니다.'
     : report === 'closing' ? '복사할 때 정산 수치와 문안을 서버에 저장합니다.' : '문안을 직접 수정한 뒤 복사할 수 있습니다.';
   const button = byId('copy-report');
-  button.textContent = report === 'closing' ? '저장·복사 후 밴드 열기' : report === 'sales' ? '복사하고 밴드 열기' : '문안 복사';
+  button.textContent = report === 'closing' ? '저장·복사' : '문안 복사';
   button.disabled = savingClosing || closingCopyBlocked(current.fields);
   feedback(byId('copy-status'), '');
 }
@@ -869,7 +857,6 @@ reportText.addEventListener('input', () => {
   byId('regenerate').hidden = false;
   byId('report-note').textContent = '직접 쓴 내용은 유지하고 연결된 수치는 갱신합니다.';
   byId('copy-status').textContent = '';
-  closingBand.refresh();
   save();
 });
 byId('regenerate').addEventListener('click', () => {
@@ -912,7 +899,6 @@ byId('copy-report').addEventListener('click', async event => {
   const sharedVersion = before?.sharedDraft?.savedAt || null;
   if (final && sharedVersion && draft().sharedVersion !== sharedVersion &&
       !window.confirm('다른 기기에서 저장한 임시 저장본이 있습니다. 지금 화면의 내용으로 마감할까요?')) return;
-  const bandDraft = kind !== 'event' ? closingBand.snapshot(text) : null;
   const completeCopy = final ? prepareSavedCopy() : null;
   let clipboard = final ? null : copyText(text);
   let saved = false;
@@ -977,10 +963,9 @@ byId('copy-report').addEventListener('click', async event => {
   }
   const copyMessage = kind === 'event'
     ? copied ? '복사했습니다. 카톡에 붙여넣으세요.' : '선택된 문안을 기기 메뉴에서 복사하세요.'
-    : copied ? '문안을 복사했습니다.' : '밴드에서 문안을 확인해 주세요.';
+    : copied ? '문안을 복사했습니다.' : '선택된 문안을 기기 메뉴에서 복사하세요.';
   feedback(status, !final ? copyMessage : saved ? '마감정산을 서버에 저장했습니다. ' + copyMessage
     : '마감정산을 저장하지 못했습니다. 연결을 확인하고 다시 눌러 주세요.', final && !saved);
-  if (bandDraft && (!final || saved)) closingBand.openPrepared(bandDraft);
 });
 
 function draftSignature(value) {
@@ -998,6 +983,7 @@ async function renderDraftSaves(session, selectedAt) {
     input.type = 'radio';
     input.name = 'closing-draft-file';
     input.value = name;
+    input.dataset.savedAt = savedAt;
     input.checked = savedAt === selectedAt;
     row.append(input, element('span', '', name));
     return row;
@@ -1032,6 +1018,41 @@ closingDraftDialog.addEventListener('close', () => {
   if (view === 'closing') updateSharedClosing();
 });
 closingDraftOptions.addEventListener('change', updateSharedClosing);
+
+deleteClosingButton.addEventListener('click', async () => {
+  const session = closingDraftSession;
+  const selected = closingDraftOptions.querySelector('input:checked');
+  if (!session || !selected || !draftDialogCurrent(session) || deleteClosingButton.disabled) return;
+  const { day } = session;
+  const name = selected.value;
+  if (!window.confirm(name + ' 임시 저장본을 삭제할까요?')) return;
+  session.loading = true;
+  updateSharedClosing();
+  feedback(sharedClosingStatus, '임시 저장본을 삭제하는 중입니다.');
+  try {
+    const { record } = await requestSales(day + '/draft/' + encodeURIComponent(name), undefined, 'DELETE');
+    salesReads.delete(day);
+    salesByDate.set(day, { ...record, previousClose: salesByDate.get(day)?.previousClose });
+    const local = state.closing[day];
+    if (local?.sharedVersion === selected.dataset.savedAt) {
+      delete local.sharedVersion;
+      save();
+    }
+    if (!draftDialogCurrent(session)) return;
+    selected.closest('label').remove();
+    byId('closing-draft-list').hidden = !closingDraftOptions.childElementCount;
+    feedback(sharedClosingStatus, '임시 저장본을 삭제했습니다.');
+    try { await renderDraftSaves(session); }
+    catch {
+      if (draftDialogCurrent(session)) feedback(sharedClosingStatus, '삭제했습니다. 최신 목록을 보려면 창을 다시 여세요.');
+    }
+  } catch {
+    if (draftDialogCurrent(session)) feedback(sharedClosingStatus, '임시 저장본을 삭제하지 못했습니다. 다시 시도해 주세요.', true);
+  } finally {
+    session.loading = false;
+    if (draftDialogCurrent(session)) updateSharedClosing();
+  }
+});
 
 shareClosingButton.addEventListener('click', async () => {
   const session = closingDraftSession;

@@ -60,8 +60,8 @@
               <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="16" required></div>
             </div>
             <div class="copy-actions">
-              <button id="save-lunch" class="primary" type="submit">저장·복사 후 밴드 열기</button>
-              <div id="lunch-band" class="band-actions" hidden></div>
+              <button id="save-lunch" class="primary" type="submit">저장·복사</button>
+              <a class="quiet" href="bandapp://">밴드 열기</a>
             </div>
             <p id="lunch-status" class="feedback" role="status"></p>
           </form>
@@ -196,8 +196,8 @@
             <p id="closing-difference" class="feedback error" role="status"></p>
             <p id="closing-work-review" class="field-note"></p>
             <div class="copy-actions">
-              <button id="copy-report" class="primary" type="button">복사하고 밴드 열기</button>
-              <div id="closing-band" class="band-actions" hidden></div>
+              <button id="copy-report" class="primary" type="button">문안 복사</button>
+              <a id="closing-band" class="quiet" href="bandapp://">밴드 열기</a>
               <button id="regenerate" class="quiet" type="button" hidden>수동 편집 취소</button>
             </div>
             <p id="copy-status" class="feedback" role="status"></p>
@@ -237,8 +237,8 @@
             <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
             <p id="monthly-difference" class="feedback error" role="status"></p>
             <div class="copy-actions">
-              <button id="monthly-copy" class="primary" type="button" disabled>양식 복사 후 밴드 열기</button>
-              <div id="monthly-band" class="band-actions" hidden></div>
+              <button id="monthly-copy" class="primary" type="button" disabled>양식 복사</button>
+              <a class="quiet" href="bandapp://">밴드 열기</a>
               <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
             </div>
             <div id="monthly-conflicts" hidden></div>
@@ -313,6 +313,7 @@
     <p id="shared-closing-status" class="feedback" role="status"></p>
     <div class="dialog-actions">
       <form method="dialog"><button class="quiet" autofocus>닫기</button></form>
+      <button id="delete-closing-draft" class="danger" type="button" disabled>삭제</button>
       <button id="load-closing-draft" class="quiet" type="button" disabled>불러오기</button>
       <button id="share-closing-draft" class="primary" type="button" disabled>새로 저장</button>
     </div>

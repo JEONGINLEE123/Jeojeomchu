@@ -568,7 +568,6 @@ input[aria-invalid="true"] { border-color: var(--error); }
 #report-text { margin-block: 5px 8px; font-size: .91rem; line-height: 1.65; }
 .copy-actions { margin-top: 10px; }
 .copy-actions > .primary { flex: 1 1 auto; }
-.band-actions a { font-size: .86rem; padding-inline: 10px; }
 .monthly-period { display: flex; gap: 6px; }
 .monthly-period select { min-width: 0; min-height: 44px; padding-inline: 8px; border: 1px solid var(--control-line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font: inherit; }
 .closing-section .monthly-rows { gap: 0; }

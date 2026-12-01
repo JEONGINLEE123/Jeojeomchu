@@ -85,6 +85,29 @@ test('an explicit new save can copy the same content while a request retry is id
   assert.equal((await records.listClosingDrafts(day)).length, 2);
 });
 
+test('deleting one temporary save preserves the others and the final closing', async () => {
+  await sandbox;
+  const day = '2026-11-17';
+  const draft = { fields: { todaySales: '123', yesterdaySales: '0' }, entries: [], edits: {} };
+  const final = await records.saveReport(day, 'closing', { draft, report: '마감', closingVersion: null, lunchVersion: null });
+  assert.equal(final.status, 200);
+  const payload = { draft, closingVersion: final.record.closing.savedAt, version: null, requestId: randomUUID() };
+  const first = (await records.shareClosingDraft(day, payload)).record.sharedDraft;
+  const second = (await records.shareClosingDraft(day, { ...payload, version: first.savedAt, requestId: randomUUID() })).record.sharedDraft;
+  await records.deleteClosingDraft(day, second.name);
+  assert.equal(await records.readClosingDraft(day, second.name), null);
+  assert.deepEqual((await records.listClosingDrafts(day)).map(entry => entry.name), [first.name]);
+  assert.equal((await records.readDay(day)).sharedDraft, undefined);
+  assert.equal((await records.readDay(day)).closing.savedAt, final.record.closing.savedAt);
+  await records.deleteClosingDraft(day, first.name);
+  await records.deleteClosingDraft(day, first.name);
+  assert.equal((await records.shareClosingDraft(day, payload)).status, 409);
+  const next = (await records.shareClosingDraft(day, { ...payload, requestId: randomUUID() })).record.sharedDraft;
+  assert.notEqual(next.name, first.name);
+  assert.notEqual(next.name, second.name);
+  assert.deepEqual((await records.listClosingDrafts(day)).map(entry => entry.name), [next.name]);
+});
+
 test('a legacy temporary save retains its Seoul timestamp and stays in the list after closing', async () => {
   const file = path.join(await sandbox, 'italyguksi-sales.json');
   const entries = JSON.parse(await fs.readFile(file, 'utf8'));

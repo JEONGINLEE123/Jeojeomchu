@@ -2,7 +2,7 @@ const express = require('express');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
-const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport, listClosingDrafts, readClosingDraft, shareClosingDraft, visibleSalesRecord } = require('./sales-records');
+const { validDate, readDay, latestClosing, monthlyYears, readMonthly, saveMonthly, saveReport, listClosingDrafts, readClosingDraft, deleteClosingDraft, shareClosingDraft, visibleSalesRecord } = require('./sales-records');
 const { readStaffMeal, changeStaffMeal } = require('./staff-meal-records');
 const { photoProvider, readClosingPhoto } = require('./photo-reader');
 
@@ -122,7 +122,6 @@ router.get('/orders.js', (_req, res) => page(res, 'orders.js'));
 router.get('/order-quantity.mjs', (_req, res) => page(res.type('js'), 'order-quantity.mjs'));
 router.get('/order-sync.js', (_req, res) => page(res, 'order-sync.js'));
 router.get('/sales.js', (_req, res) => page(res, 'sales.js'));
-router.get('/band-share.js', (_req, res) => page(res, 'band-share.js'));
 router.get('/monthly.js', (_req, res) => page(res, 'monthly.js'));
 router.get('/monthly-model.mjs', (_req, res) => page(res.type('js'), 'monthly-model.mjs'));
 router.get('/photo-fields.mjs', (_req, res) => page(res.type('js'), 'photo-fields.mjs'));
@@ -211,17 +210,26 @@ router.get('/sales/:day/draft', async (req, res) => {
     return res.sendStatus(503);
   }
 });
-router.get('/sales/:day/draft/:name', async (req, res) => {
-  const { day, name } = req.params;
-  if (!isDay(day) || !/^\d{4}(?:-\d{2}){5}$/.test(name)) return res.sendStatus(400);
-  try {
-    const record = await readClosingDraft(day, name);
-    return res.status(record ? 200 : 404).json(record);
-  } catch (error) {
-    console.error('[ITALYGUKSI] Cannot read closing draft:', error.message);
-    return res.sendStatus(503);
-  }
-});
+router.route('/sales/:day/draft/:name')
+  .all((req, res, next) => isDay(req.params.day) && /^\d{4}(?:-\d{2}){5}$/.test(req.params.name)
+    ? next() : res.sendStatus(400))
+  .get(async (req, res) => {
+    try {
+      const record = await readClosingDraft(req.params.day, req.params.name);
+      return res.status(record ? 200 : 404).json(record);
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot read closing draft:', error.message);
+      return res.sendStatus(503);
+    }
+  })
+  .delete(async (req, res) => {
+    try {
+      return res.json(visibleSalesRecord(await deleteClosingDraft(req.params.day, req.params.name)));
+    } catch (error) {
+      console.error('[ITALYGUKSI] Cannot delete closing draft:', error.message);
+      return res.sendStatus(503);
+    }
+  });
 router.put('/sales/:day/:type', express.json({ limit: '1mb' }), async (req, res) => {
   const { day, type } = req.params;
   if (!validDate(day) || !['lunch', 'closing', 'draft'].includes(type)) return res.sendStatus(400);
