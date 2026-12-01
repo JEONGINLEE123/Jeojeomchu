@@ -193,25 +193,6 @@ router.get('/sales/monthly-years', async (_req, res) => {
   try { res.json(await monthlyYears()); }
   catch { res.sendStatus(503); }
 });
-router.get('/overview/:day', async (req, res) => {
-  const { day } = req.params;
-  if (!validDate(day)) return res.sendStatus(400);
-  try {
-    const [sales, orders, { isOrderQuantity }] = await Promise.all([
-      readDay(day), readOrderWorkspace(day), import('./order-quantity.mjs'),
-    ]);
-    const pendingOrders = Object.values(orders.items).filter(item => !item.saved && isOrderQuantity(item.quantity)).length;
-    return res.json({
-      lunchAt: sales.lunch?.savedAt || null,
-      closingAt: sales.closing?.savedAt || null,
-      draftAt: sales.sharedDraft?.savedAt || null,
-      pendingOrders,
-    });
-  } catch (error) {
-    console.error('[ITALYGUKSI] Cannot read daily overview:', error.message);
-    return res.sendStatus(503);
-  }
-});
 router.get('/sales/:day', async (req, res) => {
   if (!isDay(req.params.day)) return res.sendStatus(400);
   try {

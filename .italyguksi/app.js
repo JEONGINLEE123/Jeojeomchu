@@ -12,46 +12,9 @@ import { initBandShare } from './band-share.js';
 const byId = id => document.getElementById(id);
 const storageKey = 'italyguksi.workspace.v1';
 const emptyClosing = '[[],[],[]]';
-const workTime = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'short', timeZone: 'Asia/Seoul' });
 const dateInput = byId('work-date');
 const todayLabel = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short' });
 const today = () => todayLabel.format();
-let overview;
-let overviewRequest;
-const overviewStatus = byId('daily-overview');
-
-function renderOverview() {
-  if (!overview || overview.day !== today()) return;
-  const { lunchAt, closingAt, draftAt, pendingOrders } = overview;
-  const local = state.closing[overview.day];
-  const closing = draftAt ? '마감 임시 저장' : closingAt ? '마감 저장 ' + workTime.format(new Date(closingAt)) :
-    local && draftSignature(local) !== emptyClosing ? '마감 작성 중' : '마감 미작성';
-  const text = [
-    lunchAt ? '점심 저장 ' + workTime.format(new Date(lunchAt)) : '점심 미저장',
-    '발주 대기 ' + pendingOrders + '품목',
-    closing,
-  ].join(' · ');
-  if (overviewStatus.textContent !== text) overviewStatus.textContent = text;
-}
-
-function refreshOverview() {
-  if (document.hidden || overviewRequest) return;
-  const day = today();
-  overviewRequest = (async () => {
-    try {
-      const response = await fetch('/italyguksi/overview/' + day);
-      if (!response.ok) throw new Error();
-      const summary = await response.json();
-      if (day !== today()) return;
-      overview = { ...summary, day };
-      renderOverview();
-    } catch {
-      overviewStatus.textContent = '오늘 업무 상태를 확인하지 못했습니다.';
-    } finally {
-      overviewRequest = null;
-    }
-  })();
-}
 let state = { catalog: {}, orderDrafts: {}, closing: {}, lunchDrafts: {} };
 
 function storageError() {
@@ -73,7 +36,6 @@ function save() {
   } catch {
     storageError();
   }
-  renderOverview();
 }
 
 function element(tag, className, text) {
@@ -91,7 +53,7 @@ const legacy = !state.sharedOrdersImported && Object.values(state.catalog || {})
   ? { catalog: state.catalog, drafts: state.orderDrafts }
   : null;
 const orders = initOrders({
-  byId, today, date: () => date, element, legacy, onActivity: refreshOverview,
+  byId, today, date: () => date, element, legacy,
   imported() {
     state.sharedOrdersImported = true;
     save();
@@ -384,7 +346,6 @@ byId('lunch-form').addEventListener('submit', async event => {
     if (state.lunchDrafts[day] === local) delete state.lunchDrafts[day];
     save();
     stored = true;
-    refreshOverview();
     const merged = formatLunch(day, record.lunch.fields);
     if (merged !== text && day === date && view === 'lunch') {
       renderLunch(); bandDraft = lunchBand.snapshot(merged);
@@ -986,7 +947,6 @@ byId('copy-report').addEventListener('click', async event => {
         state.closing[day].version = record.closing.savedAt;
         delete state.closing[day].sharedVersion;
         save();
-        refreshOverview();
         clipboard = completeCopy(record.closing.report);
       }
     } catch {
@@ -1106,7 +1066,6 @@ shareClosingButton.addEventListener('click', async () => {
     if (saved && state.closing[day] === current) {
       current.sharedVersion = saved.savedAt;
       save();
-      refreshOverview();
     }
     if (!draftDialogCurrent(session)) return;
     if (!saved) {
@@ -1245,12 +1204,9 @@ byId('latest-closing').addEventListener('click', async event => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  refreshOverview();
   if (view === 'lunch' || view === 'closing') refreshSales(date);
 });
 
-window.setInterval(refreshOverview, 12000);
 updateWorkDateNote();
-refreshOverview();
 orders.render();
 orders.refresh(true);

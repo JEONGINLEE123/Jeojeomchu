@@ -28,7 +28,7 @@ function quantitySummary(items) {
   return values.length ? (counted === items.length ? '수량 ' : '합산 가능한 수량 ') + values.join(' / ') : '';
 }
 
-export function initOrders({ byId, today, date, element, legacy, imported, onActivity }) {
+export function initOrders({ byId, today, date, element, legacy, imported }) {
   const categoriesNode = byId('categories');
   const searchInput = byId('item-search');
   const searchResults = byId('search-results');
@@ -91,7 +91,6 @@ export function initOrders({ byId, today, date, element, legacy, imported, onAct
         if (current.quantity === edit.quantity) delete pending[key];
         else current.previous = edit.quantity;
         persist();
-        if (edit.day === today()) onActivity();
       }
     })();
     inFlight.set(key, job);
@@ -534,7 +533,6 @@ export function initOrders({ byId, today, date, element, legacy, imported, onAct
       if (!records.has(completed.id)) historyTotal += 1;
       records.set(completed.id, completed);
       announce(completed.items.length + '개 품목의 발주 기록을 저장했습니다.', false, order.date);
-      onActivity();
       renderHistory();
     } finally {
       sending = false;
