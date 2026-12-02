@@ -31,8 +31,10 @@ export function initStaffMeal({ byId, element }) {
 
   function cells(values) {
     const row = element('tr');
+    row.setAttribute('role', 'row');
     for (const value of values) {
       const cell = element('td');
+      cell.setAttribute('role', 'cell');
       if (typeof value === 'string') cell.textContent = value;
       else cell.append(value);
       row.append(cell);

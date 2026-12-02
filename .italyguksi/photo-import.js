@@ -117,6 +117,7 @@ function matchesPeriod(source, selected) {
 export function initClosingPhoto({ byId, element, feedback }) {
   const dialog = byId('closing-photo');
   const file = byId('photo-file');
+  const filename = byId('photo-filename');
   const canvas = byId('photo-preview');
   const rotate = byId('photo-rotate');
   const align = byId('photo-align');
@@ -166,6 +167,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
     active?.controller?.abort();
     active = null;
     file.value = '';
+    filename.textContent = '';
+    filename.hidden = true;
+    byId('photo-pick-label').textContent = '정산표 사진 선택';
     canvas.hidden = true;
     canvas.width = canvas.height = 1;
     read.hidden = true;
@@ -193,7 +197,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     providerRequest.then(provider => {
       if (active?.providerRequest !== providerRequest) return;
       const providerName = { openai: 'OpenAI GPT‑6.2 Sol', gemini: 'Gemini', claude: 'Claude Haiku 5.5' }[provider];
-      info.textContent = providerName ? '판독 시 ' + providerName + '에 전송' : '판독 서비스 연결을 확인해 주세요.';
+      info.textContent = providerName ? '사진 읽기를 누르면 ' + providerName + '에 사진을 전송합니다.' : '판독 서비스 연결을 확인해 주세요.';
     });
     const reportName = mode === 'monthly' ? '월말정산' : mode === 'lunch' ? '점심 매출' : '마감정산';
     byId('photo-period').textContent = reportName + ' · ' + period;
@@ -411,6 +415,9 @@ export function initClosingPhoto({ byId, element, feedback }) {
     active.controller?.abort();
     const context = active = { ...active, source: null, table: null, editing: false, drag: null, points: null, appliedPoints: null, result: null, readKey: null, corrected: null, cropSource: null, image: null, turns: 0, controller: null };
     const selected = file.files[0];
+    filename.hidden = !selected;
+    filename.textContent = selected?.name || '';
+    byId('photo-pick-label').textContent = selected ? '다른 사진 선택' : '정산표 사진 선택';
     clearResults();
     canvas.hidden = rotate.hidden = read.hidden = true;
     inspector.hidden = adjust.hidden = undo.hidden = loupe.hidden = align.hidden = hint.hidden = true;

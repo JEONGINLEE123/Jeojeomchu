@@ -7,8 +7,9 @@ const categories = [
 ];
 const endpoint = '/italyguksi/orders';
 const allDates = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'UTC' });
+const receiptDay = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Seoul' });
 const receiptTime = new Intl.DateTimeFormat('ko-KR', {
-  dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Seoul',
+  timeStyle: 'medium', hourCycle: 'h23', timeZone: 'Asia/Seoul',
 });
 const quantityFormat = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 });
 const searchKey = text => text.normalize('NFKC').toLowerCase().replace(/[\s,·._-]+/g, '');
@@ -35,6 +36,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   const searchSummary = byId('search-summary');
   const searchBar = searchInput.closest('.order-search');
   const searchScopes = byId('order-search-scopes');
+  const scopeToggle = byId('search-scope-toggle');
   const scopeButtons = [...searchScopes.querySelectorAll('[data-search-scope]')];
   let searchScope = 'all';
   let searchEngaged = false;
@@ -46,9 +48,12 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   const finishButton = byId('finish-order');
   const orderCount = byId('order-count');
   const reviewDialog = byId('order-review');
+  const reviewTitle = byId('order-review-title');
+  const reviewItems = byId('order-review-items');
   const history = byId('order-history');
   const retryHistory = byId('refresh-history');
   const historyNodes = new Map();
+  const historyGroups = new Map();
   let review;
   let reviewing = false;
   const status = byId('order-status');
@@ -387,7 +392,13 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   }
 
   function updateSearchScopes() {
-    searchScopes.hidden = !searchEngaged && !searchInput.value.trim() && searchScope === 'all';
+    searchScopes.hidden = !searchEngaged;
+    scopeToggle.setAttribute('aria-expanded', searchEngaged);
+    scopeToggle.hidden = searchEngaged || (!searchInput.value.trim() && searchScope === 'all');
+  }
+
+  function selectedScopeButton() {
+    return scopeButtons.find(button => button.dataset.searchScope === searchScope);
   }
 
   function selectSearchScope(scope) {
@@ -399,6 +410,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       recent: '발주 이력 품목 검색',
     }[scope];
     for (const button of scopeButtons) button.setAttribute('aria-pressed', button.dataset.searchScope === scope);
+    scopeToggle.textContent = '범위 · ' + selectedScopeButton().textContent;
     updateSearch();
   }
 
@@ -447,11 +459,17 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     const details = element('details', 'accordion history-record');
     const summary = element('summary');
     const title = element('span', 'history-record-title');
-    title.append(element('span', '', allDates.format(new Date(record.date + 'T00:00:00Z'))));
     const time = new Date(record.savedAt);
-    if (Number.isFinite(time.getTime())) title.append(element('span', 'history-record-preview', receiptTime.format(time) + ' 저장'));
-    const names = record.items.slice(0, 3).map(item => item.name).join(', ');
-    title.append(element('span', 'history-record-preview', names + (record.items.length > 3 ? ' 외 ' + (record.items.length - 3) + '개' : '')));
+    const names = record.items.slice(0, 2).map(item => item.name + ' ' + item.quantity).join(' · ');
+    title.append(element('span', 'history-record-preview', names + (record.items.length > 2 ? ' 외 ' + (record.items.length - 2) + '개' : '')));
+    if (Number.isFinite(time.getTime())) {
+      const savedDay = receiptDay.format(time);
+      const [year, month, day] = savedDay.split('-');
+      const label = savedDay === record.date ? '' : (year === record.date.slice(0, 4) ? '' : year + '/') + Number(month) + '/' + Number(day) + ' ';
+      const saved = element('time', 'history-record-time', '저장 ' + label + receiptTime.format(time));
+      saved.dateTime = record.savedAt;
+      title.append(saved);
+    }
     summary.append(title, element('span', 'category-count', record.items.length + '개 품목'));
     details.append(summary);
     const breakdown = quantitySummary(record.items);
@@ -478,14 +496,37 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       node.remove();
       historyNodes.delete(id);
     }
-    sorted.forEach((record, index) => {
-      let node = historyNodes.get(record.id);
-      if (!node) {
-        node = historyRecord(record);
-        historyNodes.set(record.id, node);
+    const dates = new Map();
+    for (const record of sorted) {
+      if (!dates.has(record.date)) dates.set(record.date, []);
+      dates.get(record.date).push(record);
+    }
+    for (const [day, group] of historyGroups) {
+      if (dates.has(day)) continue;
+      group.remove();
+      historyGroups.delete(day);
+    }
+    let dayIndex = 0;
+    for (const [day, entries] of dates) {
+      let group = historyGroups.get(day);
+      if (!group) {
+        group = element('div', 'history-group');
+        group.append(element('h3', 'history-day', allDates.format(new Date(day + 'T00:00:00Z'))),
+          element('div', 'history-group-records'));
+        historyGroups.set(day, group);
       }
-      if (history.children[index] !== node) history.insertBefore(node, history.children[index] || null);
-    });
+      if (history.children[dayIndex] !== group) history.insertBefore(group, history.children[dayIndex] || null);
+      dayIndex += 1;
+      const list = group.lastElementChild;
+      entries.forEach((record, index) => {
+        let node = historyNodes.get(record.id);
+        if (!node) {
+          node = historyRecord(record);
+          historyNodes.set(record.id, node);
+        }
+        if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
+      });
+    }
   }
 
   async function load(more = false) {
@@ -540,9 +581,11 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
       }
       review = { id: crypto.randomUUID(), date: day, items };
       byId('order-review-date').textContent = allDates.format(new Date(day + 'T00:00:00Z')) + ' · ' + items.length + '개 품목';
-      byId('order-review-items').replaceChildren(orderItemsList(items));
+      reviewItems.replaceChildren(orderItemsList(items));
       reviewDialog.returnValue = '';
       reviewDialog.showModal();
+      reviewItems.scrollTop = 0;
+      reviewTitle.focus({ preventScroll: true });
     } finally {
       reviewing = false;
       updateOrderSummary();
@@ -552,7 +595,11 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   reviewDialog.addEventListener('close', async () => {
     const order = review;
     review = null;
-    if (reviewDialog.returnValue !== 'confirm' || !order || date() !== order.date || sending) return;
+    if (reviewDialog.returnValue !== 'confirm') {
+      if (!finishButton.disabled && !byId('order-workspace').hidden) finishButton.focus({ preventScroll: true });
+      return;
+    }
+    if (!order || date() !== order.date || sending) return;
     sending = true;
     announce('');
     render();
@@ -596,7 +643,14 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     if (pinned) byId('order-title').scrollIntoView({ block: 'start' });
   }
   searchInput.addEventListener('input', updateSearch);
-  searchBar.addEventListener('focusin', () => {
+  scopeToggle.textContent = '범위 · ' + selectedScopeButton().textContent;
+  scopeToggle.addEventListener('click', () => {
+    searchEngaged = true;
+    updateSearchScopes();
+    selectedScopeButton().focus({ preventScroll: true });
+  });
+  searchBar.addEventListener('focusin', event => {
+    if (event.target === scopeToggle) return;
     searchEngaged = true;
     updateSearchScopes();
   });
