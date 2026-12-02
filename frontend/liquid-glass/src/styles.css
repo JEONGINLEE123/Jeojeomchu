@@ -168,15 +168,19 @@
 }
 
 @media (max-width: 689px) {
-  .liquid-ops-header { display: block; margin-left: auto; }
+  .liquid-ops-header { display: block; margin-inline: auto 4px; }
   .header-content:has(.liquid-ops-header:not([hidden]) button) .liquid-ops-legacy-header { display: none; }
-  .liquid-ops-tabs { gap: 2px; }
+  .liquid-ops-header .ops-menu-trigger { border-color: transparent; background: var(--soft); color: var(--muted); }
+  .ops-menu-trigger::before { border-color: transparent; background: var(--soft); }
+  .ops-menu-trigger:not([data-glass-morphing]) > canvas { opacity: .09; }
+  .ops-menu-trigger[data-glass-morphing] > canvas, .liquid-ops-menu > canvas { opacity: .58; }
+  :is(.liquid-task-nav, .liquid-ops-tabs) > canvas { opacity: .33; }
+  .liquid-ops-tabs { gap: 2px; border-color: transparent; }
   .liquid-ops-tabs :is(button, [role="radio"]) { font-size: .87rem; }
-}
-
-@media (max-width: 370px) {
-  .task-nav.liquid-task-nav { margin-inline: 4px; }
-  .liquid-ops-header { margin-inline-end: 4px; }
+  .liquid-order-search > [data-glass-host] { border-radius: 13px; }
+  .liquid-order-search > [data-glass-host] > canvas { opacity: .25; }
+  .liquid-order-search > [data-glass-host]:focus-within > canvas { opacity: .47; }
+  .liquid-order-search > [data-glass-host]:focus-within::before { border-color: transparent; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

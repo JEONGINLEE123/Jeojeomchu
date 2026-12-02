@@ -180,7 +180,8 @@ input:is([type="checkbox"], [type="radio"]) {
   height: auto;
   flex: none;
 }
-.login-brand .brand-logo, .site-header .brand-logo {
+.brand-logo-mobile { display: none; }
+.login-brand .brand-logo-desktop, .site-header .brand-logo-desktop {
   mix-blend-mode: multiply;
   filter: grayscale(1) contrast(2.35) brightness(1.09);
 }
@@ -925,12 +926,81 @@ dialog form { display: grid; gap: 9px; }
   .login-content { padding: 38px 34px; }
 }
 @media (max-width: 689px) {
+  :root {
+    --paper: var(--brand);
+    --surface: #fffcf6;
+    --ink: #2e2923;
+    --muted: #62594c;
+    --line: #e6ddcf;
+    --control-line: #938573;
+    --deep: #3a5140;
+    --deep-hover: #2d4534;
+    --accent: #4e664f;
+    --soft: #f1e9dc;
+    --soft-hover: #eae0d2;
+    --tile: #f5efe5;
+    --glass-bar: #f0e8db;
+    --glass-floating: var(--glass-bar);
+    --glass-field: var(--surface);
+    --glass-lens: #dfe8db;
+    --glass-inset: none;
+    --glass-selected: none;
+    --glass-shadow: none;
+    --glass-float: 0 10px 30px #47351f24;
+  }
+
+  .site-header { border-bottom: 0; background: var(--paper); }
+  .header-content { min-height: 60px; padding-block: 8px; }
+  .brand-logo-desktop { display: none; }
+  .brand-logo-mobile { display: block; }
+  .site-header .brand-logo { width: clamp(118px, 33vw, 144px); margin-inline-start: -6px; }
+  .site-header .quiet { border-color: transparent; }
+
+  .login-card { border-radius: 22px; box-shadow: 0 6px 24px #47351f0d; }
+  .login-brand { justify-items: start; padding: 22px 24px 0; border: 0; background: transparent; }
+  .login-brand .brand-logo { width: min(100%, 180px); margin-inline-start: -7px; }
+  .login-content { padding: 14px 24px 24px; }
+  .login-form { margin-top: 18px; }
+  #password[aria-invalid="true"]:focus-visible { outline-color: var(--error); outline-offset: -1px; }
+
+  .workspace { padding-block: 5px 10px; }
   .workspace h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .workspace:has(.date-control[hidden]) { padding-block: 5px; }
+  #today { border-color: transparent; background: var(--soft); }
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea { font-size: 1rem; }
+  #report-text, #monthly-report { font-size: 1rem; }
+  .switcher { border-color: transparent; }
+  .task-nav { overflow-x: clip; }
+  .section-header h2 { line-height: 1.2; }
+  .heading-row .photo-fill, .closing-toolbar > .quiet { border-color: transparent; background: var(--soft); }
+  .closing-toolbar > .quiet[aria-expanded="true"] { background: var(--glass-lens); }
+  #order-workspace { --order-tint: #eaf0e6; }
+  .search-controls { border-radius: 13px; }
+  .order-footer { box-shadow: 0 4px 18px #47351f16; }
+  .closing-checks div { border-color: transparent; background: var(--tile); }
+  :is(#lunch-report, #report-text, #monthly-report)[readonly] { border-color: transparent; resize: none; }
   .copy-actions { gap: 6px; }
+  dialog { border-radius: 17px; }
+  dialog[open] { animation-name: mobile-dialog-rise; }
+  @keyframes mobile-dialog-rise {
+    from { transform: translateY(8px) scale(.985); }
+  }
+  :is(dialog, .ops-dialog) {
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  }
 }
 @media (max-width: 480px) {
   .copy-actions > .primary, .copy-actions > .quiet { font-size: .9rem; padding-inline: 10px; }
+  :is(#closing-draft-dialog, #saved-closing-review) .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  :is(#closing-draft-dialog, #saved-closing-review) .dialog-actions button {
+    width: 100%;
+    padding-inline: 8px;
+    word-break: keep-all;
+  }
   .shift-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shift-fields > .field:first-child { grid-column: 1 / -1; }
   .staff-table, .staff-table tbody { display: block; }
@@ -961,7 +1031,6 @@ dialog form { display: grid; gap: 9px; }
   .site-header .quiet { padding-inline: 5px; font-size: .8rem; }
 }
 @media (max-width: 350px) {
-  .site-header .brand-logo { width: 106px; }
   .date-control { gap: 6px; }
   .task-nav button { padding-inline: 1px; min-width: 0; }
 }
