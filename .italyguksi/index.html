@@ -188,33 +188,30 @@
         <div class="closing-layout">
           <div id="closing-fields" class="closing-fields"></div>
           <section class="copy-card" id="copy-card" aria-labelledby="copy-title">
-            <div class="report-review-content">
-              <h3 id="copy-title">복사할 문안</h3>
-              <div class="switcher report-switcher" aria-label="문안 선택">
-                <button type="button" data-report="sales" aria-pressed="true">하루매출</button>
-                <button type="button" data-report="closing" aria-pressed="false">마감정산</button>
-                <button type="button" data-report="event" aria-pressed="false">뽑기 현황</button>
-              </div>
-              <label id="report-label" for="report-text">밴드 · 하루매출</label>
-              <dl id="closing-checks" class="closing-checks" aria-label="마감 확인">
-                <div><dt>오늘 순매출</dt><dd id="closing-check-sales">—</dd></div>
-                <div><dt>누적매출</dt><dd id="closing-check-accumulated">—</dd></div>
-                <div><dt>결제 차액</dt><dd id="closing-check-balance">미입력</dd></div>
-              </dl>
-              <p id="closing-difference" class="feedback error" role="status"></p>
-              <p id="closing-work-review" class="field-note"></p>
-              <textarea id="report-text" rows="10" spellcheck="false"></textarea>
-              <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
+            <h3 id="copy-title">복사할 문안</h3>
+            <div class="switcher report-switcher" aria-label="문안 선택">
+              <button type="button" data-report="sales" aria-pressed="true">하루매출</button>
+              <button type="button" data-report="closing" aria-pressed="false">마감정산</button>
+              <button type="button" data-report="event" aria-pressed="false">뽑기 현황</button>
             </div>
+            <label id="report-label" for="report-text">밴드 · 하루매출</label>
+            <dl id="closing-checks" class="closing-checks" aria-label="마감 확인">
+              <div><dt>오늘 순매출</dt><dd id="closing-check-sales">—</dd></div>
+              <div><dt>누적매출</dt><dd id="closing-check-accumulated">—</dd></div>
+              <div><dt>결제 차액</dt><dd id="closing-check-balance">미입력</dd></div>
+            </dl>
+            <p id="closing-difference" class="feedback error" role="status"></p>
+            <p id="closing-work-review" class="field-note"></p>
             <div class="copy-actions">
               <button id="copy-report" class="primary copy-action" type="button">문안 복사</button>
               <a id="closing-band" class="quiet band-link" href="bandapp://">밴드 열기</a>
               <button id="regenerate" class="quiet" type="button" hidden>수동 편집 취소</button>
             </div>
             <p id="copy-status" class="feedback" role="status"></p>
+            <textarea id="report-text" rows="10" spellcheck="false"></textarea>
+            <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
           </section>
         </div>
-        <div class="mobile-report-bar"><button class="primary" type="button" data-review-card="copy-card" aria-haspopup="dialog" aria-controls="report-review">문안 확인</button></div>
       </section>
       <section id="monthly" aria-labelledby="monthly-title" hidden>
         <header class="section-header report-heading">
@@ -243,30 +240,21 @@
             <div id="monthly-menu-fields" class="closing-fields"></div>
           </div>
           <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
-            <div class="report-review-content">
-              <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
-              <p id="monthly-difference" class="feedback error" role="status"></p>
-              <div id="monthly-conflicts" hidden></div>
-              <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
-            </div>
+            <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
+            <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
+            <p id="monthly-difference" class="feedback error" role="status"></p>
             <div class="copy-actions">
               <button id="monthly-copy" class="primary copy-action" type="button" disabled>양식 복사</button>
               <a class="quiet band-link" href="bandapp://">밴드 열기</a>
               <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
             </div>
+            <div id="monthly-conflicts" hidden></div>
             <p id="monthly-status" class="feedback" role="status"></p>
           </section>
         </div>
-        <div class="mobile-report-bar"><button class="primary" type="button" data-review-card="monthly-copy-card" aria-haspopup="dialog" aria-controls="report-review">문안 확인</button></div>
       </section>
     </div>
   </main>
-  <dialog id="report-review" class="ops-dialog" aria-labelledby="report-review-title">
-    <div class="report-review-header">
-      <h2 id="report-review-title" tabindex="-1" autofocus></h2>
-      <form method="dialog"><button class="quiet">닫기</button></form>
-    </div>
-  </dialog>
   <dialog id="staff-edit" aria-labelledby="staff-edit-title">
     <form id="staff-edit-form">
       <h2 id="staff-edit-title">직원식 품목 수정</h2>

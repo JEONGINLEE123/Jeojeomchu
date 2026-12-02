@@ -79,36 +79,6 @@ const closingPhoto = { async open(options) {
 } };
 let monthly;
 const taskMenu = byId('task-menu');
-const reportReview = byId('report-review');
-const reportReviewTitle = byId('report-review-title');
-const mobileReport = matchMedia('(max-width: 689px)');
-let openReport;
-
-for (const button of document.querySelectorAll('[data-review-card]')) {
-  const card = byId(button.dataset.reviewCard);
-  const layout = card.parentElement;
-  const panel = button.closest('section');
-  button.addEventListener('click', () => {
-    if (!mobileReport.matches || openReport || panel.hidden) return;
-    openReport = { card, layout, button };
-    reportReviewTitle.textContent = byId(panel.getAttribute('aria-labelledby')).textContent + ' 문안';
-    reportReview.append(card);
-    reportReview.showModal();
-    card.querySelector('.report-review-content').scrollTop = 0;
-    reportReviewTitle.focus({ preventScroll: true });
-  });
-}
-reportReview.addEventListener('close', () => {
-  if (!openReport) return;
-  const { card, layout, button } = openReport;
-  openReport = null;
-  layout.append(card);
-  if (mobileReport.matches && button.getClientRects().length) button.focus({ preventScroll: true });
-});
-mobileReport.addEventListener('change', () => {
-  if (!mobileReport.matches && reportReview.open) reportReview.close();
-});
-
 function updateTaskMenu() {
   const menu = taskMenu.getBoundingClientRect();
   document.documentElement.style.setProperty('--task-menu-height', menu.height + 'px');
@@ -126,7 +96,6 @@ function switchView(next, chosenDate) {
   const scrolled = taskMenu.getBoundingClientRect().top <= Number.parseFloat(getComputedStyle(taskMenu).top) + 1;
   const ordering = next === 'orders';
   const usesWorkDate = next !== 'history' && next !== 'monthly';
-  if (next !== view && reportReview.open) reportReview.close();
   view = next;
   orderNote.hidden = !ordering;
   byId('date-control').hidden = !usesWorkDate;
