@@ -79,10 +79,17 @@ const closingPhoto = { async open(options) {
 } };
 let monthly;
 const taskMenu = byId('task-menu');
-new ResizeObserver(() => {
-  const height = taskMenu.getBoundingClientRect().height;
-  document.documentElement.style.setProperty('--task-menu-height', height + 'px');
-}).observe(taskMenu);
+function updateTaskMenu() {
+  const menu = taskMenu.getBoundingClientRect();
+  document.documentElement.style.setProperty('--task-menu-height', menu.height + 'px');
+  const active = taskMenu.querySelector('button[aria-pressed="true"]').getBoundingClientRect();
+  taskMenu.style.setProperty('--task-lens-x', active.left - menu.left - taskMenu.clientLeft + 'px');
+  taskMenu.style.setProperty('--task-lens-y', active.top - menu.top - taskMenu.clientTop + 'px');
+  taskMenu.style.setProperty('--task-lens-width', active.width + 'px');
+  taskMenu.style.setProperty('--task-lens-height', active.height + 'px');
+  taskMenu.dataset.lensReady = '';
+}
+new ResizeObserver(updateTaskMenu).observe(taskMenu);
 
 function switchView(next, chosenDate) {
   const orderNote = byId('storage-note');
@@ -103,6 +110,7 @@ function switchView(next, chosenDate) {
     button.setAttribute('aria-pressed', active);
     byId(button.dataset.view).hidden = !active;
   });
+  updateTaskMenu();
   updateWorkDateNote();
   if (next === 'lunch' || next === 'closing') renderSalesView();
   if (ordering) {
