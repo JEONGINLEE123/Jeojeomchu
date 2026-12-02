@@ -1,0 +1,3 @@
+liquid-glass/** -text
+liquid-glass/controls/glass/physics.ts whitespace=-blank-at-eof
+LICENSE -text

@@ -402,6 +402,11 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   }
 
   function selectSearchScope(scope) {
+    setSearchScope(scope);
+    updateSearch();
+  }
+
+  function setSearchScope(scope) {
     searchScope = scope;
     searchInput.placeholder = {
       all: '품목명 또는 카테고리 검색',
@@ -411,7 +416,6 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     }[scope];
     for (const button of scopeButtons) button.setAttribute('aria-pressed', button.dataset.searchScope === scope);
     scopeToggle.textContent = '범위 · ' + selectedScopeButton().textContent;
-    updateSearch();
   }
 
   function render() {
@@ -720,5 +724,50 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     }
   });
 
-  return { render, load, refresh: sync.refresh };
+  function searchOptions(query, layer) {
+    if (loadedDay !== date()) return [];
+    const terms = query.trim().split(/\s+/).map(searchKey).filter(Boolean);
+    const choices = [];
+    for (const category of categories) {
+      if (layer === 'category') {
+        if (catalog(category).length && terms.every(term => searchKey(category).includes(term))) {
+          choices.push({ value: 'category:' + category, label: category, description: catalog(category).length + '개 품목' });
+        }
+        continue;
+      }
+      for (const item of catalog(category)) {
+        const last = shared.lastOrders?.[item.id];
+        if (layer === 'recent' && !last) continue;
+        if (terms.every(term => searchKey(item.name).includes(term))) {
+          choices.push({ value: item.id, label: item.name, description: category, last });
+        }
+      }
+    }
+    if (layer === 'recent') choices.sort((a, b) => b.last.localeCompare(a.last));
+    return choices.slice(0, 12);
+  }
+
+  function showSearchChoice(value) {
+    const category = value.startsWith('category:') ? value.slice('category:'.length) :
+      categories.find(name => catalog(name).some(item => item.id === value));
+    if (!category || !categories.includes(category)) return;
+    expanded.add(category);
+    searchInput.value = '';
+    setSearchScope('all');
+    render();
+    const target = inputs.get(value)?.quantity ?? [...categoriesNode.querySelectorAll('summary')]
+      .find(node => node.querySelector('.category-name')?.textContent === category);
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }
+
+  return {
+    render, load, refresh: sync.refresh,
+    searchOptions, showSearchChoice,
+    searchGlass(query, layer) {
+      searchInput.value = query;
+      if (searchScope !== layer) setSearchScope(layer);
+      render();
+    },
+  };
 }

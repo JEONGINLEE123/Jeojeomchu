@@ -140,6 +140,7 @@ export function initClosingPhoto({ byId, element, feedback }) {
     if (!table) return;
     index = Math.max(1, Math.min(table.count, Math.round(index)));
     inspectRow.value = index;
+    inspectRow.dispatchEvent(new Event('italyguksi:photo-range'));
     byId('photo-row-label').textContent = index + ' / ' + table.count + '행';
     const start = Math.max(0, index - 2), end = Math.min(table.count, index + 1);
     sample.width = table.canvas.width;

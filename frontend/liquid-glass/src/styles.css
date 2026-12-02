@@ -1,0 +1,107 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../vendor/liquid-glass";
+@source "./";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@layer base {
+  :where([data-glass-host], [data-glass-popup]),
+  :where([data-glass-host], [data-glass-popup]) *,
+  :where([data-glass-host], [data-glass-popup]) ::before,
+  :where([data-glass-host], [data-glass-popup]) ::after {
+    box-sizing: border-box;
+    border: 0 solid;
+  }
+  :where([data-glass-host], [data-glass-popup]) :where(button, input, select),
+  :where(button, input, select)[data-glass-host] {
+    appearance: none;
+    margin: 0;
+    border: 0 solid;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+}
+
+.liquid-native { display: none !important; }
+.liquid-ops-header { display: none; }
+.liquid-ops-menu {
+  z-index: 12;
+  max-width: calc(100vw - 24px);
+  outline: none;
+}
+.liquid-ops-menu [role="menuitem"] { min-height: 44px; }
+
+.task-nav.liquid-task-nav[data-lens-ready]::before { display: none; }
+.liquid-task-nav { isolation: isolate; }
+.liquid-task-nav button { position: relative; }
+.liquid-task-nav .task-label { position: relative; z-index: 1; }
+.liquid-task-highlight {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: var(--control-radius);
+  background: var(--glass-lens);
+  box-shadow: var(--glass-selected);
+  pointer-events: none;
+}
+.liquid-task-highlight[data-glass-highlight] { display: block; }
+.liquid-task-nav[data-glass-moving] .liquid-task-highlight { opacity: 0; }
+
+.liquid-ops-tabs { width: 100%; }
+.liquid-ops-tabs :is(button, [role="radio"]) {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 7px;
+  flex: 1;
+}
+.liquid-closing-toolbar { min-width: 0; }
+.liquid-closing-toolbar [role="toolbar"] { max-width: 100%; }
+.liquid-closing-toolbar :is(button, [role="button"]) { min-height: 44px; padding-inline: 8px; white-space: normal; }
+.liquid-search-bar { overflow-x: clip; overflow-y: visible; }
+.liquid-order-search { width: 100%; }
+.liquid-order-search input {
+  min-height: 44px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+.liquid-order-search [data-glass-host]:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.liquid-order-search [role="option"] { min-height: 44px; }
+
+.liquid-ops-period { min-width: 0; flex: 1; }
+.monthly-period .liquid-period-select { width: min(140px, 100%); }
+.liquid-period-select [role="combobox"] { min-width: 0; }
+.liquid-ops-copy-host { flex: 1 1 auto; min-width: 0; }
+.liquid-ops-copy {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 8px;
+  font-size: .93rem;
+  color: var(--deep);
+}
+.liquid-staff-details { margin-block: 12px; }
+.liquid-staff-accordion { max-width: 100%; }
+.liquid-photo-range { margin: 6px 10px; min-width: 0; }
+.liquid-carry-check { padding-block: 4px; }
+
+/* Keep the existing dialog scroll regions and focus restoration in the top layer. */
+dialog[data-liquid-native-host] { isolation: isolate; }
+dialog[data-liquid-native-host] > canvas:first-child { pointer-events: none; }
+
+@media (max-width: 689px) {
+  .liquid-ops-header { display: block; margin-left: auto; }
+  .header-content:has(.liquid-ops-header:not([hidden]) button) .liquid-ops-legacy-header { display: none; }
+  .liquid-ops-tabs { gap: 2px; }
+  .liquid-ops-tabs :is(button, [role="radio"]) { font-size: .87rem; }
+  .liquid-closing-toolbar :is(button, [role="button"]) { font-size: .83rem; }
+}
+
+@media (max-width: 370px) {
+  .task-nav.liquid-task-nav { margin-inline: 4px; }
+  .liquid-ops-header { margin-inline-end: 4px; }
+}

@@ -1251,3 +1251,9 @@ document.addEventListener('visibilitychange', () => {
 updateWorkDateNote();
 orders.render();
 orders.refresh(true);
+
+const liquidURL = document.querySelector('meta[name="italyguksi-liquid-ui"]')?.content;
+if (liquidURL) {
+  import(liquidURL).then(module => module.enhanceOperations(orders))
+    .catch(error => console.error('이태리국시 Liquid Glass', error));
+}

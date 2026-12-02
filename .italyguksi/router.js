@@ -1,4 +1,6 @@
 const express = require('express');
+const { existsSync, readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { isDay, readOrders } = require('./order-history');
 const { readOrderWorkspace, changeOrderWorkspace } = require('./order-workspace');
@@ -12,6 +14,9 @@ const password = process.env.ITALYGUKSI_PASSWORD;
 const sessionKey = process.env.ITALYGUKSI_SESSION_KEY;
 const cookieName = 'italyguksi_session';
 const sessionLifetime = 12 * 60 * 60 * 1000;
+const liquidAssets = join(__dirname, 'liquid-ui');
+const liquidVersion = '288d8fc-1';
+const hasLiquidUI = existsSync(join(liquidAssets, 'index.js')) && existsSync(join(liquidAssets, 'style.css'));
 const attemptWindow = 10 * 60 * 1000;
 const attempts = new Map();
 const passwordHash = password && hash(password);
@@ -88,7 +93,14 @@ router.get('/manifest.webmanifest', (_req, res) => page(res.type('application/ma
 router.get('/', (req, res) => {
   if (!req.originalUrl.startsWith(base + '/')) return res.redirect(base + '/');
   if (!passwordHash || !sessionKey) return res.status(503).send('이태리국시 운영표의 접속 설정이 필요합니다.');
-  return page(res, authorized(req) ? 'index.html' : 'login.html');
+  if (!authorized(req)) return page(res, 'login.html');
+  if (!hasLiquidUI) return page(res, 'index.html');
+  const html = readFileSync(join(__dirname, 'index.html'), 'utf8').replace('</head>',
+    `<link rel="stylesheet" href="${base}/liquid-ui/style.css?v=${liquidVersion}">\n` +
+    `<meta name="italyguksi-liquid-ui" content="${base}/liquid-ui/index.js?v=${liquidVersion}">\n</head>`);
+  const glassPolicy = res.get('Content-Security-Policy').replace("img-src 'self' blob:", "img-src 'self' blob: data:");
+  res.set('Content-Security-Policy', glassPolicy + "; style-src 'self' 'unsafe-inline'");
+  return res.type('html').send(html);
 });
 router.post('/login', express.urlencoded({ extended: false, limit: '2kb' }), (req, res) => {
   if (!passwordHash || !sessionKey) return res.sendStatus(503);
@@ -114,6 +126,26 @@ router.use((req, res, next) => {
   if (!passwordHash || !sessionKey || !authorized(req)) return res.sendStatus(401);
   next();
 });
+router.use('/liquid-ui', (req, res, next) => {
+  const asset = /^\/(?:chunks\/)?[A-Za-z0-9_.-]+\.(js|css)$/.exec(req.path);
+  if (!asset) return next();
+  res.vary('Accept-Encoding');
+  const compressed = req.path.slice(1) + '.br';
+  if (!req.get('Range') && req.acceptsEncodings('br') && existsSync(join(liquidAssets, compressed))) {
+    res.type(asset[1]).set('Content-Encoding', 'br');
+    if (req.path.startsWith('/chunks/') || req.query.v) res.set('Cache-Control', 'private, max-age=31536000, immutable');
+    return res.sendFile(compressed, { root: liquidAssets, cacheControl: false });
+  }
+  return next();
+}, express.static(liquidAssets, {
+  index: false,
+  redirect: false,
+  setHeaders(res, file) {
+    if (file.includes(join('liquid-ui', 'chunks'))) {
+      res.set('Cache-Control', 'private, max-age=31536000, immutable');
+    }
+  },
+}));
 router.get('/app.js', (_req, res) => page(res, 'app.js'));
 router.get('/report-edit.mjs', (_req, res) => page(res.type('js'), 'report-edit.mjs'));
 router.get('/reports.js', (_req, res) => page(res, 'reports.js'));
