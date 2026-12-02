@@ -60,7 +60,7 @@
               <div class="field"><label for="lunchGuests">고객 수</label><input id="lunchGuests" inputmode="numeric" maxlength="16" required></div>
             </div>
             <div class="copy-actions">
-              <button id="save-lunch" class="primary" type="submit">저장·복사</button>
+              <button id="save-lunch" class="primary glass-action" type="submit">저장·복사</button>
               <a class="quiet" href="bandapp://">밴드 열기</a>
             </div>
             <p id="lunch-status" class="feedback" role="status"></p>
@@ -136,12 +136,18 @@
             </div>
             <p class="field-note">수량을 입력한 품목만 발주에 포함됩니다.</p>
           </header>
-          <div class="order-search">
-            <div class="search-controls" role="search" aria-label="발주 품목 검색">
+          <div class="order-search" role="search" aria-label="발주 품목 검색">
+            <div class="search-controls">
               <span class="search-icon" aria-hidden="true"></span>
               <label for="item-search" class="visually-hidden">품목명 또는 카테고리</label>
               <input id="item-search" type="text" role="searchbox" enterkeyhint="search" placeholder="품목명 또는 카테고리 검색" maxlength="80" autocomplete="off">
               <button id="clear-search" class="quiet" type="button" hidden>지우기</button>
+            </div>
+            <div id="order-search-scopes" class="search-scopes" role="group" aria-label="검색 범위" hidden>
+              <button type="button" data-search-scope="all" aria-pressed="true">전체</button>
+              <button type="button" data-search-scope="name" aria-pressed="false">품목명</button>
+              <button type="button" data-search-scope="category" aria-pressed="false">분류</button>
+              <button type="button" data-search-scope="recent" aria-pressed="false">최근 발주순</button>
             </div>
           </div>
           <div id="categories" class="categories"></div>
@@ -154,7 +160,7 @@
             <p id="order-status" class="feedback" role="status"></p>
           </div>
           <button id="retry-order-sync" class="quiet" type="button" hidden>미전송 확인</button>
-          <button id="finish-order" class="primary" type="button" disabled>발주 확인</button>
+          <button id="finish-order" class="primary glass-action" type="button" disabled>발주 확인</button>
         </div>
       </div>
       <section id="history" aria-labelledby="history-title" hidden>
@@ -196,7 +202,7 @@
             <p id="closing-difference" class="feedback error" role="status"></p>
             <p id="closing-work-review" class="field-note"></p>
             <div class="copy-actions">
-              <button id="copy-report" class="primary" type="button">문안 복사</button>
+              <button id="copy-report" class="primary glass-action" type="button">문안 복사</button>
               <a id="closing-band" class="quiet" href="bandapp://">밴드 열기</a>
               <button id="regenerate" class="quiet" type="button" hidden>수동 편집 취소</button>
             </div>
@@ -237,7 +243,7 @@
             <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
             <p id="monthly-difference" class="feedback error" role="status"></p>
             <div class="copy-actions">
-              <button id="monthly-copy" class="primary" type="button" disabled>양식 복사</button>
+              <button id="monthly-copy" class="primary glass-action" type="button" disabled>양식 복사</button>
               <a class="quiet" href="bandapp://">밴드 열기</a>
               <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
             </div>
@@ -300,7 +306,7 @@
     <div id="order-review-items" class="order-review-list"></div>
     <form class="dialog-actions" method="dialog">
       <button class="quiet" value="cancel" autofocus>돌아가기</button>
-      <button class="primary" value="confirm">발주완료</button>
+      <button class="primary glass-action" value="confirm">발주완료</button>
     </form>
   </dialog>
   <dialog id="closing-draft-dialog" class="ops-dialog" aria-labelledby="closing-draft-title">

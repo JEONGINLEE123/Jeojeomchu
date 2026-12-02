@@ -34,6 +34,14 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
   const searchResults = byId('search-results');
   const searchSummary = byId('search-summary');
   const searchBar = searchInput.closest('.order-search');
+  const searchScopes = byId('order-search-scopes');
+  const scopeButtons = [...searchScopes.querySelectorAll('[data-search-scope]')];
+  let searchScope = 'all';
+  let searchEngaged = false;
+  new ResizeObserver(() => {
+    const height = searchBar.getBoundingClientRect().height;
+    if (height) document.documentElement.style.setProperty('--order-search-height', height + 'px');
+  }).observe(searchBar);
   const clearSearch = byId('clear-search');
   const finishButton = byId('finish-order');
   const orderCount = byId('order-count');
@@ -359,23 +367,45 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
 
   function renderSearch(current, terms) {
     const matches = [];
+    const recent = searchScope === 'recent';
     for (const category of categories) {
       const group = searchKey(category);
       for (const item of catalog(category)) {
         const name = searchKey(item.name);
-        if (terms.every(term => (name + group).includes(term) || (group + name).includes(term))) {
-          matches.push(itemRow(item, category, current, true));
-        }
+        const last = shared.lastOrders?.[item.id];
+        if (recent && !last) continue;
+        const candidate = searchScope === 'name' ? name : searchScope === 'category' ? group : name + group;
+        if (terms.every(term => candidate.includes(term) ||
+            ((searchScope === 'all' || recent) && (group + name).includes(term)))) matches.push({ item, category, last });
       }
     }
-    searchResults.replaceChildren(...matches);
+    if (recent) matches.sort((a, b) => b.last.localeCompare(a.last));
+    searchResults.replaceChildren(...matches.map(({ item, category }) => itemRow(item, category, current, true)));
     searchResults.hidden = matches.length === 0;
-    searchSummary.textContent = matches.length ? '검색 결과 ' + matches.length + '개' : '검색 결과가 없습니다.';
+    searchSummary.textContent = matches.length ? (recent ? '최근 발주순 · ' : '') + '검색 결과 ' + matches.length + '개'
+      : recent && !terms.length ? '발주 이력이 있는 품목이 없습니다.' : '검색 결과가 없습니다.';
+  }
+
+  function updateSearchScopes() {
+    searchScopes.hidden = !searchEngaged && !searchInput.value.trim() && searchScope === 'all';
+  }
+
+  function selectSearchScope(scope) {
+    searchScope = scope;
+    searchInput.placeholder = {
+      all: '품목명 또는 카테고리 검색',
+      name: '품목명 검색',
+      category: '분류명 검색',
+      recent: '발주 이력 품목 검색',
+    }[scope];
+    for (const button of scopeButtons) button.setAttribute('aria-pressed', button.dataset.searchScope === scope);
+    updateSearch();
   }
 
   function render() {
     inputs.clear();
-    clearSearch.hidden = !searchInput.value;
+    clearSearch.hidden = !searchInput.value && searchScope === 'all';
+    updateSearchScopes();
     if (statusDate !== date()) announce('');
     if (loadedDay !== date()) {
       categoriesNode.replaceChildren();
@@ -388,7 +418,7 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     }
     const current = shared.items;
     const terms = searchInput.value.trim().split(/\s+/).map(searchKey).filter(Boolean);
-    if (terms.length) {
+    if (terms.length || searchScope === 'recent') {
       counters.clear();
       categoriesNode.replaceChildren();
       renderSearch(current, terms);
@@ -566,10 +596,29 @@ export function initOrders({ byId, today, date, element, legacy, imported }) {
     if (pinned) byId('order-title').scrollIntoView({ block: 'start' });
   }
   searchInput.addEventListener('input', updateSearch);
+  searchBar.addEventListener('focusin', () => {
+    searchEngaged = true;
+    updateSearchScopes();
+  });
+  searchBar.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    requestAnimationFrame(() => {
+      searchEngaged = searchBar.contains(document.activeElement);
+      updateSearchScopes();
+    });
+  });
+  document.addEventListener('click', event => {
+    if (!searchEngaged || searchBar.contains(event.target)) return;
+    searchEngaged = false;
+    updateSearchScopes();
+  });
+  for (const button of scopeButtons) {
+    button.addEventListener('click', () => selectSearchScope(button.dataset.searchScope));
+  }
   clearSearch.addEventListener('click', () => {
     searchInput.value = '';
-    updateSearch();
     searchInput.focus({ preventScroll: true });
+    selectSearchScope('all');
   });
   byId('more-history').addEventListener('click', () => {
     load(true);
