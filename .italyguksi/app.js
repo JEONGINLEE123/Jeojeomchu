@@ -614,13 +614,13 @@ function renderClosing() {
   paymentStatus.id = 'closing-payment-status';
   closingFields.replaceChildren(
     accordion('shifts', '오늘매출 · 저녁매출', [
-      lunch,
       fields([['todaySales', '오늘 순매출'], ['dinnerSales', '저녁매출']]),
       dinnerStatus,
       fields([
         ['yesterdaySales', '이전 누적매출', 'number', '오늘 영업 시작 전까지의 누적입니다.'],
-        ['accumulated', '누적매출', 'number', '이전 누적과 오늘매출을 더합니다.'],
+        ['accumulated', '누적매출'],
       ]),
+      lunch,
       fields([['todayTables', '하루 테이블 수'], ['dinnerTables', '저녁 테이블 수'],
         ['todayGuests', '하루 고객 수'], ['dinnerGuests', '저녁 고객 수']]),
       shiftTotals,
@@ -713,7 +713,7 @@ function updateClosing() {
   if (!current.fields.todaySales && legacyNet && document.activeElement !== byId('todaySales')) byId('todaySales').value = legacyNet;
   feedback(byId('dinner-sales-status'), invalidToday ? '오늘 순매출은 점심매출보다 작을 수 없습니다.' : difference !== null
     ? '오늘매출에서 점심매출을 뺐습니다.' : digits(current.fields.todaySales) !== ''
-      ? '점심매출이 저장되면 저녁매출이 자동으로 계산됩니다.' : '오늘 순매출을 입력하면 점심매출을 빼서 계산합니다.', invalidToday);
+      ? '점심매출이 저장되면 저녁매출을 계산합니다.' : '', invalidToday);
   const accumulated = accumulatedSales(current.fields);
   const entered = draft().fields.yesterdaySales;
   const imported = draft().carry;
@@ -721,7 +721,7 @@ function updateClosing() {
     !entered && !draft().fields.accumulated ? salesByDate.get(date)?.previousClose : null;
   showCalculatedAmount(byId('yesterdaySales'), entered, current.fields.yesterdaySales);
   byId('yesterdaySales-help').textContent = prior ? prior.date + ' 마감 기준' :
-    date.endsWith('-01') && !entered && !draft().fields.accumulated ? '이번 달 첫날 · 0원부터 시작' : '오늘 영업 시작 전까지의 누적입니다.';
+    date.endsWith('-01') && !entered && !draft().fields.accumulated ? '이번 달 첫날 · 0원부터 시작' : '오늘 영업 전 누적액';
   const accumulatedInput = byId('accumulated');
   const accumulatedValue = accumulated === null ? String(current.fields.accumulated ?? '') : numberFormat.format(accumulated);
   accumulatedInput.readOnly = accumulated !== null;

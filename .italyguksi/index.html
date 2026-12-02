@@ -8,7 +8,7 @@
   <link rel="manifest" href="/italyguksi/manifest.webmanifest">
   <link rel="icon" href="/italyguksi/app-icon-192.png?v=brand" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="/italyguksi/app-icon-180.png?v=brand" sizes="180x180">
-  <link rel="stylesheet" href="/italyguksi/style.css?v=20261202-mobile">
+  <link rel="stylesheet" href="/italyguksi/style.css?v=20261202-mobile-layout">
   <script src="/italyguksi/install.js" defer></script>
   <script type="module" src="/italyguksi/app.js"></script>
 </head>
@@ -56,7 +56,7 @@
         <header class="section-header report-heading">
           <div class="heading-row">
             <h2 id="lunch-title">점심 매출</h2>
-            <button type="button" id="lunch-photo-open" class="quiet photo-fill" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
+            <button type="button" id="lunch-photo-open" class="quiet photo-fill" aria-label="사진으로 빈칸 채우기" aria-haspopup="dialog" hidden>사진 읽기</button>
           </div>
           <p class="field-note">저장한 수치는 같은 날 마감에 반영됩니다.</p>
         </header>
@@ -82,16 +82,18 @@
         </div>
       </section>
       <section id="staff" aria-labelledby="staff-title" hidden>
-        <header class="section-header staff-heading"><h2 id="staff-title">직원식 발주</h2><span id="staff-month" class="field-note"></span></header>
-        <div class="switcher staff-suppliers" role="group" aria-label="직원식 공급처">
-          <button type="button" data-staff-supplier="ourhome" aria-pressed="true">아워홈</button>
-          <button type="button" data-staff-supplier="vegetables" aria-pressed="false">야채</button>
-          <button type="button" data-staff-supplier="unassigned" aria-pressed="false" hidden>미분류</button>
-        </div>
+        <header class="section-header staff-heading">
+          <div class="staff-heading-title"><h2 id="staff-title">직원식 발주</h2><span id="staff-month" class="field-note"></span></div>
+          <div class="switcher staff-suppliers" role="group" aria-label="직원식 공급처">
+            <button type="button" data-staff-supplier="ourhome" aria-pressed="true">아워홈</button>
+            <button type="button" data-staff-supplier="vegetables" aria-pressed="false">야채</button>
+            <button type="button" data-staff-supplier="unassigned" aria-pressed="false" hidden>미분류</button>
+          </div>
+        </header>
         <p id="staff-legacy-note" class="field-note" hidden>기존 품목마다 공급처를 선택해 옮길 수 있습니다.</p>
         <form id="staff-entry-form" class="staff-entry-form">
           <label for="staff-entry">발주일 · 품목명 · 수량 · 총금액(원)</label>
-          <p id="staff-entry-help" class="field-note">발주일을 비우면 업무 날짜로 기록됩니다. Enter로 추가하거나 여러 줄을 붙여넣을 수 있습니다.</p>
+          <p id="staff-entry-help" class="field-note">Enter로 추가 · 여러 줄 붙여넣기 · 날짜 생략 시 업무일</p>
           <textarea id="staff-entry" rows="2" maxlength="28000" placeholder="30 삼겹살 2kg 12000" aria-describedby="staff-entry-help" enterkeyhint="enter" disabled></textarea>
           <button id="staff-add" class="quiet" type="submit" disabled>추가</button>
         </form>
@@ -175,9 +177,9 @@
       <section id="history" aria-labelledby="history-title" hidden>
         <header class="section-header">
           <h2 id="history-title">발주 기록</h2>
+          <button id="refresh-history" class="quiet" type="button" hidden>다시 불러오기</button>
         </header>
         <p id="history-status" class="feedback" role="status"></p>
-        <button id="refresh-history" class="quiet" type="button" hidden>다시 불러오기</button>
         <div id="order-history" class="history-list"></div>
         <button id="more-history" class="quiet" type="button" hidden>이전 기록 더 보기</button>
       </section>
@@ -202,7 +204,6 @@
               <button type="button" data-report="closing" aria-pressed="false">마감정산</button>
               <button type="button" data-report="event" aria-pressed="false">뽑기 현황</button>
             </div>
-            <label id="report-label" for="report-text">밴드 · 하루매출</label>
             <dl id="closing-checks" class="closing-checks" aria-label="마감 확인">
               <div><dt>오늘 순매출</dt><dd id="closing-check-sales">—</dd></div>
               <div><dt>누적매출</dt><dd id="closing-check-accumulated">—</dd></div>
@@ -210,28 +211,31 @@
             </dl>
             <p id="closing-difference" class="feedback error" role="status"></p>
             <p id="closing-work-review" class="field-note"></p>
-            <div class="copy-actions">
-              <button id="copy-report" class="primary copy-action" type="button">문안 복사</button>
-              <a id="closing-band" class="quiet band-link" href="bandapp://">밴드 열기</a>
+            <div class="report-editor-heading">
+              <label id="report-label" for="report-text">밴드 · 하루매출</label>
               <button id="regenerate" class="quiet" type="button" hidden>수동 편집 취소</button>
             </div>
-            <p id="copy-status" class="feedback" role="status"></p>
             <textarea id="report-text" rows="10" spellcheck="false"></textarea>
             <p id="report-note" class="field-note">문안을 직접 수정한 뒤 복사할 수 있습니다.</p>
+            <div class="report-transfer">
+              <div class="copy-actions">
+                <button id="copy-report" class="primary copy-action" type="button">문안 복사</button>
+                <a id="closing-band" class="quiet band-link" href="bandapp://">밴드 열기</a>
+              </div>
+              <p id="copy-status" class="feedback" role="status"></p>
+            </div>
           </section>
         </div>
       </section>
       <section id="monthly" aria-labelledby="monthly-title" hidden>
         <header class="section-header report-heading">
-          <div class="heading-row">
-            <h2 id="monthly-title">월말정산</h2>
-            <button id="monthly-photo-open" class="quiet photo-fill" type="button" aria-haspopup="dialog" hidden>사진으로 빈칸 채우기</button>
-          </div>
+          <h2 id="monthly-title">월말정산</h2>
           <div class="heading-row report-tools">
             <div class="monthly-period" role="group" aria-label="정산 기간">
               <label class="field"><span>정산 연도</span><select id="monthly-year"></select></label>
               <label class="field"><span>정산 월</span><select id="monthly-month"></select></label>
             </div>
+            <button id="monthly-photo-open" class="quiet photo-fill" type="button" aria-label="사진으로 빈칸 채우기" aria-haspopup="dialog" hidden>사진 읽기</button>
           </div>
         </header>
         <p id="monthly-photo-status" class="feedback" role="status"></p>
@@ -240,22 +244,24 @@
             <details class="accordion closing-section" open>
               <summary>매출</summary>
               <div id="monthly-sales-fields" class="accordion-body monthly-rows"></div>
-              <p class="field-note accordion-body">없는 금액은 0을 입력하세요. 계산한 값에는 ‘자동’이 표시됩니다.</p>
+              <p class="field-note monthly-sales-note">금액이 없으면 0을 입력하세요. 계산값에는 ‘자동’이 표시됩니다.</p>
             </details>
             <p id="monthly-quantity-total" class="field-note" role="status"></p>
             <div id="monthly-menu-fields" class="closing-fields"></div>
           </div>
           <section class="copy-card" id="monthly-copy-card" aria-labelledby="monthly-copy-title">
             <h3 id="monthly-copy-title">밴드 · 월말정산</h3>
-            <textarea id="monthly-report" rows="14" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
             <p id="monthly-difference" class="feedback error" role="status"></p>
-            <div class="copy-actions">
-              <button id="monthly-copy" class="primary copy-action" type="button" disabled>양식 복사</button>
-              <a class="quiet band-link" href="bandapp://">밴드 열기</a>
-              <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
-            </div>
             <div id="monthly-conflicts" hidden></div>
             <p id="monthly-status" class="feedback" role="status"></p>
+            <textarea id="monthly-report" rows="10" aria-label="밴드 월말정산 복사 문안" readonly spellcheck="false"></textarea>
+            <div class="report-transfer">
+              <div class="copy-actions">
+                <button id="monthly-copy" class="primary copy-action" type="button" disabled>양식 복사</button>
+                <a class="quiet band-link" href="bandapp://">밴드 열기</a>
+                <button id="monthly-retry" class="quiet" type="button" hidden>다시 불러오기</button>
+              </div>
+            </div>
           </section>
         </div>
       </section>
@@ -317,16 +323,18 @@
     </form>
   </dialog>
   <dialog id="closing-draft-dialog" class="ops-dialog" aria-labelledby="closing-draft-title">
-    <h2 id="closing-draft-title">임시 저장</h2>
+    <header class="draft-heading">
+      <h2 id="closing-draft-title">임시 저장</h2>
+      <button id="delete-closing-draft" class="danger" type="button" disabled>삭제</button>
+    </header>
     <p id="closing-draft-date" class="field-note"></p>
     <fieldset id="closing-draft-list" class="closing-draft-list">
       <legend class="visually-hidden">저장본 목록</legend>
       <div id="closing-draft-options"></div>
     </fieldset>
     <p id="shared-closing-status" class="feedback" role="status"></p>
-    <div class="dialog-actions">
+    <div class="dialog-actions draft-actions">
       <form method="dialog"><button class="quiet" autofocus>닫기</button></form>
-      <button id="delete-closing-draft" class="danger" type="button" disabled>삭제</button>
       <button id="load-closing-draft" class="quiet" type="button" disabled>불러오기</button>
       <button id="share-closing-draft" class="primary" type="button" disabled>새로 저장</button>
     </div>
