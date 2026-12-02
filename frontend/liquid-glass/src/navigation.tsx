@@ -4,7 +4,6 @@ import { GlassTabs } from '../vendor/liquid-glass/glass-tabs'
 import {
   GlassMenu, GlassMenuTrigger, GlassMenuContent, GlassMenuItem,
 } from '../vendor/liquid-glass/glass-menu'
-import { GlassButtonGroup, GlassButtonGroupItem } from '../vendor/liquid-glass/glass-button-group'
 import { Dots, labelOf, mount, place, replace, useDOM } from './shared'
 
 function TaskLens({ nav }: { nav: HTMLElement }) {
@@ -13,6 +12,7 @@ function TaskLens({ nav }: { nav: HTMLElement }) {
     for (const button of nav.querySelectorAll<HTMLButtonElement>('button[data-view]')) {
       const active = button.dataset.view === key
       button.setAttribute('aria-selected', String(active))
+      button.tabIndex = active ? 0 : -1
       button.querySelector('.liquid-task-highlight')?.toggleAttribute('data-glass-highlight', active)
     }
   }, [key, nav])
@@ -22,8 +22,8 @@ function TaskLens({ nav }: { nav: HTMLElement }) {
 function MobileMenu({ source }: { source: HTMLElement }) {
   const items = useDOM(source, () => [...source.querySelectorAll<HTMLButtonElement>('button')].filter(button => !button.hidden))
   return <GlassMenu>
-    <GlassMenuTrigger aria-label="운영표 메뉴" className="w-12 px-0"><Dots /></GlassMenuTrigger>
-    <GlassMenuContent align="end" className="liquid-ops-menu" aria-label="운영표 메뉴">
+    <GlassMenuTrigger aria-label="운영표 메뉴" className="ops-menu-trigger" data-glass-fill=""><Dots /></GlassMenuTrigger>
+    <GlassMenuContent align="end" sideOffset={5} className="liquid-ops-menu" aria-label="운영표 메뉴">
       {items.map(button => <GlassMenuItem key={labelOf(button)} onSelect={() => button.click()}>{labelOf(button)}</GlassMenuItem>)}
     </GlassMenuContent>
   </GlassMenu>
@@ -32,20 +32,15 @@ function MobileMenu({ source }: { source: HTMLElement }) {
 function NativeTabs({ source, attribute }: { source: HTMLElement; attribute: string }) {
   const selection = useDOM(source, () => [...source.querySelectorAll<HTMLButtonElement>(`button[${attribute}]:not([hidden])`)])
   const current = selection.find(button => button.getAttribute('aria-pressed') === 'true')
-  const options = selection.map(button => ({ value: button.getAttribute(attribute) ?? '', label: labelOf(button) }))
+  const options = selection.map(button => {
+    const text = labelOf(button)
+    return { value: button.getAttribute(attribute) ?? '', 'aria-label': text,
+      label: <span aria-hidden="true" data-glass-skip="" data-lens-label={text}>{text}</span> }
+  })
   return <GlassTabs aria-label={source.getAttribute('aria-label') ?? '선택'} size="lg" className="liquid-ops-tabs"
+    highlightClassName="ops-tab-selection"
     options={options} value={current?.getAttribute(attribute) ?? null}
     onValueChange={next => selection.find(button => button.getAttribute(attribute) === next)?.click()} />
-}
-
-function Toolbar({ source }: { source: HTMLElement }) {
-  const buttons = useDOM(source, () => [...source.querySelectorAll<HTMLButtonElement>('button')].filter(button => !button.hidden))
-  return <GlassButtonGroup aria-label="마감 작업" size="lg" material="clear">
-    {buttons.map(button => <GlassButtonGroupItem key={button.id} disabled={button.disabled}
-      aria-label={button.getAttribute('aria-label') ?? undefined}
-      aria-haspopup={button.getAttribute('aria-haspopup') === 'dialog' ? 'dialog' : undefined}
-      onClick={() => button.click()}>{labelOf(button)}</GlassButtonGroupItem>)}
-  </GlassButtonGroup>
 }
 
 function enhanceTaskTabs(nav: HTMLElement) {
@@ -53,6 +48,19 @@ function enhanceTaskTabs(nav: HTMLElement) {
   nav.setAttribute('role', 'tablist')
   for (const tab of tabs) {
     tab.setAttribute('role', 'tab')
+    tab.id = `task-${tab.dataset.view}`
+    const label = tab.querySelector<HTMLElement>('.task-label')
+    if (label) {
+      label.dataset.lensLabel = labelOf(label)
+      label.dataset.glassSkip = ''
+      label.setAttribute('aria-hidden', 'true')
+      if (!tab.hasAttribute('aria-label')) tab.setAttribute('aria-label', label.dataset.lensLabel)
+    }
+    const pane = document.getElementById(tab.getAttribute('aria-controls') ?? '')
+    if (pane) {
+      pane.setAttribute('role', 'tabpanel')
+      pane.setAttribute('aria-labelledby', tab.id)
+    }
     const highlight = document.createElement('span')
     highlight.className = 'liquid-task-highlight'
     highlight.setAttribute('aria-hidden', 'true')
@@ -61,7 +69,8 @@ function enhanceTaskTabs(nav: HTMLElement) {
   nav.addEventListener('keydown', event => {
     const index = tabs.indexOf(event.target as HTMLButtonElement)
     if (index < 0) return
-    const directions: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }
+    const columns = matchMedia('(max-width: 689px)').matches ? 3 : 1
+    const directions: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }
     const step = directions[event.key]
     if (!step && event.key !== 'Home' && event.key !== 'End') return
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + step + tabs.length) % tabs.length
@@ -83,13 +92,9 @@ export function enhanceNavigation() {
   }
 }
 
-export function enhanceReportNavigation() {
-  for (const [selector, key] of [['.report-switcher', 'data-report'], ['.staff-suppliers', 'data-staff-supplier']]) {
-    const source = document.querySelector<HTMLElement>(selector)
-    if (source && !source.classList.contains('liquid-native')) {
-      replace(source, <NativeTabs source={source} attribute={key} />, 'liquid-ops-tab-bar')
-    }
-  }
-  const toolbar = document.querySelector<HTMLElement>('.closing-toolbar')
-  if (toolbar && !toolbar.classList.contains('liquid-native')) replace(toolbar, <Toolbar source={toolbar} />, 'liquid-closing-toolbar')
+export function enhanceReportNavigation(view: 'staff' | 'closing') {
+  const [selector, attribute] = view === 'staff'
+    ? ['.staff-suppliers', 'data-staff-supplier'] : ['.report-switcher', 'data-report']
+  const source = document.querySelector<HTMLElement>(selector)
+  if (source) replace(source, <NativeTabs source={source} attribute={attribute} />, 'liquid-ops-tab-bar')
 }

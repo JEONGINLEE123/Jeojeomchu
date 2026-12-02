@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { GlassSearch, type GlassSearchLayer } from '../vendor/liquid-glass/glass-search'
-import { replace, glassDisclosures, glassSurface } from './shared'
+import { replace } from './shared'
 
 export type Orders = {
   searchOptions: (query: string, scope: string) => SearchItem[]
@@ -27,7 +27,10 @@ function OrderSearch({ orders, native }: { orders: Orders; native: HTMLInputElem
   ].map(layer => ({ ...layer, search: async query => orders.searchOptions(query, layer.value) })), [orders])
   return <GlassSearch label="품목명 또는 카테고리" placeholder="품목명 또는 카테고리 검색"
     layers={layers} limit={6} className="liquid-order-search" empty="일치하는 품목이 없습니다."
-    optics={{ shadow: .45, shadowOffset: .55 }}
+    tint={0.94} blur={2}
+    optics={{ tintColor: '#fdfcf8', borderColor: '#797665', borderAlpha: .18, borderWidth: 1,
+      refraction: .48, dispersion: .025, rim: .32, inner: .22, bevel: .54, fresnel: .3,
+      shadow: .12, shadowOffset: .3, caustic: .15, mirror: .1 }}
     onQueryChange={filter}
     onLayerChange={layer => { scope.current = layer ?? 'all'; filter(native.value) }}
     onAction={item => requestAnimationFrame(() => orders.showSearchChoice(item.value))} />
@@ -40,12 +43,7 @@ export function enhanceOrders(orders: Orders) {
   const attach = () => {
     if (input.value) return
     replace(controls, <OrderSearch orders={orders} native={input} />, 'liquid-search')
-    document.getElementById('order-search-scopes')?.classList.add('liquid-native')
-    controls.closest('.order-search')?.classList.add('liquid-search-bar')
   }
   if (controls.contains(document.activeElement)) input.addEventListener('blur', attach, { once: true })
   else attach()
-  const groups = document.querySelector<HTMLElement>('#categories')
-  if (groups) glassDisclosures(groups, '.accordion > summary')
-  glassSurface(document.querySelector<HTMLElement>('#finish-order'))
 }
