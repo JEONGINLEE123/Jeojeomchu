@@ -21,9 +21,41 @@ const today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1)
 const dayNo=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/DAY);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fresh=()=>({v:1,start:today(),day:1,records:{},history:[],daily:{},external:[],internal:[],done:[],session:null,workGoal:40,offGoal:75,off:false,guides:{},lastCompletedDate:null});
-let st=fresh(),storageOK=true,tab='home',lessonOpen=null,notice='';
-try{const raw=localStorage.getItem(KEY);if(raw){const p=JSON.parse(raw);if(p.v===1)st={...fresh(),...p}}else localStorage.setItem(KEY,JSON.stringify(st));}catch(e){storageOK=false}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(st));storageOK=true}catch(e){storageOK=false}if(typeof syncQueue==='function')syncQueue()}
+let st=fresh(),storageOK=true,tab='home',lessonOpen=null,notice='',recoveryBlocked=false,lastSavedAt=0,backupWarn='';
+const BACKUP_PREFIX='electric30-recovery-', backupKinds={upgrade:'업데이트 전 원본',daily:'일일 복구본',manual:'수동 저장본',before:'복원 직전 원본'};
+function readSnapshot(kind){try{let raw=localStorage.getItem(BACKUP_PREFIX+kind);return raw?JSON.parse(raw):null}catch{return null}}
+function snapshotRaw(kind,raw,once=false){
+ if(!raw)return true;
+ try{
+  if(once&&localStorage.getItem(BACKUP_PREFIX+kind))return true;
+  let x={capturedAt:Date.now(),date:today(),raw};localStorage.setItem(BACKUP_PREFIX+kind,JSON.stringify(x));return true
+ }catch{backupWarn='이 기기의 복구본 저장 공간이 부족하거나 사용할 수 없습니다. JSON 파일을 따로 저장하세요.';return false}
+}
+try{
+ const raw=localStorage.getItem(KEY);
+ if(raw){
+  let p=JSON.parse(raw);if(p.v!==1||!Number.isInteger(p.day)||p.day<1||p.day>30||!Array.isArray(p.history)||!p.records||!Array.isArray(p.done))throw Error('invalid progress');
+  if(!p.memory?.version)snapshotRaw('upgrade',raw,true);
+  st={...fresh(),...p};lastSavedAt=p.savedAt||0
+ }else{
+  if(Object.keys(backupKinds).some(k=>readSnapshot(k))){recoveryBlocked=true;notice='기본 기록을 찾지 못했습니다. 남아 있는 복구본을 확인하세요.'}
+  else localStorage.setItem(KEY,JSON.stringify(st))
+ }
+}catch(e){storageOK=false;recoveryBlocked=true;try{snapshotRaw('upgrade',localStorage.getItem(KEY),true)}catch{}notice='기존 기록을 읽지 못했습니다. 덮어쓰지 않고 원본을 보호합니다. 저장·복원 메뉴에서 복구하세요.'}
+function save(){
+ if(recoveryBlocked){storageOK=false;return false}
+ try{
+  let prev=localStorage.getItem(KEY);let day=today(),dailySnap=readSnapshot('daily');
+  if(prev&&dailySnap?.date!==day)snapshotRaw('daily',prev);
+  let now=Date.now();st.savedAt=now;localStorage.setItem(KEY,JSON.stringify(st));lastSavedAt=now;storageOK=true
+ }catch{storageOK=false;return false}
+ if(typeof syncQueue==='function')syncQueue();
+ return true
+}
+function protectBeforeReplace(){
+ try{let raw=localStorage.getItem(KEY);if(!raw)return true;return snapshotRaw('before',raw)}catch{return false}
+}
+function saveStatus(){return recoveryBlocked?'복구 필요':storageOK?'자동 저장됨'+(lastSavedAt?' · '+new Date(lastSavedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):''):'저장 실패 · 백업 필요'}
 function daily(){return st.daily[today()]??={answers:0,first:0,seconds:0}}
 function applyTheme(){let t='auto';try{t=localStorage.getItem('elec-theme')||'auto'}catch{}document.documentElement.dataset.theme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;document.querySelector('meta[name=theme-color]').content=document.documentElement.dataset.theme==='dark'?'#101411':'#f6f5f0'}function cycleTheme(){let t='auto';try{t=localStorage.getItem('elec-theme')||'auto';localStorage.setItem('elec-theme',({auto:'light',light:'dark',dark:'auto'})[t]||'auto')}catch{}applyTheme()}applyTheme();matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',applyTheme);const count=()=>Object.keys(st.records).length, due=()=>B.filter(q=>st.records[q.id]?.due<=Date.now()), wrongs=()=>B.filter(q=>st.records[q.id]&&(!st.records[q.id].last||st.records[q.id].conf===0));
 function metrics(s){const pool=B.filter(q=>q.s===s),seen=pool.filter(q=>st.records[q.id]),first=seen.filter(q=>st.records[q.id].first).length,master=seen.filter(q=>st.records[q.id].streak>=2&&st.records[q.id].last).length;return {total:pool.length,seen:seen.length,first,master,pct:seen.length?Math.round(first/seen.length*100):null}}
@@ -74,8 +106,8 @@ function stats(){let d=st.history,ext=st.external;let streak=0;for(let i=ext.len
 <section class="panel"><h2>백업·설정</h2><p class="muted">기록은 이 브라우저/주소에 저장됩니다. 기본 저장은 기기별입니다. 하단의 선택형 암호화 동기화 또는 JSON 백업을 이용할 수 있습니다.</p><label class="formrow">근무일 문항 목표<input type="number" min="5" max="200" value="${st.workGoal}" onchange="setGoal('workGoal',this.value)"></label><label class="formrow">휴무일 문항 목표<input type="number" min="5" max="300" value="${st.offGoal}" onchange="setGoal('offGoal',this.value)"></label><div class="grid">${action('기록 내보내기','JSON 백업','exportData()')}${action('기록 불러오기','JSON 복원',"document.getElementById('importFile').click()")}</div>${btn('모든 학습 기록 초기화','resetData()','danger')}</section><section class="panel"><h2>공식 자료와 학습 근거</h2><p class="examnote">2027~2029 큐넷 출제기준 게시 확인. 모든 문제는 자체 제작이며 공식 기출이나 전문가 감수 문제가 아닙니다. 법령·KEC 근거 확인 문항은 해설에 공식 링크가 있습니다.</p><div class="linklist"><a href="https://www.q-net.or.kr/crf005.do?gId=09&id=crf00503s02&jmCd=2140&jmInfoDivCcd=B0" target="_blank" rel="noopener">큐넷 · 시험과목 및 2027~2029 출제기준</a><a href="https://kec.kea.kr/sub_kec/all.php" target="_blank" rel="noopener">KEC 개정 공고 · 응시 시점 기준 확인</a><a href="https://www.comcbt.com/xe/webhaesul/10056803" target="_blank" rel="noopener">전자문제집 CBT · 공개 과거 기출</a><a href="https://www.moducbt.com/category/%EC%A0%84%EA%B8%B0%EC%82%B0%EC%97%85%EA%B8%B0%EC%82%AC-%ED%95%84%EA%B8%B0-%EA%B8%B0%EC%B6%9C-%EA%B3%BC%EB%85%84%EB%8F%84-%EC%95%94%EA%B8%B0%EC%9E%A5" target="_blank" rel="noopener">모두CBT · 최근 복원 회차</a><a href="https://doi.org/10.3389/feduc.2021.581216" target="_blank" rel="noopener">Donoghue & Hattie (2021) 학습기법 메타분석</a><a href="https://doi.org/10.1007/s10648-026-10225-5" target="_blank" rel="noopener">2026년 분산·인출·교차 연습 메타분석</a><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5780548/" target="_blank" rel="noopener">Teaching the science of learning (2018)</a></div><p class="notice">2026-12-04 기준 설계·공고 확인. KEC 수치·표·예외 조건은 최신 원문/수험서에서 반드시 추가 학습. 전기 작업 실습 지침이 아닌 시험 학습용입니다. 실기는 별도 준비가 필요합니다.</p></section>`}
 function setGoal(k,v){st[k]=Math.max(5,Math.min(k==='offGoal'?300:200,Number(v)||40));save();render()}
 function exportData(){let blob=new Blob([JSON.stringify(st,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`electric30-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-document.getElementById('importFile').addEventListener('change',async e=>{try{let file=e.target.files[0];if(!file)return;let x=JSON.parse(await file.text());if(!validState(x))throw Error('지원되지 않는 백업');if(confirm('이 기기의 현재 학습 기록을 백업으로 교체할까요?')){st={...fresh(),...x};migrateCurriculum();save();goto('home')}}catch(err){alert('복원 실패: '+err.message)}finally{e.target.value=''}})
-function resetData(){if(confirm('모든 기록이 삭제됩니다. 먼저 백업하는 것을 권장합니다. 정말 초기화할까요?')){st=fresh();migrateCurriculum();save();goto('home')}}
+document.getElementById('importFile').addEventListener('change',async e=>{try{let file=e.target.files[0];if(!file)return;let x=JSON.parse(await file.text());if(!validState(x))throw Error('지원되지 않는 백업');if(confirm('현재 기록을 선택한 백업으로 복원할까요? 복원 직전 기록도 별도로 보관합니다.')){restoreProgress(x)}}catch(err){alert('복원 실패: '+err.message)}finally{e.target.value=''}})
+function resetData(){if(confirm('현재 진도를 초기화할까요? 복원 직전 백업은 보존됩니다.')){if(!protectBeforeReplace()){alert('복구본 저장 실패. JSON으로 먼저 저장하세요.');return}recoveryBlocked=false;st=fresh();migrateCurriculum();initMemory();save();goto('home')}}
 
 /* Guided daily curriculum. All progress is stored with the existing v1 backup. */
 const gNames={warm:'기억 깨우기',lesson:'개념과 예제',practice:'적용 연습',review:'간격 복습',check:'오늘의 확인',repair:'취약점 보완',diag:'시작 진단',external:'실전 모의고사',reflect:'오답 정리',recall:'마무리 인출',reg:'공식 규정 확인'};
@@ -137,13 +169,13 @@ function advanceCalendar(){
  else if(!g&&st.done.includes(st.day)){let n=nextUnfinished();if(n){st.day=n;save()}}
 }
 const guideProgress=g=>Math.round(g.index/g.steps.length*100);
-function guidedNav(){nav.innerHTML=[['home','⌂','오늘'],['plan','▦','30일'],['stats','▥','기록']].map(([id,ico,name])=>'<button class="'+((tab===id||id==='home'&&['guide','guided-result','memory-result','study'].includes(tab))?'on':'')+'" onclick="goto(\''+id+'\')"><b>'+ico+'</b>'+name+'</button>').join('')}
+function guidedNav(){nav.innerHTML=[['home','⌂','오늘'],['plan','▦','30일'],['stats','▥','기록']].map(([id,ico,name])=>'<button class="'+((tab===id||id==='stats'&&tab==='backup'||id==='home'&&['guide','guided-result','memory-result','study'].includes(tab))?'on':'')+'" onclick="goto(\''+id+'\')"><b>'+ico+'</b>'+name+'</button>').join('')}
 function guidedHome(){
  let g=getGuide(),p=P[st.day-1],complete=!!g.completed,all=st.done.length>=30,stepNow=g.steps[g.index],memTask=memoryAtBoundary(g),dueCount=memoryDue().length;
  let status=st.session?'중단한 문제부터 이어서 시작합니다.':complete?'오늘의 기본 학습을 완료했습니다.':'차례대로 진행하세요. 중간에 나가도 자동 저장됩니다.';
  let label=st.session?'이어서 공부하기':g.index||g.phase?'이어서 공부하기':st.day===1?'기초부터 배우기':'오늘 공부 시작하기';
  return `<section class="panel hero guided-hero"><div class="row spread"><span class="eyebrow">DAY ${String(st.day).padStart(2,'0')} / 30</span><span class="tagline">${st.done.length}일 완료</span></div><h2>${esc(p[0])}</h2><p class="muted">${esc(status)}</p><small class="tagline">${externalDays.has(st.day)?'실전 150분 + 오답 복습':'목표 90~120분 · 짧게 나누어 진행'}</small>${bar(guideProgress(g))}<div class="row spread"><small class="tagline">오늘의 진행</small><b>${g.index} / ${g.steps.length}</b></div></section>
- <section class="panel guide-next"><div class="section-kicker">${complete?'COMPLETE':'NEXT STEP'}</div><h2>${memTask?'기억 복습 · '+esc(courseAt(memTask.cid).title):st.session?'진행 중인 학습':complete?(all?'30일 학습 완료':'오늘의 공부 끝!'):esc(stepNow.label)}</h2><p class="muted">${memTask?esc(memTask.label)+' · 지금 복습 가능한 단원 '+dueCount+'개':st.session?'저장된 문제와 답안 선택 상태를 그대로 이어서 진행합니다.':complete?'다음 날 접속하면 다음 일차가 열립니다.':stepNow.kind==='external'?'150분 연속으로 공부할 수 있는 시간에 진행하세요.':stepNow.kind==='lesson'?'사전 지식이 없어도 괜찮습니다. 설명을 읽고 예제를 따라가세요.':stepNow.n?'방금 배운 내용만 연습합니다. 모르면 설명을 먼저 볼 수 있습니다.':'이 단계만 집중해서 끝내면 됩니다.'}</p>${st.session||memTask?btn(st.session?'이어서 공부하기':'기억 복습 계속하기','continueGuide()'):complete?(all?(readiness().unresolved?btn('남은 미숙달 개념 보완','beginExtraReview()'):btn('실전 준비 상태 확인',"goto('stats')")):btn('오늘의 복습 5문제',"start('micro',5)")):btn(label,'continueGuide()')} </section><section class="save-strip"><span class="muted">복습 ${dueCount}개</span></section>
+ <section class="panel guide-next"><div class="section-kicker">${complete?'COMPLETE':'NEXT STEP'}</div><h2>${memTask?'기억 복습 · '+esc(courseAt(memTask.cid).title):st.session?'진행 중인 학습':complete?(all?'30일 학습 완료':'오늘의 공부 끝!'):esc(stepNow.label)}</h2><p class="muted">${memTask?esc(memTask.label)+' · 지금 복습 가능한 단원 '+dueCount+'개':st.session?'저장된 문제와 답안 선택 상태를 그대로 이어서 진행합니다.':complete?'다음 날 접속하면 다음 일차가 열립니다.':stepNow.kind==='external'?'150분 연속으로 공부할 수 있는 시간에 진행하세요.':stepNow.kind==='lesson'?'사전 지식이 없어도 괜찮습니다. 설명을 읽고 예제를 따라가세요.':stepNow.n?'방금 배운 내용만 연습합니다. 모르면 설명을 먼저 볼 수 있습니다.':'이 단계만 집중해서 끝내면 됩니다.'}</p>${recoveryBlocked?btn('기존 기록 복구',"goto('backup')"):st.session||memTask?btn(st.session?'이어서 공부하기':'기억 복습 계속하기','continueGuide()'):complete?(all?(readiness().unresolved?btn('남은 미숙달 개념 보완','beginExtraReview()'):btn('실전 준비 상태 확인',"goto('stats')")):btn('오늘의 복습 5문제',"start('micro',5)")):btn(label,'continueGuide()')} </section><section class="save-strip"><span class="muted">${esc(saveStatus())} · 복습 ${dueCount}개</span><button class="btn mini" onclick="goto('backup')">저장·복원</button></section>
  <details class="panel guide-list"><summary><b>오늘의 전체 순서 · ${g.steps.length}단계</b></summary>${g.steps.map((x,i)=>`<div class="guide-row ${i===g.index&&!complete?'current':''} ${i<g.index?'checked':''}"><span class="guide-num">${i<g.index?'✓':String(i+1).padStart(2,'0')}</span><div><b>${esc(x.label)}</b><small>${i<g.index?'완료':i===g.index&&!complete?'지금 할 단계':gNames[x.kind]}</small></div>${i===g.index&&!complete?'<span class="guide-dot"></span>':''}</div>`).join('')}</details>
  <details class="panel more-tools"><summary>학습 도구 더 보기</summary><p class="muted">정해진 순서와 별개로 추가 연습할 때만 사용하세요.</p>${st.day<21?'<p class="muted">20일차까지는 안내 수업과 배운 범위의 연습에 집중합니다.</p>':btn('틈새 자유 연습 5문제',"start('micro',5)",'secondary')}${st.day>=21?btn('개념 모아보기',"goto('learn')",'')+btn('자유 문제·내부 모의고사',"goto('study')",''):''}${complete&&!all?btn('다음 일차 미리 시작','advanceEarly()',''):''}${(st.day>1||complete)?btn('1일차 기초 수업 다시 배우기','restartBasics()',''):''}</details>`;
 }
@@ -270,19 +302,19 @@ function validState(x){
 async function syncReq(code,method='GET',payload=null){let headers={'Authorization':'Bearer '+await syncAuth(code)};if(payload)headers['Content-Type']='application/json';let r=await fetch(syncEndpoint,{method,headers,cache:'no-store',credentials:'omit',...(payload?{body:JSON.stringify(payload)}:{})});if(r.status===404&&method==='GET')return null;if(r.status===409){let j=await r.json();let e=Error('다른 기기에서 기록이 변경되었습니다.');e.conflict=j.revision;throw e}if(!r.ok)throw Error('동기화 서버 응답 '+r.status);return r.json()}
 function syncQueue(){if(!syncMeta)return;syncSerial++;syncMeta.dirty=true;syncMetaSave();if(!syncReady||syncConflict!==null)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncPush(),1100)}
 function syncStatusUpdate(msg){syncNotice=msg;let el=document.getElementById('syncStatus');if(el)el.textContent=msg}
-function syncFail(e){if(e.conflict!==undefined){syncConflict=e.conflict;syncStatusUpdate('두 기기에서 변경했습니다. 기록 탭에서 보존할 버전을 선택하세요.');if(tab==='stats')render()}else syncStatusUpdate('기기 기록은 저장됨 · 동기화 대기: '+String(e.message||e))}
+function syncFail(e){if(e.conflict!==undefined){syncConflict=e.conflict;syncStatusUpdate('두 기기에서 변경했습니다. 기록 탭에서 보존할 버전을 선택하세요.');if(tab==='stats'||tab==='backup')render()}else syncStatusUpdate('기기 기록은 저장됨 · 동기화 대기: '+String(e.message||e))}
 async function syncPush(){
- if(!syncMeta||!syncReady||syncBusy||syncConflict!==null||!syncMeta.dirty)return;
+ if(recoveryBlocked||!syncMeta||!syncReady||syncBusy||syncConflict!==null||!syncMeta.dirty)return;
  syncBusy=true;let m=syncMeta,serial=syncSerial;
  try{let box=await syncSeal(m.code,st),r=await syncReq(m.code,'PUT',{revision:m.rev,...box});if(syncMeta!==m)return;m.rev=r.revision;m.dirty=syncSerial!==serial;syncMetaSave();syncStatusUpdate('동기화 완료 · '+new Date().toLocaleTimeString('ko-KR'))}catch(e){syncFail(e)}finally{syncBusy=false;if(syncMeta?.dirty&&syncSerial!==serial&&syncConflict===null){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncPush(),1100)}}
 }
-function syncApply(x){st={...fresh(),...x};migrateCurriculum();try{localStorage.setItem(KEY,JSON.stringify(st));storageOK=true}catch{storageOK=false}if(st.session?.exam&&st.session.phase==='recall')st.session.phase='choose';advanceCalendar();tab='home';render()}
+function syncApply(x){if(!protectBeforeReplace())throw Error('현재 기록의 복구본을 만들 수 없습니다. JSON 파일로 저장하세요.');let previous=st,blocked=recoveryBlocked;recoveryBlocked=false;st={...fresh(),...x};migrateCurriculum();const changed=initMemory();try{localStorage.setItem(KEY,JSON.stringify(st));storageOK=true;lastSavedAt=Date.now()}catch{st=previous;recoveryBlocked=blocked;storageOK=false;throw Error('기기에 기록 저장 실패')}if(changed)syncQueue();if(st.session?.exam&&st.session.phase==='recall')st.session.phase='choose';advanceCalendar();tab='home';render()}
 async function syncPoll(){
- if(!syncMeta||syncBusy)return;syncBusy=true;let m=syncMeta;
- try{let remote=await syncReq(m.code);if(syncMeta!==m)return;syncReady=true;if(remote&&remote.revision!==m.rev){if(m.dirty||st.session){syncConflict=remote.revision;syncStatusUpdate('다른 기기의 변경 사항이 있습니다. 기록 탭에서 확인하세요.');if(tab==='stats')render()}else{let x=await syncOpen(m.code,remote);if(syncMeta!==m)return;if(m.dirty||st.session){syncConflict=remote.revision;syncStatusUpdate('다른 기기의 변경 사항이 있습니다. 기록 탭에서 확인하세요.');if(tab==='stats')render();return}m.rev=remote.revision;syncMetaSave();syncApply(x);syncStatusUpdate('다른 기기의 기록을 불러왔습니다.')}}else if(!remote&&m.rev>0){syncConflict=0;syncStatusUpdate('서버 기록이 없어졌습니다. 기기 기록은 유지됩니다.')}else{syncStatusUpdate(m.dirty?'동기화 준비 완료':'모든 기록 동기화 완료')}}catch(e){syncFail(e)}finally{syncBusy=false;if(syncMeta?.dirty&&syncConflict===null&&syncReady)syncPush()}
+ if(recoveryBlocked||!syncMeta||syncBusy)return;syncBusy=true;let m=syncMeta;
+ try{let remote=await syncReq(m.code);if(syncMeta!==m)return;syncReady=true;if(remote&&remote.revision!==m.rev){if(m.dirty||st.session){syncConflict=remote.revision;syncStatusUpdate('다른 기기의 변경 사항이 있습니다. 기록 탭에서 확인하세요.');if(tab==='stats'||tab==='backup')render()}else{let x=await syncOpen(m.code,remote);if(syncMeta!==m)return;if(m.dirty||st.session){syncConflict=remote.revision;syncStatusUpdate('다른 기기의 변경 사항이 있습니다. 기록 탭에서 확인하세요.');if(tab==='stats'||tab==='backup')render();return}if(st.memory?.version===1&&!x.memory?.version&&Object.keys(st.memory.units||{}).length){syncConflict=remote.revision;syncStatusUpdate('이전 버전 기기의 기록입니다. 복원 메뉴에서 보존할 버전을 선택하세요.');if(tab==='stats'||tab==='backup')render();return}syncApply(x);m.rev=remote.revision;syncMetaSave();syncStatusUpdate('다른 기기의 기록을 불러왔습니다.')}}else if(!remote&&m.rev>0){syncConflict=0;syncStatusUpdate('서버 기록이 없어졌습니다. 기기 기록은 유지됩니다.')}else{syncStatusUpdate(m.dirty?'동기화 준비 완료':'모든 기록 동기화 완료')}}catch(e){syncFail(e)}finally{syncBusy=false;if(syncMeta?.dirty&&syncConflict===null&&syncReady)syncPush()}
 }
 async function syncCreate(){
- if(syncBusy||syncMeta)return;
+ if(recoveryBlocked||syncBusy||syncMeta)return;
  if(!globalThis.crypto?.subtle){alert('HTTPS 브라우저에서 사용하세요.');return}
  if(!confirm('암호화된 학습 기록을 서버에 보관하고 기기 간 자동 동기화를 켤까요? 연결 코드를 잃으면 서버 기록을 복구할 수 없습니다.'))return;
  syncBusy=true;
@@ -292,17 +324,17 @@ async function syncConnect(e){
  e.preventDefault();if(syncBusy||syncMeta)return;let code=String(new FormData(e.target).get('code')||'').trim().toLowerCase();
  if(!/^[a-f0-9]{64}$/.test(code)){alert('64자리 연결 코드를 확인하세요.');return}
  syncBusy=true;
- try{let remote=await syncReq(code);if(!remote)throw Error('연결 기록이 없습니다.');let x=await syncOpen(code,remote);if(!confirm('이 기기의 학습 기록을 연결된 기기의 기록으로 교체할까요? 기존 기록은 먼저 백업할 수 있습니다.'))return;syncMeta={code,rev:remote.revision,dirty:false};syncMetaSave();syncReady=true;syncConflict=null;syncApply(x);syncStatusUpdate('다른 기기와 연결되었습니다.')}catch(e){alert('연결 실패: '+e.message)}finally{syncBusy=false}
+ try{let remote=await syncReq(code);if(!remote)throw Error('연결 기록이 없습니다.');let x=await syncOpen(code,remote);if(!confirm('이 기기의 학습 기록을 연결된 기기의 기록으로 교체할까요? 기존 기록은 먼저 백업할 수 있습니다.'))return;syncApply(x);syncMeta={code,rev:remote.revision,dirty:!x.memory?.version};syncMetaSave();syncReady=true;syncConflict=null;syncStatusUpdate('다른 기기와 연결되었습니다.');render()}catch(e){alert('연결 실패: '+e.message)}finally{syncBusy=false}
 }
 async function syncResolve(choice){
  if(!syncMeta||syncBusy)return;let m=syncMeta;syncBusy=true;
- try{let remote=await syncReq(m.code);if(choice==='remote'){if(!remote)throw Error('서버에 저장된 기록이 없습니다.');let x=await syncOpen(m.code,remote);if(!confirm('이 기기의 변경 내용을 버리고 서버 기록을 불러올까요? 먼저 기록을 내보낼 수 있습니다.'))return;m.rev=remote.revision;m.dirty=false;syncConflict=null;syncMetaSave();syncApply(x)}else{if(!confirm('서버 기록을 이 기기의 기록으로 덮어쓸까요? 다른 기기의 변경은 보존되지 않습니다.'))return;m.rev=remote?.revision??0;m.dirty=true;syncConflict=null;syncMetaSave()}syncReady=true;syncStatusUpdate('선택한 기록으로 동기화합니다.');render()}catch(e){syncFail(e)}finally{syncBusy=false;if(syncMeta?.dirty&&syncConflict===null)syncPush()}
+ try{let remote=await syncReq(m.code);if(choice==='remote'){if(!remote)throw Error('서버에 저장된 기록이 없습니다.');let x=await syncOpen(m.code,remote);if(!confirm('이 기기의 변경 내용을 버리고 서버 기록을 불러올까요? 먼저 기록을 내보낼 수 있습니다.'))return;syncApply(x);m.rev=remote.revision;m.dirty=!x.memory?.version;syncConflict=null;syncMetaSave()}else{if(!confirm('서버 기록을 이 기기의 기록으로 덮어쓸까요? 다른 기기의 변경은 보존되지 않습니다.'))return;m.rev=remote?.revision??0;m.dirty=true;syncConflict=null;syncMetaSave()}syncReady=true;syncStatusUpdate('선택한 기록으로 동기화합니다.');render()}catch(e){syncFail(e)}finally{syncBusy=false;if(syncMeta?.dirty&&syncConflict===null)syncPush()}
 }
 function syncDisconnect(){if(syncBusy||!syncMeta)return;if(confirm('이 기기에서 동기화를 끌까요? 이 기기와 암호화 서버 기록은 남습니다.')){clearTimeout(syncTimer);syncMeta=null;syncReady=false;syncConflict=null;syncShow=false;syncMetaSave();syncNotice='연결 해제됨';render()}}
 async function syncDelete(){if(syncBusy||!syncMeta||!confirm('암호화된 서버 백업을 삭제하고 연결을 해제할까요? 이 기기 기록은 유지됩니다. 다른 기기에서는 이 기록을 불러올 수 없습니다.'))return;syncBusy=true;let m=syncMeta;try{await syncReq(m.code,'DELETE');syncMeta=null;syncReady=false;syncConflict=null;syncShow=false;syncMetaSave();clearTimeout(syncTimer);syncNotice='서버 백업 삭제 완료';render()}catch(e){syncFail(e)}finally{syncBusy=false}}
 function syncPanel(){return `<section class="panel" id="syncPanel"><h2>기기 간 기록 연결</h2><p class="muted">선택 기능입니다. 연결 코드를 공유한 기기에서 학습 순서와 답안 기록을 이어갑니다. 기록은 기기에서 암호화되어 전송됩니다.</p><p class="sync-status" id="syncStatus">${esc(syncNotice||(syncMeta?'연결됨 · 확인 중':'아직 연결하지 않음'))}</p>${syncMeta?`<div class="grid">${btn(syncShow?'연결 코드 숨기기':'연결 코드 보기','syncShow=!syncShow;render()','secondary')}${btn('지금 동기화','syncPoll()','')}</div>${syncShow?`<p class="sync-code">${esc(syncMeta.code)}</p><p class="muted">비밀번호와 같습니다. 타인에게 공개하지 마세요.</p>`:''}${syncConflict!==null?`<div class="notice">기기별 변경이 충돌했습니다. 먼저 JSON 백업을 내보낸 다음 보존할 기록을 선택하세요.</div>${btn('서버 기록 사용',"syncResolve('remote')",'secondary')}${btn('이 기기의 기록 사용',"syncResolve('local')",'secondary')}`:''}${btn('이 기기 연결 해제','syncDisconnect()','')}${btn('서버 백업 삭제','syncDelete()','danger')}`:`${btn('새 연결 코드 만들기','syncCreate()','secondary')}<form onsubmit="syncConnect(event)"><label class="muted">다른 기기의 연결 코드<input name="code" placeholder="64자리 연결 코드" autocomplete="off" spellcheck="false" required></label><button class="btn wide" type="submit">기존 기록 연결</button></form>`}</section>`}
 
-function render(){let html=tab==='home'?guidedHome():tab==='plan'?guidedPlan():tab==='guide'?guidedStep():tab==='guided-result'?guidedResult():tab==='memory-result'?memoryResultPage():tab==='learn'?lessonPage():tab==='study'?quiz():tab==='result'?resultPage():readinessPanel()+memoryPanel()+stats()+syncPanel();app.innerHTML=(!storageOK?'<div class="notice">이 브라우저에서는 자동 저장이 제한됩니다. 기록 탭에서 백업하세요.</div>':'')+(notice?`<div class="notice">${esc(notice)}</div>`:'')+html;notice='';guidedNav()}
+function render(){let html=tab==='home'?guidedHome():tab==='plan'?guidedPlan():tab==='guide'?guidedStep():tab==='guided-result'?guidedResult():tab==='memory-result'?memoryResultPage():tab==='backup'?backupPanel()+syncPanel():tab==='learn'?lessonPage():tab==='study'?quiz():tab==='result'?resultPage():readinessPanel()+memoryPanel()+stats()+syncPanel();app.innerHTML=(!storageOK?'<div class="notice">이 브라우저에서는 자동 저장이 제한됩니다. 저장·복원 화면에서 JSON으로 내보내거나 복구하세요.</div>':'')+(notice?`<div class="notice">${esc(notice)}</div>`:'')+html;notice='';guidedNav()}
 setInterval(()=>{if(st.session?.deadline){if(Date.now()>=st.session.deadline){finish();return}let t=document.getElementById('timer');if(t)t.textContent=timeLeft()}},1000);
 /* V4 guided course engine; original records and question IDs stay compatible. */
 Object.assign(gNames,{reteach:'원리 다시 배우기',externalTopic:'외부 유형 연습'});
@@ -591,6 +623,35 @@ function continueGuide(){
  if(x.n){guidedQuiz(g,x);return}tab='guide';render();window.scrollTo(0,0)
 }
 titles.memory='장기기억 복습';
+
+
+function downloadRaw(raw,name){
+ let blob=new Blob([raw],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function restoreProgress(x){
+ if(!validState(x)){alert('지원되지 않는 백업입니다.');return false}
+ if(!protectBeforeReplace()){alert('복원 직전 원본을 저장하지 못했습니다. JSON 파일로 현재 기록을 먼저 저장하세요.');return false}
+ const before=st,blocked=recoveryBlocked;recoveryBlocked=false;st={...fresh(),...x};
+ migrateCurriculum();initMemory();
+ if(!save()){st=before;recoveryBlocked=blocked;alert('복원 저장 실패. 기존 기록을 유지합니다.');return false}
+ notice='백업을 복원했습니다. 저장된 일차와 학습 위치에서 이어갑니다.';tab='home';render();return true
+}
+function saveCheckpoint(){
+ if(recoveryBlocked){alert('먼저 기존 기록을 복구하세요.');return}
+ if(save()&&snapshotRaw('manual',JSON.stringify(st))){
+  notice='이 기기에 수동 저장본을 보관했습니다. 기기를 잃거나 브라우저 데이터를 삭제하는 경우를 대비해 JSON 파일도 저장하세요.'
+ }else notice='수동 저장에 실패했습니다. 현재 기록을 JSON으로 내보내세요.';
+ render()
+}
+function downloadSnapshot(kind){let x=readSnapshot(kind);if(!x?.raw){alert('복구본이 없습니다.');return}downloadRaw(x.raw,'electric30-'+kind+'-'+(x.date||today())+'.json')}
+function restoreSnapshot(kind){
+ let x=readSnapshot(kind);if(!x?.raw)return;
+ let p;try{p=JSON.parse(x.raw);if(!validState(p))throw Error('invalid')}catch{alert('이 복구본은 읽을 수 없습니다. 원본 파일로 저장할 수 있습니다.');return}
+ if(confirm(backupKinds[kind]+'의 '+p.day+'일차 기록으로 복원할까요? 현재 기록은 별도로 보관됩니다.'))restoreProgress(p)
+}
+function backupPanel(){
+ return '<section class="panel"><h2>학습 기록 저장·복원</h2><p><b>'+esc(saveStatus())+'</b></p><p class="muted">현재 '+st.day+'일차 · 완료 '+st.done.length+'일 · 답안 '+st.history.length+'개. 일차, 학습 단계, 선택한 답안, 문제 순서, 오답과 기억 복습 기록을 함께 저장합니다.</p>'+(backupWarn?'<div class="notice">'+esc(backupWarn)+'</div>':'')+(recoveryBlocked?'<div class="notice">기존 기록의 자동 덮어쓰기를 차단했습니다. 아래 복구본이나 JSON 파일을 선택하세요.</div>':'')+btn('지금 저장하기 · 기기 복구본','saveCheckpoint()')+btn('전체 기록 JSON 파일 저장','exportData()','secondary')+btn('백업 JSON 파일 불러오기',"document.getElementById('importFile').click()",'')+'<p class="muted">Safari에서 저장한 파일은 파일 앱 또는 iCloud Drive에 보관할 수 있습니다. 파일 자체에는 개인 학습 기록이 포함됩니다. 로컬 복구본만으로 브라우저 데이터 삭제나 기기 분실에 대비할 수는 없습니다.</p></section><section class="panel"><h2>기기 복구본</h2>'+Object.keys(backupKinds).map(k=>{let x=readSnapshot(k),p=null;try{p=x?JSON.parse(x.raw):null}catch{}return '<div class="backup-row"><b>'+backupKinds[k]+'</b><p class="muted">'+(x?esc(new Date(x.capturedAt).toLocaleString('ko-KR'))+(p?' · '+p.day+'일차 · '+(p.history?.length||0)+'개 풀이':' · 원본 데이터'):'아직 없음')+'</p>'+(x?'<div class="grid">'+btn('파일 저장',"downloadSnapshot('"+k+"')",'')+btn('이 기록 복원',"restoreSnapshot('"+k+"')",'secondary')+'</div>':'')+'</div>'}).join('')+'<p class="muted">업데이트 전 원본과 일일 복구본은 자동 생성됩니다. 수동 저장본은 직접 저장할 때 갱신됩니다.</p>'+btn('오늘 화면으로',"goto('home')",'')+'</section>'
+}
 
 migrateCurriculum();if(initMemory())save();if(st.session&&st.session.exam&&st.session.phase==='recall')st.session.phase='choose';advanceCalendar();render();if(syncMeta)syncPoll();window.addEventListener?.('online',()=>syncPoll());document.addEventListener?.('visibilitychange',()=>{if(!document.hidden){if(syncMeta)syncPoll();if(tab==='home'&&!st.session){advanceCalendar();render()}}});
 if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.startsWith('/elec/'))navigator.serviceWorker.register('/elec/service-worker.js',{scope:'/elec/'}).catch(()=>{});
