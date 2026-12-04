@@ -1,0 +1,19 @@
+{
+  "id": "/elec/",
+  "name": "전기 30 · 전기산업기사",
+  "short_name": "전기 30",
+  "start_url": "/elec/",
+  "scope": "/elec/",
+  "display": "standalone",
+  "background_color": "#f6f5f0",
+  "theme_color": "#f6f5f0",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/elec/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
