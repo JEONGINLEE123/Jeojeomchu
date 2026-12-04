@@ -74,6 +74,7 @@ function memoryQuestions(task){
  return uniqFamilies(pool,n)
 }
 function startMemoryReview(task=memoryDue()[0]){
+ if(recoveryBlocked){goto('backup');return}
  if(st.session){goto('study');return}
  if(!task||!memoryNext(task.cid)?.available){goto('home');return}
  const qs=memoryQuestions(task);
@@ -113,9 +114,10 @@ function memoryResultPage(){
 }
 function memoryPanel(){
  let list=Object.entries(st.memory?.units||{}).sort((a,b)=>Number(a[0])-Number(b[0])),due=memoryDue(),seven=list.filter(([k,m])=>m.initial.length>=3&&m.reviews.length===6).length,four=list.filter(([k,m])=>memoryDateCount(m)>=4).length;
- return '<section class="panel"><h2>장기기억 관리</h2><div class="stats"><div class="stat"><small>배운 수업</small><b>'+list.length+' / '+C.length+'</b></div><div class="stat"><small>4일 이상 성공</small><b>'+four+'</b></div><div class="stat"><small>7단계 완료</small><b>'+seven+'</b></div></div><p>지금 복습할 수업 '+due.length+'개</p>'+(due.length?btn('기억 복습 시작','startMemoryReview()'):'')+'<p class="muted">최초에는 서로 다른 문제 유형 3개를 도움 없이 인출하고, 최초 수업일 기준 +1·3·7·14·21·30일에 두 문항씩 확인합니다. 늦어진 단계는 건너뛰거나 같은 날 몰아서 성공 처리하지 않습니다. 이전 답안은 초기 독립 정답 증거로만 반영하며 과거 날짜의 복습 단계를 임의로 채우지 않습니다.</p>'+list.map(([id,m])=>{let u=courseAt(Number(id)),n=memoryNext(Number(id));return '<details class="memory-detail"><summary>'+esc(u.title)+' · '+(m.initial.length===3?'1':'0')+'+'+m.reviews.length+'/7단계</summary><p class="muted">최초 수업 '+esc(m.learnedOn)+' · 초기 인출 '+m.initial.length+'/3 · 서로 다른 성공일 '+memoryDateCount(m)+'일</p><div class="memory-dots">'+[m.initial.length===3,...MEMORY_OFFSETS.map((_,i)=>m.reviews.length>i)].map(v=>'<span class="'+(v?'done':'')+'">'+(v?'✓':'·')+'</span>').join('')+'</div><p class="muted">'+m.reviews.map(x=>'+'+x.offset+'일 '+x.date).join(' · ')+'</p>'+(m.initial.some(x=>x.legacy)?'<p class="muted">초기 일부는 이전 버전 독립 정답 기록입니다.</p>':'')+'<p>'+(n?esc(n.label)+' · '+esc(n.date):'첫 적용 연습 후 복습 시작')+'</p></details>'}).join('')+'<p class="muted">성공일은 실제로 수행한 날짜입니다. 이 지표는 수업 단위의 표본 확인이며 모든 세부 개념의 기억을 보장하지 않습니다. 30일차 이후에도 유지 복습을 계속합니다.</p></section>'
+ return '<section class="panel"><h2>장기기억 관리</h2><div class="stats"><div class="stat"><small>배운 수업</small><b>'+list.length+' / '+C.length+'</b></div><div class="stat"><small>4일 이상 성공</small><b>'+four+'</b></div><div class="stat"><small>7단계 완료</small><b>'+seven+'</b></div></div><p>지금 복습할 수업 '+due.length+'개</p>'+(due.length?btn('기억 복습 시작','startMemoryReview()'):'')+'<p class="muted">최초에는 서로 다른 문제 유형 3개를 도움 없이 인출하고, 최초 수업일 기준 +1·3·7·14·21·30일에 두 문항씩 확인합니다. 늦어진 단계는 건너뛰거나 같은 날 몰아서 성공 처리하지 않습니다. 이전 답안은 초기 독립 정답 증거로만 반영하며 과거 날짜의 복습 단계를 임의로 채우지 않습니다.</p>'+list.map(([id,m])=>{let u=courseAt(Number(id)),n=memoryNext(Number(id));return '<details class="memory-detail"><summary>'+esc(u.title)+' · '+((m.initial.length===3?1:0)+m.reviews.length)+'/7단계</summary><p class="muted">최초 수업 '+esc(m.learnedOn)+' · 초기 인출 '+m.initial.length+'/3 · 서로 다른 성공일 '+memoryDateCount(m)+'일</p><div class="memory-dots">'+[m.initial.length===3,...MEMORY_OFFSETS.map((_,i)=>m.reviews.length>i)].map(v=>'<span class="'+(v?'done':'')+'">'+(v?'✓':'·')+'</span>').join('')+'</div><p class="muted">'+m.reviews.map(x=>'+'+x.offset+'일 '+x.date).join(' · ')+'</p>'+(m.initial.some(x=>x.legacy)?'<p class="muted">초기 일부는 이전 버전 독립 정답 기록입니다.</p>':'')+'<p>'+(n?esc(n.label)+' · '+esc(n.date):'첫 적용 연습 후 복습 시작')+'</p></details>'}).join('')+'<p class="muted">성공일은 실제로 수행한 날짜입니다. 이 지표는 수업 단위의 표본 확인이며 모든 세부 개념의 기억을 보장하지 않습니다. 30일차 이후에도 유지 복습을 계속합니다.</p></section>'
 }
 function continueGuide(){
+ if(recoveryBlocked){goto('backup');return}
  if(st.session){goto('study');return}
  advanceCalendar();let g=getGuide(),task=memoryAtBoundary(g);
  if(task){startMemoryReview(task);return}
