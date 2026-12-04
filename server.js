@@ -24,6 +24,8 @@ if (!KAKAO_KEY) {
 
 const app = express();
 app.use('/italyguksi', require('./.italyguksi/router'));
+// Optional encrypted study sync; no plaintext or restaurant data access.
+app.use('/elec/api/sync', require('./.elec-sync'));
 app.use(express.json({ limit: '12mb' })); // base64 images can be ~5MB
 app.set('etag', false);
 
