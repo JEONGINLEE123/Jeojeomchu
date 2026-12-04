@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jjc-v8';
+const CACHE_NAME = 'jjc-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -18,7 +18,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('jjc-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -28,7 +28,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
   // Keep the restaurant's authenticated pages outside this app's cache.
-  if (/^\/italyguksi(?:\/|$)/i.test(url.pathname)) return;
+  if (/^\/(?:italyguksi|elec)(?:\/|$)/i.test(url.pathname)) return;
 
   // Never intercept API calls (backend proxy or upstream)
   if (url.pathname.startsWith('/api/') || url.hostname === 'api.anthropic.com') return;
