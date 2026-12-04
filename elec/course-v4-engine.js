@@ -6,7 +6,7 @@ const byCourseQuestion=new Map();for(const u of C)for(const id of u.scope)if(!by
 const courseAt=id=>C.find(u=>u.id===id);
 function makeSteps(day){
  const a=[],modules=C.filter(u=>u.day===day),prior=C.filter(u=>u.day<day),all=courseScope(C.filter(u=>u.day<=day));
- if(day>1)a.push({...step('warm','이전에 배운 내용 · 5문제',5),scope:courseScope(prior)});
+ if(day>1){a.push({...step('warm','이전에 배운 내용 · 5문제',5),scope:courseScope(prior)});if(!externalDays.has(day))a.push(...pendingRepair(day).slice(0,2));}
  if(externalDays.has(day))return [...a,step('external','외부 미풀이 실전 CBT · 100문제'),step('reflect','실전 오답 정리'),step('recall','핵심 공식 마무리')];
  for(const u of modules){
   a.push({...step('lesson',u.title,0,u.t),cid:u.id});
@@ -23,6 +23,21 @@ function makeSteps(day){
  }
  a.push({...step('review','복습 예정·오답 · 5문제',5),scope:all},step('recall','핵심 공식 마무리'));
  return a
+}
+function pendingRepair(day=st.day){
+ const available=new Set(courseScope(C.filter(u=>u.day<day||day===30&&st.done.includes(30))));
+ const entries=Object.entries(st.unresolved||{}).filter(([k,z])=>z.day<day||day===30&&st.done.includes(30)).sort((a,b)=>(a[1].last||0)-(b[1].last||0));
+ for(const [key,z] of entries){
+  let scope=(z.scope||[]).filter(id=>available.has(id));if(!scope.length)continue;
+  let u=courseAt(z.cid),t=u?.t??null,n=Math.min(5,scope.length),base={cid:z.cid,failed:z.failed||[],scope,resolveKey:key,attempt:2};
+  return [{...step('reteach','미숙달 개념 보완 · '+(u?.title||'이전 유형'),0,t),...base},{...step('repair','보완 확인 · '+n+'문제',n,t),...base}]
+ }return []
+}
+function beginExtraReview(){
+ if(st.session||!st.done.includes(30))return;
+ let extra=pendingRepair(30);if(!extra.length){goto('stats');return}
+ let g=getGuide(30);if(g.steps.length+extra.length>60){st.extraArchive??=[];st.extraArchive.push({steps:g.steps.length,results:g.results});g.steps=[];g.results=[];g.index=0}
+ g.steps.push(...extra);g.completed=null;g.phase=0;st.done=st.done.filter(x=>x!==30);save();goto('home')
 }
 function migrateCurriculum(){
  if(st.courseVersion===4)return;
@@ -74,11 +89,11 @@ function guidedFinished(s,res){
  let pct=Math.round(correct/s.ids.length*100),independent=answers.filter(a=>a.ok&&a.conf>0).length,masteryPct=Math.round(independent/s.ids.length*100),attempt=x.attempt||0;
  st.mastery??={};st.unresolved??={};
  if(Number.isInteger(x.cid)&&['practice','repair'].includes(x.kind))st.mastery[x.cid]={pct:masteryPct,at:Date.now(),attempt:attempt+1};
- const key=Number.isInteger(x.cid)?'u'+x.cid:'d'+g.day+'s'+(x.origin??g.index);
+ const key=x.resolveKey||(Number.isInteger(x.cid)?'u'+x.cid:'d'+g.day+'s'+(x.origin??g.index));
  if(['practice','check','repair'].includes(x.kind)&&masteryPct<75){
-  st.unresolved[key]={cid:x.cid,failed,pct:masteryPct,day:g.day,scope:x.scope||s.ids};
+  st.unresolved[key]={cid:x.cid,failed,pct:masteryPct,day:st.unresolved[key]?.day??g.day,last:Date.now(),scope:x.scope||s.ids};
   if(attempt<2){
-   const base={cid:x.cid,failed:[...failed],origin:x.origin??g.index,attempt:attempt+1,scope:[...(x.scope||s.ids)]};
+   const base={cid:x.cid,failed:[...failed],origin:x.origin??g.index,resolveKey:key,attempt:attempt+1,scope:[...(x.scope||s.ids)]};
    g.steps.splice(g.index+1,0,{...step('reteach','막힌 유형 다시 배우기',0,x.t),...base},{...step('repair','다른 문제로 재확인 · '+x.n+'문제',x.n,x.t),...base});
   }
  }else if(['practice','check','repair'].includes(x.kind)&&masteryPct>=75)delete st.unresolved[key];
@@ -117,7 +132,7 @@ function topicPractice(e){
 function saveReflection(e){e.preventDefault();let g=getGuide();if(g.steps[g.index]?.kind!=='reflect')return;let note=String(new FormData(e.target).get('notes')||'').trim().slice(0,2000);if(!note){alert('틀린 유형이나 다음 목표를 적어 주세요.');return}st.reflections??=[];st.reflections.push({day:g.day,note,date:today()});markGuide(g,{note});goto('home')}
 function readiness(){
  let streak=0;for(let i=st.external.length-1;i>=0;i--){let x=st.external[i];if(x.course===4&&x.timed&&x.unseen&&x.scores.reduce((a,b)=>a+b,0)/5>=75&&Math.min(...x.scores)>=55)streak++;else break}
- let unresolved=Object.keys(st.unresolved||{}).length;return {streak,unresolved,ready:streak>=3&&unresolved===0&&st.done.length===30}
+ let unresolved=Object.keys(st.unresolved||{}).length;return {streak,unresolved,ready:streak>=3&&unresolved===0&&st.done.length===30&&C.every(u=>st.mastery?.[u.id]?.pct>=75)}
 }
 function readinessPanel(){
  let r=readiness(),learned=Object.values(st.guides||{}).flatMap(g=>g.results||[]).filter(z=>z.kind==='lesson').length,m=Object.values(st.mastery||{}).filter(z=>z.pct>=75).length;
