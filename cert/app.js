@@ -47,7 +47,9 @@ function events(){
    let r=RD.rounds.find(x=>x.r===t.round);if(!r)continue;
    for(let k of Object.keys(eventLabels)){
     if(k==='wreg'||k==='written'||k==='wresult'||k==='docs'){if(t.written==='passed'&&t.carryWritten)continue}
-    let [start,end]=r[k];out.push({id:g.id+'-'+t.round+'-'+k,goal:g.id,type:k,start,end,title:g.short+' '+eventLabels[k],status:'official',round:t.round})
+    let [start,end]=r[k];
+    if(k==='result'&&start!==end){for(let [j,d] of [start,end].entries())out.push({id:g.id+'-'+t.round+'-result-'+j,goal:g.id,type:k,start:d,end:d,title:g.short+' 최종 발표 '+(j+1)+'차',status:'official',round:t.round})}
+    else out.push({id:g.id+'-'+t.round+'-'+k,goal:g.id,type:k,start,end,title:g.short+' '+eventLabels[k],status:'official',round:t.round})
    }
    out.push({id:g.id+'-elig',goal:g.id,type:'elig',start:r.elig,end:r.elig,title:g.short+' 자격 심사기준일',status:'official',round:t.round})
   }
@@ -60,7 +62,7 @@ function goalPriority(date=nowDay()){
  let today=date,active=arr.filter(({t})=>t.year<=Number(today.slice(0,4))+1);
  let keys=active.length?active:arr;
  let rank=({g,t})=>{let r=t.year===2027&&t.round?RD.rounds.find(x=>x.r===t.round):null;
-  let phase=t.written==='passed'?'실기':'필기',date=t.written==='passed'?t.practicalDate||r?.practical[1]:t.writtenDate||r?.written[1];
+  let phase=t.written==='passed'?'실기':'필기',date=t.written==='passed'?(t.practicalDate&&t.workDate?[t.practicalDate,t.workDate].sort()[0]:t.practicalDate||t.workDate||r?.practical[1]):t.writtenDate||r?.written[1];
   if(!date)date=t.year+'-12-31';
   let overdue=daysBetween(today,date)<0;
   return {g,t,phase,date,overdue,rank:Date.parse(date)+(t.written==='failed'||t.practical==='failed'?-DAY_MS*365:0)}
@@ -106,7 +108,7 @@ function openCourse(id){if(!courseById.has(id))return;activeCourse=id;openView('
 function openCal(date){if(validDate(date)){calYear=Number(date.slice(0,4));calMonth=Number(date.slice(5,7));selectedDate=date}openView('calendar')}
 function setTheme(){let t=state.prefs.theme;state.prefs.theme=t==='auto'?'dark':t==='dark'?'light':'auto';save();applyTheme();render()}
 function applyTheme(){document.documentElement.dataset.theme=state.prefs.theme==='auto'?(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'):state.prefs.theme}
-function nav(){let current=['lesson','course','goal'].includes(view)?'study':view;return [['today','⌂','오늘'],['calendar','▦','달력'],['roadmap','≋','로드맵'],['study','▤','학습'],['records','◎','기록']].map(([id,i,n])=>'<button class="'+(id===current?'on':'')+'" onclick="openView(\''+id+'\')"><b>'+i+'</b>'+n+'</button>').join('')}
+function nav(){let current=['lesson','course','goal','add'].includes(view)?'study':view;return [['today','⌂','오늘'],['calendar','▦','달력'],['roadmap','≋','로드맵'],['study','▤','학습'],['records','◎','기록']].map(([id,i,n])=>'<button class="'+(id===current?'on':'')+'" onclick="openView(\''+id+'\')"><b>'+i+'</b>'+n+'</button>').join('')}
 function readOnlyElecCard(){
  let e=elecSummary();
  return '<section class="panel"><div class="row"><span class="goal-icon" style="--c:#2f806a">⚡</span><div class="grow"><h3>전기 30 · 필기</h3><small>기존 v4.5 학습 기록 연결</small></div></div>'+(e?'<div class="grid3 section">'+metric('완료',e.done+'/30')+metric('숙달',e.mastered+'/51')+metric('풀이',e.answers)+'</div>'+bar(pct(e.done,30))+'<p class="muted">DAY '+esc(e.day)+' · 기출 연습 '+e.past+'문항 채점</p>':'<p class="muted">이 브라우저의 기존 전기 기록을 아직 찾지 못했습니다. 전기 앱을 같은 브라우저에서 열어보세요. 홈 화면 앱 저장공간이 분리될 수 있습니다.</p>')+'<a class="btn primary wide" href="/elec/">전기 30 이어서 공부하기</a><p class="footnote">기존 전기 앱의 저장 데이터는 읽기만 합니다. 통합 앱에서 수정·초기화하지 않습니다.</p></section>'
@@ -119,6 +121,18 @@ function goalCard(g){let t=target(g.id),p=scoreProgress(g.id),e=g.id==='elec'?el
 }
 function eventRows(list){return list.length?list.map(e=>'<div class="list-row"><span class="dot" style="--c:'+gcolor(e.goal)+'"></span><div class="grow"><b>'+esc(e.title)+'</b><div class="muted">'+esc(e.status==='personal'?'개인 일정':'공고 기준 시행기간')+'</div></div><span class="date-label">'+esc(rangeLabel(e.start,e.end))+'</span></div>').join(''):'<p class="muted">등록된 일정이 없습니다.</p>'}
 function nextEvents(today){return events().filter(e=>e.end>=today&&['wreg','preg','written','practical','personal-written','personal-practical','personal-work','wresult','result'].includes(e.type)).slice(0,5)}
+function weeklyPlan(prio,date){
+ let first=prio[0],second=prio[1];if(!first)return '';
+ let work=state.prefs.work,rest=state.prefs.rest,total=5*work+2*rest,review=Math.round(total*.15/5)*5;
+ let urgent=daysBetween(date,first.date)<=14,secondary=second&&second.t.year===first.t.year&&!urgent?Math.round(total*.15/5)*5:0;
+ let main=Math.max(0,total-review-secondary),fmtM=m=>Math.floor(m/60)+'시간 '+m%60+'분';
+ return '<section class="panel"><h3>이번 주 학습시간 배분</h3><p class="muted">근무 5일·휴무 2일의 예산 '+fmtM(total)+' · 응시 상태와 가까운 마감일에 따라 다시 계산합니다.</p>'+
+ '<div class="list-row"><span class="dot" style="--c:'+gcolor(first.g.id)+'"></span><div class="grow"><b>'+esc(first.g.short)+' '+esc(first.phase)+'</b><div class="muted">'+(urgent?'시험 직전 집중·오답 보완':'핵심 개념·문제·실전 준비')+'</div></div><b>'+fmtM(main)+'</b></div>'+
+ (secondary?'<div class="list-row"><span class="dot" style="--c:'+gcolor(second.g.id)+'"></span><div class="grow"><b>'+esc(second.g.short)+' 선행</b><div class="muted">새 자격증의 핵심 용어·기초 예습</div></div><b>'+fmtM(secondary)+'</b></div>':'')+
+ '<div class="list-row"><span class="dot"></span><div class="grow"><b>장기기억 복습</b><div class="muted">이미 배운 공식·오답 및 공통 개념</div></div><b>'+fmtM(review)+'</b></div>'+
+ (first.overdue||first.t.written==='failed'||first.t.practical==='failed'?'<div class="notice warn">우선 시험 결과·회차를 정리하세요. 다음 목표의 날짜를 임의로 확정하지 않습니다.</div>':'')+
+ '<p class="footnote">배분은 학습 계획값입니다. 시험 직전에는 다음 종목 선행량을 줄이고, 실제 휴무와 모의고사 결과에 맞추어 조정하세요.</p></section>'
+}
 function todayPage(){
  let date=nowDay(),prio=goalPriority(date),p=prio[0],reviews=reviewDue(date),complete=goals().filter(g=>target(g.id).practical==='passed').length;
  let goalMins=state.off[date]?state.prefs.rest:state.prefs.work,studied=state.study[date]||0;
@@ -133,7 +147,7 @@ function todayPage(){
   '<p class="footnote">현재 상태 및 시험 종료일 기준 우선순위입니다. 실제 시험일을 등록하면 일정이 더 정확해집니다.</p></section>'
  }
  if(reviews.length)out+='<section class="panel"><div class="row spread"><h3>오늘의 간격 복습</h3>'+badge(reviews.length+'개')+'</div>'+reviews.slice(0,3).map(({u,r})=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><div class="muted">'+esc(r.due)+' 예정</div></div>'+btn('복습',"startUnit('"+u.id+"',true)",'mini secondary')+'</div>').join('')+btn('전체 기억 관리',"openView('records')",'wide')+'</section>';
- out+='<div class="columns"><div>'+sectionHead('다가오는 일정',btn('달력','openCal()','mini'))+'<section class="panel">'+eventRows(nextEvents(date))+'</section></div><div>'+sectionHead('2027년 취득 목표')+RD.goals.slice(0,3).map(goalCard).join('')+'</div></div>';
+ out+=weeklyPlan(prio,date);out+='<div class="columns"><div>'+sectionHead('다가오는 일정',btn('달력','openCal()','mini'))+'<section class="panel">'+eventRows(nextEvents(date))+'</section></div><div>'+sectionHead('2027년 취득 목표')+RD.goals.slice(0,3).map(goalCard).join('')+'</div></div>';
  let warn=conflicts();if(warn.length)out+='<section class="panel"><h3>일정 점검</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>';
  return out
 }
@@ -178,7 +192,7 @@ function goalPage(){
  let stateOpts=v=>Object.entries(examStatus).map(([k,l])=>'<option value="'+k+'" '+(k===v?'selected':'')+'>'+l+'</option>').join('');
  return '<div class="eyebrow">QUALIFICATION PLAN</div><div class="row">'+gicon(g)+'<h1>'+esc(g.name)+'</h1></div><p class="muted">'+esc(g.kind||'추가 목표')+' · '+esc(g.target||'')+'</p><section class="panel"><h3>응시 계획</h3><form onsubmit="saveGoal(event,\''+esc(id)+'\')"><div class="form-grid"><div><label class="label">목표 연도</label><select name="year">'+Array.from({length:9},(_,i)=>2027+i).map(y=>'<option '+(t.year===y?'selected':'')+'>'+y+'</option>').join('')+'</select></div><div><label class="label">회차</label><select name="round"><option value="">미정</option>'+[1,2,3].map(n=>'<option value="'+n+'" '+(t.round===n?'selected':'')+'>제'+n+'회</option>').join('')+'</select></div></div><label class="label">응시자격</label><select name="elig">'+[['unknown','미확인'],['confirmed','심사/자가진단 후 확인'],['no','미충족']].map(([v,l])=>'<option value="'+v+'" '+(t.elig===v?'selected':'')+'>'+l+'</option>').join('')+'</select><div class="form-grid"><div><label class="label">필기 결과</label><select name="written">'+stateOpts(t.written)+'</select></div><div><label class="label">실기 결과</label><select name="practical">'+stateOpts(t.practical)+'</select></div></div><label class="label">개인 필기 응시일</label><input type="date" name="writtenDate" value="'+esc(t.writtenDate)+'"><label class="label">개인 실기 응시일</label><input type="date" name="practicalDate" value="'+esc(t.practicalDate)+'"><label class="label">작업형 날짜 (해당 시)</label><input type="date" name="workDate" value="'+esc(t.workDate)+'"><label class="label">메모</label><textarea name="memo" maxlength="1500" placeholder="응시자격 서류, 시험장, 휴무 계획">'+esc(t.memo||'')+'</textarea><button class="btn primary wide" type="submit">변경 저장</button></form><p class="footnote">실제 시험일과 합격 여부는 직접 입력합니다. 큐넷 계정과 자동 연동되지 않습니다.</p>'+
  (t.written==='failed'||t.practical==='failed'?'<div class="notice warn">불합격 기록을 보존한 채 다음 회차로 이동할 수 있습니다. '+(t.written==='passed'?'필기 합격 유지 여부는 면제 유효기간 확인 후 선택하세요.':'')+'</div>'+btn('다음 회차로 조정',"retryGoal('"+id+"')",'secondary wide'):'')+'</section>'+
- '<section class="panel"><h3>현재 시험 일정</h3>'+(r?eventRows(events().filter(e=>e.goal===id)):'<p class="muted">공식 시험일 미확정 또는 회차 미지정. 개인 응시일만 등록할 수 있습니다.</p>')+(g.info?'<a class="source" href="'+esc(g.info)+'" target="_blank" rel="noopener">큐넷 종목 정보 확인 ↗</a>':'')+'</section>'+
+ '<section class="panel"><h3>현재 시험 일정</h3>'+(r?eventRows(events().filter(e=>e.goal===id)):'<p class="muted">공식 시험일 미확정 또는 회차 미지정. 개인 응시일만 등록할 수 있습니다.</p>'+eventRows(events().filter(e=>e.goal===id)))+(g.info?'<a class="source" href="'+esc(g.info)+'" target="_blank" rel="noopener">큐넷 종목 정보 확인 ↗</a>':'')+'</section>'+
  (state.attempts.some(a=>a.goal===id)?'<section class="panel"><h3>이전 응시 계획</h3>'+state.attempts.filter(a=>a.goal===id).slice().reverse().map(a=>'<div class="list-row"><div class="grow"><b>'+a.year+'년 '+(a.round?'제'+a.round+'회':'미정 회차')+'</b><small>필기 '+esc(examStatus[a.written])+' · 실기 '+esc(examStatus[a.practical])+'</small></div></div>').join('')+'</section>':'')+
  btn('학습 메뉴로',"openView('study')",'wide')
 }
@@ -186,13 +200,14 @@ function saveGoal(e,id){e.preventDefault();if(blocked||!goal(id))return;let f=ne
  let t=target(id),patch={year,round,elig:String(f.get('elig')),written:String(f.get('written')),practical:String(f.get('practical')),writtenDate:String(f.get('writtenDate')||''),practicalDate:String(f.get('practicalDate')||''),workDate:String(f.get('workDate')||''),memo:String(f.get('memo')||'').slice(0,1500)};
  if(patch.practical==='passed'&&patch.written!=='passed'){notice='필기 합격 또는 면제 상태를 먼저 확인해주세요.';render();return}
  if(!Number.isInteger(year)||year<2027||year>2035||round!==null&&![1,2,3].includes(round)||['writtenDate','practicalDate','workDate'].some(k=>patch[k]&&!validDate(patch[k]))){notice='연도와 날짜를 확인해주세요.';render();return}
+ if(['writtenDate','practicalDate','workDate'].some(k=>patch[k]&&Number(patch[k].slice(0,4))!==year)){notice='개인 시험일의 연도와 목표 연도를 일치시켜 주세요.';render();return}
  if(t.year!==year||t.round!==round){state.attempts.push({...t,goal:id,at:Date.now()});patch.carryWritten=patch.written==='passed'}
  updateTarget(id,patch);notice='응시 계획을 저장했습니다.';render()
 }
 function retryGoal(id){if(blocked)return;let t=target(id);if(!t||t.written!=='failed'&&t.practical!=='failed')return;
  if(!confirm('이전 회차와 성적은 보존하고 다음 회차를 목표로 바꿀까요?'))return;
  state.attempts.push({...t,goal:id,at:Date.now()});let year=t.year,round=t.round;if(round&&round<3)round++;else{year++;round=null}
- if(year>2035){notice='목표 연도 범위를 확인해주세요.';render();return}
+ if(year>2035){state.attempts.pop();notice='목표 연도 범위를 확인해주세요.';render();return}
  let carry=t.written==='passed'&&confirm('필기 면제 유효기간을 확인했습니다. 필기 합격 기록을 유지할까요?');
  updateTarget(id,{year,round,written:carry?'passed':'planned',practical:'planned',carryWritten:carry,writtenDate:'',practicalDate:'',workDate:''});notice='다음 회차로 이동했습니다. 중복 배정과 개인 시험일을 확인하세요.';render()
 }
@@ -228,7 +243,7 @@ function finishUnit(selfPass){
  else if(old?.mastered&&s.review&&today>=old.due&&today>old.lastDate){if(rec.reviews.length<OFFSETS.length)rec.reviews.push(today);else rec.maintenanceCount++;rec.due=nextDue(rec)}
  else if(old?.mastered){rec.due=old.due}
  else{rec.firstDate=today;rec.reviews=[];rec.due=datePlus(today,1)}
- state.units[u.id]=rec;let spent=Math.max(1,Math.min(120,Math.round((Date.now()-s.started)/60000)));state.study[today]=Math.min(1440,(state.study[today]||0)+spent);state.session=null;activeCourse=u.course;save();
+ state.units[u.id]=rec;state.session=null;activeCourse=u.course;save();
  notice=pass?'단원 훈련 완료 · 다음 복습 '+rec.due:'재학습 필요 · '+rec.due+'에 보완 복습합니다.';view='course';render();window.scrollTo(0,0)
 }
 function lessonPage(){
@@ -241,7 +256,7 @@ function lessonPage(){
  return head+'<section class="panel"><h3>직접 답안을 작성하세요</h3><div class="question">'+mathText(u.written.q)+'</div><label class="label">내 답안 (자동 저장)</label><textarea maxlength="2500" oninput="saveDraft(this.value)" placeholder="공식, 계산과정, 단위 또는 핵심 서술을 작성하세요.">'+esc(s.draft||'')+'</textarea>'+
  (!s.writeRevealed?btn('모범 답안 확인','revealWritten()','primary wide'):'<div class="explain"><b>모형 답안</b><p>'+mathText(u.written.a)+'</p><b>자기채점 기준</b><p>'+mathText(u.written.rubric)+'</p><small>공식 채점표가 아니므로 스스로 핵심 요소 충족 여부를 판단하세요.</small></div>'+btn('핵심 요소 모두 충족','finishUnit(true)','primary wide')+btn('부족한 부분 있음','finishUnit(false)','secondary wide'))+'</section>'+btn('나중에 이어서',"openView('study')",'wide')
 }
-function addMock(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),id=String(f.get('goal')),stage=String(f.get('stage')),date=String(f.get('date')),score=Number(f.get('score')),min=stage==='필기'?Number(f.get('min')):null;
+function addMock(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),id=String(f.get('goal')),stage=String(f.get('stage')),date=String(f.get('date')),score=f.get('score')===''?NaN:Number(f.get('score')),min=stage==='필기'?(f.get('min')===''?NaN:Number(f.get('min'))):null;
  if(!goal(id)||!['필기','실기'].includes(stage)||!validDate(date)||!Number.isFinite(score)||score<0||score>100||stage==='필기'&&(!Number.isFinite(min)||min<0||min>score)){notice='점수를 확인해주세요.';render();return}
  state.examScores.push({goal:id,stage,date,score,min,unseen:f.get('unseen')==='on',timed:f.get('timed')==='on',at:Date.now()});save();notice='외부 모의시험 점수를 저장했습니다.';render()
 }
@@ -249,7 +264,7 @@ function mockPanel(){return '<section class="panel"><h3>실전 준비도 · 외�
 function setPrefs(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),w=+f.get('work'),r=+f.get('rest');if([w,r].every(n=>Number.isInteger(n)&&n>=15&&n<=480)){state.prefs.work=w;state.prefs.rest=r;save();notice='학습시간 목표를 저장했습니다.';render()}}
 function recordsPage(){
  let r=reviewDue(),all=Object.values(state.units),minutes=Object.values(state.study).reduce((a,b)=>a+b,0);
- return '<div class="eyebrow">MEMORY & PROGRESS</div><h1>기록과 기억</h1><section class="panel"><div class="grid3">'+metric('누적 시간',(minutes/60).toFixed(1)+'h')+metric('숙달 단원',all.filter(x=>x.mastered).length) +metric('복습 예정',r.length)+'</div><p class="footnote">통합 앱의 시간 기록이며 전기 30의 별도 기록과 중복 합산하지 않습니다.</p></section><section class="panel"><h3>기억 복습 일정</h3><p class="footnote">단원별 최초 숙달 후 +1·3·7·14·21·30일. 동일 날짜의 중복 성공은 다음 기억 단계로 계산하지 않습니다. 이 기초 과정은 소수 문항의 반복 평가로, 새로운 문제에 대한 능력은 별도로 검증합니다.</p>'+
+ return '<div class="eyebrow">MEMORY & PROGRESS</div><h1>기록과 기억</h1><section class="panel"><div class="grid3">'+metric('누적 시간',(minutes/60).toFixed(1)+'h')+metric('숙달 단원',all.filter(x=>x.mastered).length) +metric('복습 예정',r.length)+'</div><p class="footnote">오늘 화면에서 직접 기록한 학습시간입니다. 전기 30의 기록이나 중단된 수업 시간을 자동으로 합산하지 않습니다.</p></section><section class="panel"><h3>기억 복습 일정</h3><p class="footnote">단원별 최초 숙달 후 +1·3·7·14·21·30일. 동일 날짜의 중복 성공은 다음 기억 단계로 계산하지 않습니다. 이 기초 과정은 소수 문항의 반복 평가로, 새로운 문제에 대한 능력은 별도로 검증합니다.</p>'+
  (r.length?r.map(({u,r})=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small>'+esc(r.due)+' · '+r.reviews.length+'/6 복습</small></div>'+btn('복습',"startUnit('"+u.id+"',true)",'mini secondary')+'</div>').join(''):'<p class="muted">오늘 예정된 복습이 없습니다.</p>')+
  '<details><summary>전체 단원 기억 상태</summary>'+Object.entries(state.units).map(([id,r])=>'<div class="list-row"><div class="grow"><b>'+esc(unitById.get(id)?.title||id)+'</b><small>복습 '+r.reviews.length+'/6 · 다음 '+esc(r.due)+'</small></div>'+badge(r.mastered?'숙달':'보완',r.mastered?'ok':'warn')+'</div>').join('')+'</details></section>'+mockPanel()+
  '<section class="panel"><h3>학습시간 설정</h3><form onsubmit="setPrefs(event)"><div class="form-grid"><div><label class="label">근무일 (분)</label><input type="number" min="15" max="480" name="work" value="'+state.prefs.work+'"></div><div><label class="label">휴무일 (분)</label><input type="number" min="15" max="480" name="rest" value="'+state.prefs.rest+'"></div></div><button class="btn primary wide">저장</button></form><p class="muted">주5일·휴무2일 가정: '+((state.prefs.work*5+state.prefs.rest*2)/60).toFixed(1)+'시간/주. 실제 휴무일은 오늘 화면에서 지정합니다.</p></section>'+
@@ -261,7 +276,7 @@ function restoreBackup(x){let incoming=x?.format==='cert-studio-backup-v1'?x.cer
  if(!confirm('현재 통합 앱 기록을 백업 내용으로 바꿀까요? 전기 30 기록은 변경하지 않습니다.'))return false;
  try{let old=localStorage.getItem(CERT_KEY);if(old)localStorage.setItem(CERT_KEY+'-before-restore',old);localStorage.setItem(CERT_KEY,JSON.stringify(incoming));state=incoming;blocked=false;storageOK=true;notice='통합 앱 기록을 복원했습니다.';view='records';render();return true}catch{notice='저장 공간 문제로 복원하지 못했습니다. 기존 기록은 보호했습니다.';render();return false}}
 function icsText(){let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Cert Studio//Qualification Calendar//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH'];let safe=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');let stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
- for(let e of events().filter(x=>x.start.startsWith('2027')&&(x.type!=='docs'&&x.type!=='elig'||x.status==='personal'))){lines.push('BEGIN:VEVENT','UID:'+e.id+'@cert-studio.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+e.start.replace(/-/g,''),'DTEND;VALUE=DATE:'+datePlus(e.end,1).replace(/-/g,''),'SUMMARY:'+safe(e.title+' (기간 확인)'),'DESCRIPTION:'+safe('공고 또는 개인 등록 일정. 실제 시험일·시간은 큐넷 수험표 확인. '+RD.official),'END:VEVENT')}
+ for(let e of events().filter(x=>x.start.startsWith('2027'))){lines.push('BEGIN:VEVENT','UID:'+e.id+'@cert-studio.local','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+e.start.replace(/-/g,''),'DTEND;VALUE=DATE:'+datePlus(e.end,1).replace(/-/g,''),'SUMMARY:'+safe(e.title+' (기간 확인)'),'DESCRIPTION:'+safe('공고 또는 개인 등록 일정. 실제 시험일·시간은 큐넷 수험표 확인. '+RD.official),'END:VEVENT')}
  lines.push('END:VCALENDAR');return lines.join('\r\n')+'\r\n'}
 function exportCalendar(){download(icsText(),'cert-2027-exams.ics','text/calendar;charset=utf-8')}
 function render(){
