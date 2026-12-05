@@ -361,6 +361,7 @@ function electricNext(x){
  if(!todayCoached&&!['reteach','repair','external','externalTopic','reflect'].includes(step?.kind)){
   const next=knowledgeRecommendation(x,coach);
   if(next)return next;
+  if(coach&&KNOW?.numericIds.includes(coach.id)&&['공식','계산','단위'].some(k=>Number(coach.tags?.[k])>0))return {kind:'electric',mode:'knowledgeRepair',id:{cid:coach.id,target:null},title:coach.title+' · 새로운 수치로 재확인',reason:'기존 오답 기록에 직접 분류된 공식·계산·단위 오류가 있습니다. 원리를 다시 보고 새로운 수치의 계산문제를 풉니다. 정답만으로 실제 사고 과정은 단정하지 않습니다.'};
   if(coach)return {kind:'electric',mode:'coach',id:coach.id,title:coach.title+' · 취약 개념 확인',reason:'관련 문항에서 최근 오답 '+coach.wrong+'개, 확신 부족 '+coach.uncertain+'개, 기출 오답/도움 '+coach.pastWrong+'개가 확인됐습니다. 원리와 변형 문제로 보완합니다.'};
   const failed=knowledgeRows(x).find(r=>r.learned&&r.check&&r.check.correct<r.check.total);
   if(failed)return {kind:'electric',mode:'knowledgeRepair',id:{cid:failed.id,target:null},title:failed.title+' · 확인시험 보완',reason:'최근 독립 확인에서 '+failed.check.correct+'/'+failed.check.total+'문항을 맞혔습니다. 원리와 새 조건으로 다시 확인합니다.'};
