@@ -504,7 +504,7 @@ function unitOfQuestion(q){const u=courseAt(st.session?.memoryTask?.cid??st.sess
 function termsFor(q,includeOptions=false){
  let u=unitOfQuestion(q),s=normalTerm(q.q+(includeOptions?' '+q.o.join(' '):'')),pool=[...WORD_INDEX].sort((a,b)=>Number(b.cid===u?.id)-Number(a.cid===u?.id)||a.cid-b.cid),matches=[];
  for(const x of pool){
-  let matched=x.names.find(t=>{let n=normalTerm(t);return n.length>=2&&s.includes(n)});
+  let matched=[...x.names].sort((a,b)=>normalTerm(b).length-normalTerm(a).length).find(t=>{let n=normalTerm(t);return n.length>=2&&s.includes(n)});
   if(!matched)continue;
   let key=normalTerm(matched);
   if(matches.some(m=>m.key===key||m.key.includes(key)))continue;
@@ -546,8 +546,8 @@ function parallelFigure(){
 }
 function triangleFigure(){
  return svgWrap('직각삼각형: 가로 3, 세로 4, 빗변 5. 각도 θ에 대한 비율을 읽습니다.',
- '<path d="M40 117H250V37Z M237 117V104H250" fill="var(--accent-bg)"/>'+
- '<path d="M67 117A27 27 0 0 0 65 107" stroke="var(--accent)"/>'+svgText(83,111,'θ',12,true)+svgText(145,136,'밑변 3')+svgText(270,82,'높이 4')+svgText(144,69,'빗변 5'),150)
+ '<path d="M102 150H198V22Z M185 150V137H198" fill="var(--accent-bg)"/>'+
+ '<path d="M126 150A24 24 0 0 0 116.4 130.8" stroke="var(--accent)"/>'+svgText(137,141,'θ',12,true)+svgText(150,169,'밑변 3')+svgText(237,89,'높이 4')+svgText(111,74,'빗변 5'),181)
 }
 function waveFigure(){
  let path='M25 70';for(let x=25;x<=295;x+=3){let y=70-43*Math.sin((x-25)*2*Math.PI/135);path+=' L'+x+' '+y.toFixed(1)}
@@ -562,8 +562,8 @@ function powerTriangle(){
 function phaseFigure(){
  return svgWrap('Y결선은 중성점에 모이고 Δ결선은 삼각형으로 이어집니다.',
  '<circle cx="80" cy="73" r="3" fill="currentColor"/><path d="M80 73V19 M80 73L26 126 M80 73L134 126"/>'+
- svgBox(64,32,32,22,'상')+svgText(80,12,'L1',11)+svgText(22,142,'L2',11)+svgText(139,142,'L3',11)+svgText(80,88,'N',11,true)+
- '<path d="M236 19L181 126H291Z"/>'+svgText(236,12,'L1',11)+svgText(181,142,'L2',11)+svgText(291,142,'L3',11)+svgText(236,86,'Δ',20,true)+svgText(80,150,'Y',12,true),163)
+ svgBox(64,32,32,22,'상')+'<g transform="translate(54 99) rotate(-46)">'+svgBox(-16,-10,32,20,'상')+'</g><g transform="translate(107 99) rotate(46)">'+svgBox(-16,-10,32,20,'상')+'</g>'+svgText(80,12,'L1',11)+svgText(22,142,'L2',11)+svgText(139,142,'L3',11)+svgText(80,89,'N',11,true)+
+ '<path d="M236 19L181 126H291Z"/><g transform="translate(208.5 72.5) rotate(-63)">'+svgBox(-16,-10,32,20,'상')+'</g><g transform="translate(263.5 72.5) rotate(63)">'+svgBox(-16,-10,32,20,'상')+'</g>'+svgBox(220,116,32,20,'상')+svgText(236,12,'L1',11)+svgText(181,142,'L2',11)+svgText(291,142,'L3',11)+svgText(236,91,'Δ',20,true)+svgText(80,155,'Y',12,true),170)
 }
 function decayFigure(){
  let c='M30 113',dis='M30 28';for(let i=0;i<=240;i+=4){c+=' L'+(30+i)+' '+(28+85*Math.exp(-i/48)).toFixed(1);dis+=' L'+(30+i)+' '+(113-85*Math.exp(-i/48)).toFixed(1)}
