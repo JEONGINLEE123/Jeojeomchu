@@ -22,7 +22,7 @@ let e=boot(seed);ck(e.api.state().done.length===2&&!e.api.status().blocked,'pres
 const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js'])new Function('window',read(p))(w);
 const source=read('cert/app.js');new Function(source);new Function(read('cert/service-worker.js'));
 const cut=source.indexOf("$('theme').addEventListener('click',setTheme);");ck(cut>0,'test hook');
-const ls=storage(),api=new Function('window','localStorage','document','location','navigator','Date',source.slice(0,cut)+'\nreturn {assistantAction,assistantEvidence,assistantTrend,todayPage,scheduledUnits,goalPriority,recordsPage,getState:()=>state,elecSummary};')(w,ls,{getElementById:()=>null},{},{},FixedDate);
+const ls=storage(),api=new Function('window','localStorage','document','location','navigator','Date',source.slice(0,cut)+'\nreturn {assistantAction,assistantEvidence,assistantTrend,todayPage,scheduledUnits,goalPriority,recordsPage,actualStudyBands,getState:()=>state,elecSummary};')(w,ls,{getElementById:()=>null},{},{},FixedDate);
 let x=JSON.parse(JSON.stringify(seed));const put=()=>ls.setItem('electric30-v1',JSON.stringify(x));
 ck(api.assistantAction(date).mode==='assistant','fresh assistant');ck(api.todayPage().includes('기존 전기 기록 복원'),'recovery entry');put();
 ck(api.elecSummary().mastered===7,'seven mastered');ck(api.assistantAction(date).mode==='pastDay'&&api.assistantAction(date).id===1,'older offline practice first');
@@ -42,10 +42,10 @@ let total=0;for(let i=0;i<80;i++){let d=new Date(ts+i*86400000).toISOString().sl
 ck(total===44,'only remaining 44 units scheduled');ck(!api.assistantTrend(p,date).enough,'no premature pace claim');
 x.guides[1].results=[{kind:'practice',cid:0,masteryPct:100,at:ts-7*86400000},{kind:'repair',cid:0,masteryPct:100,at:ts}];
 x.guides[2].results=[{kind:'practice',cid:4,masteryPct:100,at:ts}];x.history=[{at:ts,ok:true},{at:ts-86400000,ok:false}];put();
-ck(api.assistantTrend(p,date).enough&&api.assistantTrend(p,date).recent===1,'first-pass pace deduplicated');ck(api.assistantEvidence(date).answers===1,'automatic answer count');ck(api.todayPage().includes('최근 7일 새로 독립 확인'),'pace risk shown');
+ck(api.assistantTrend(p,date).enough&&api.assistantTrend(p,date).recent===1,'first-pass pace deduplicated');ck(api.actualStudyBands(date).some(b=>b.status==='completed'&&b.title.includes('답안 1개')),'actual calendar evidence');ck(api.actualStudyBands('2026-12-01').length===0,'no fabricated activity');ck(api.assistantEvidence(date).answers===1,'automatic answer count');ck(api.todayPage().includes('최근 7일 새로 독립 확인'),'pace risk shown');
 x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(w.CERT_ELECTRIC.units.map(u=>[u.id,{pct:100,at:ts,attempt:1}]));
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
-ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
+ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
 ck(read('cert/index.html').includes('v5.2')&&read('cert/service-worker.js').includes('cert-studio-v52'),'release cache');
 console.log('PASS '+count+' assistant and embedded-engine assertions');
