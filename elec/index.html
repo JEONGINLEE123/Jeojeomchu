@@ -1025,7 +1025,7 @@ function completeOfflineStage(s,res){
  return true;
 }
 function reflectionEvidence(g){
- const prev=g.results.slice().reverse().find(r=>r.kind==='external');
+ const prev=Object.values(st.guides||{}).filter(z=>z.day<=g.day).sort((a,b)=>b.day-a.day).flatMap(z=>z.results.slice().reverse()).find(r=>r.kind==='external');
  if(prev?.internalExam){
   const wrong=(prev.failed||[]).filter(id=>byId[id]),ranked=weakUnitsFromIds(wrong);
   return {wrong,ranked,note:wrong.length?'앱 내 모의시험 오답 '+wrong.length+'개. 보완 우선: '+(ranked.slice(0,2).map(z=>z.u.title).join(', ')||'문항 해설 확인'):'앱 내 모의시험 오답 없음. 반복 출제 가능성을 고려해 독립 검증은 별도 진행.',label:'앱 내 시험의 실제 오답 기록'};
