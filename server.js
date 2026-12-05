@@ -215,6 +215,13 @@ app.get('/api/local', async (req, res) => {
   }
 });
 
+// A single canonical electric lesson engine is also mounted inside /cert/.
+// The embedded document retains the legacy electric30-v1 storage and sync route.
+app.get('/cert/electric.html', (_req,res) => {
+  res.setHeader('Cache-Control','no-cache');
+  res.sendFile(path.join(__dirname,'elec','index.html'));
+});
+
 // Static files
 app.use(express.static(__dirname, {
   dotfiles: 'ignore',
