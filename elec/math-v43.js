@@ -70,6 +70,8 @@ function lexPlain(src){
   let n=src.slice(i).match(/^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+\-]\d+)?/);
   if(n){let v=n[0];a.push({type:'num',raw:v,tex:v.replace(/([eE])([+\-]?\d+)$/,(m,e,p)=>'\\times10^{'+Number(p)+'}'),start});i+=v.length;continue}
   if(c in SUPS||c in SUBS){let map=c in SUPS?SUPS:SUBS,t=c in SUPS?'sup':'sub',v='';while(i<src.length&&src[i] in map)v+=map[src[i++]];a.push({type:t,raw:v,tex:v,start});continue}
+  if(src.startsWith('√LC',i)){a.push({type:'atom',raw:'√LC',tex:'\\sqrt{LC}',start});i+=3;continue}
+  if(src.startsWith('%Z',i)){a.push({type:'id',raw:'%Z',tex:'\\%Z',start});i+=2;continue}
   if(c==='½'){a.push({type:'atom',raw:c,tex:'\\frac{1}{2}',start});i++;continue}
   if('√/^_|()[]{}\'′,;'.includes(c)||c in PO){a.push({type:c,raw:c,start,tex:PO[c]||c});i++;continue}
   // Compound SI units should stay together, not become a fractional variable
@@ -151,7 +153,7 @@ const EXACT=[
  ['∫₀∞ e⁻ˢᵗ dt=1/s','\\int_0^\\infty e^{-st}\\,\\mathrm{d}t=\\frac{1}{s}']
 ].sort((a,b)=>b[0].length-a[0].length);
 const RUN=/(?:ΔV단상|I단상|[RICQL]합|[VI]상|x최대|Pc,정격|[A-Za-z0-9α-ωΑ-Ωℓℛℱℒ∇∂∫∮∞√½₀-₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺⁽⁾ˢᵗᵃⁿᵐ+\-−±×÷·*=≈≤≥<>≠∝∥→↔∠%°…^_\/|(){}\[\],.;'′ \t])+/gu;
-function worth(s){return /[=≈≤≥≠∝√½²³⁰¹⁴⁵⁶⁷⁸⁹⁻⁺₀-₉×÷∫∮∇]|[A-Za-zα-ωΑ-Ω0-9)]\/[A-Za-zα-ωΑ-Ω0-9(√]|[0-9]\s*[+\-−±]\s*[0-9]|[A-Za-zα-ωΑ-Ω]\d|\d[eE][+-]\d|(?:XL|XC|Vrms|Irms|Vth|Rth|Pmax|Vout|Vin|Isc|Zpu|Ns|Ia|Ra|VL|IL|Rx|Vx|R합|V상|I상|I합)$/.test(s)||/^\d+(?:\.\d+)?\s*(?:[kMmnμ]?[VAWCHFJTSΩ]|Hz|rpm|rad|Wb|kWh|VA|var|kg|mm|cm|km|s|ms|m)$/.test(s)}
+function worth(s){return /[∂∇]|\|\s*\/|(?:sin|cos|tan)[α-ωΑ-Ω0-9]|%Z/.test(s)||/[=≈≤≥≠∝√½²³⁰¹⁴⁵⁶⁷⁸⁹⁻⁺₀-₉×÷∫∮∇]|[A-Za-zα-ωΑ-Ω0-9)]\/[A-Za-zα-ωΑ-Ω0-9(√]|[0-9]\s*[+\-−±]\s*[0-9]|[A-Za-zα-ωΑ-Ω]\d|\d[eE][+-]\d|(?:XL|XC|Vrms|Irms|Vth|Rth|Pmax|Vout|Vin|Isc|Zpu|Ns|Ia|Ra|VL|IL|Rx|Vx|R합|V상|I상|I합)$/.test(s)||/^\d+(?:\.\d+)?\s*(?:[kMmnμ]?[VAWCHFJTSΩ]|Hz|rpm|rad|Wb|kWh|VA|var|kg|mm|cm|km|s|ms|m)$/.test(s)}
 function safePlain(s){
  if(s.length>220||!worth(s))return null;
  // A current/voltage transformer's 200/5 A is a nameplate pair, not a
@@ -192,7 +194,7 @@ function mathText(value){
 function mathStep(value){
  return mathText(value).replace(/<math\b[\s\S]*?<\/math>/g,m=>{
   let ann=m.match(/<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/)?.[1]||'';
-  if(!/(?:=|\\approx|\\le\b|\\ge\b|\\propto|\\times|\\div)/.test(ann))return m;
+  if(!/(?:=|\\approx|\\le\b|\\ge\b|\\propto|\\times|\\div)/.test(ann)||/[가-힣]/.test(value))return m;
   return '<span class="step-equation">'+m.replace('display="inline"','display="block"').replace('class="math-inline"','class="math-display"')+'</span>'
  })
 }
