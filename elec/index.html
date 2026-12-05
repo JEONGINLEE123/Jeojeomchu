@@ -1295,6 +1295,20 @@ if(CERT_EMBED){
    if(mode==='review'){let t=memoryDue().find(x=>x.cid===cid)||memoryDue()[0];if(t)startMemoryReview(t);else goto('stats');return true}
    if(mode==='stats'||mode==='plan'||mode==='backup'){goto(mode);return true}
    if(mode==='past'){pastHub();return true}
+   if(mode==='pastDay'){if(pastAllowed(Number(cid)))pastOpen(Number(cid));else goto('home');return true}
+   if(mode==='assistant'){
+    advanceCalendar();let g=getGuide(),task=memoryAtBoundary(g);
+    if(task){startMemoryReview(task);return true}
+    if(g.completed||st.done.includes(st.day)){
+     let pending=[...new Set(PAST_SETS.map(q=>q.day))].filter(d=>pastAllowed(d)&&(!pastComplete(d)||pastQuestions(d).some(q=>pastState().drafts[q.id]))).sort((a,b)=>a-b);
+     if(pending.length){pastOpen(pending[0]);return true}
+     let n=nextUnfinished();
+     if(n!==null){let old=st.day;st.day=n;if(!save()){st.day=old;goto('backup');return false}continueGuide();return true}
+     if(readiness().unresolved){beginExtraReview();return true}
+     goto('stats');return true
+    }
+    continueGuide();return true
+   }
    if(mode==='start'){continueGuide();return true}
    goto('home');return true
   },
