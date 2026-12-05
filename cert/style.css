@@ -4,3 +4,6 @@
 
 /* v5.2: one immediate action, evidence below it. */
 .assistant-hero .assistant-next{margin-top:16px;padding:15px;background:#ffffffa8;border:1px solid #cedcd0;border-radius:14px}.assistant-hero .assistant-next h2{margin-top:5px;font-size:21px;line-height:1.4;word-break:keep-all}.assistant-hero .assistant-next p{font-size:14px;line-height:1.7}.assistant-hero .assistant-next .primary{min-height:49px;font-size:15px}html[data-theme=dark] .assistant-hero{background:var(--paper);border-color:var(--line);color:var(--text)}html[data-theme=dark] .assistant-hero .assistant-next{background:var(--soft);border-color:var(--line)}html[data-theme=dark] .assistant-hero .eyebrow{color:var(--accent)}html[data-theme=dark] .assistant-hero .muted{color:var(--muted)}html[data-theme=dark] .assistant-hero .metric{background:var(--soft);color:var(--text)}html[data-theme=dark] .assistant-hero .metric small{color:var(--muted)}html[data-theme=dark] .assistant-hero .primary{background:var(--accent);color:var(--paper)}
+
+/* v5.3 calendar availability */
+.cell.unavailable{background:var(--soft);border-style:dashed;color:var(--muted)}.cell.unavailable .day-number{text-decoration:line-through}.cell.unavailable.selected{border-color:var(--accent)}
