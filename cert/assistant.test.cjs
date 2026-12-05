@@ -188,6 +188,9 @@ api.focus(9);ck(api.knowledgePage().includes('이전에 연결되는 개념')&&a
 api.query('옴의 법칙');ck(api.knowledgePage().includes('검색 결과')&&api.knowledgePage().includes('옴의 법칙'),'search UI');
 let refUnit=w.CERT_COURSES[0].units[0];api.courseRef(refUnit.id);ck(api.knowledgeReferencePage().includes(refUnit.title)&&api.knowledgeReferencePage().includes('숙달 기록은 바뀌지 않습니다'),'read-only cross-course reference');
 ck(['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'].every(p=>read(p).includes('/cert/knowledge-v54.js')),'entrypoints and offline caches include module');
+let numericalWeak=JSON.parse(JSON.stringify(seed));for(let q of fresh.past.filter(q=>q.day<=2))numericalWeak.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};
+for(let id of w.CERT_ELECTRIC.units[0].scope.filter(id=>w.CERT_ELECTRIC.units.filter(u=>u.scope.includes(id)).length===1).slice(0,2))numericalWeak.records[id]={first:false,attempts:1,correct:0,last:false,conf:0,streak:0,due:ts,error:'계산'};
+ls.setItem('electric30-v1',JSON.stringify(numericalWeak));ck(api.assistantAction(date).mode==='knowledgeRepair'&&api.assistantAction(date).id.cid===0,'direct numerical error routes to generated practice');
 console.log('PASS '+count+' assertions; '+numericalSamples+' independent equation samples');
 }
 
