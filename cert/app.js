@@ -230,7 +230,12 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
  if(r)return {kind:'review',reviewKind:r.kind,id:r.id,title:r.title+' · 기억 복습',reason:r.date<date?'지나간 복습 일정이 있습니다. 날짜를 임의로 완료 처리하지 않고 실제 인출로 확인합니다.':'오늘 복습할 개념입니다. 새 진도 전에 기억을 확인합니다.'};
  if(!p)return {kind:'study',title:'학습 기록과 취득 목표 확인',reason:'현재 활성화된 취득 목표가 없습니다. 유지 복습은 계속 관리합니다.'};
  if(p.t.written==='failed'||p.t.practical==='failed'||p.overdue)return {kind:'goal',id:p.g.id,title:p.g.name+' · 응시 결과 확인',reason:'다음 시험 회차는 실제 결과를 확인한 뒤 조정합니다.'};
- if(p.g.id==='elec'&&p.t.written!=='passed')return electricNext(x);
+ const isElectric=p.g.id==='elec'&&p.t.written!=='passed',ready=isElectric?!!elecSummary()?.ready:p.work.total>0&&p.work.remaining===0&&p.work.extra===0;
+ if(ready&&p.t.elig!=='no'){
+  const next=prio.slice(1).find(q=>q.t.year===p.t.year&&q.t.elig!=='no'&&!q.overdue&&q.t.written!=='failed'&&q.t.practical!=='failed'&&nextStudy(q.g.id)&&!(q.g.id==='elec'&&q.t.written!=='passed'));
+  if(next){const u=nextStudy(next.g.id);return {kind:'unit',id:u.id,title:next.g.short+' 선행 · '+u.title,reason:p.g.name+'의 앱 내 안전 목표를 충족했습니다. 실제 합격으로 처리하지 않고, 응시를 기다리는 동안 다음 자격증을 준비합니다.'}}
+ }
+ if(isElectric)return electricNext(x);
  const u=nextStudy(p.g.id);
  if(u){let rec=state.units[u.id],e=sharedEvidence(u);return {kind:'unit',id:u.id,title:u.title,reason:rec&&!rec.mastered?'이전 확인에서 부족했던 부분을 다시 학습합니다.':e?.strong?'이미 익힌 공통개념은 확인시험으로 검증합니다. 통과한 부분만 학습을 단축합니다.':'현재 시험에 필요한 다음 기초 단원입니다.'}}
  return {kind:'goal',id:p.g.id,title:p.g.name+' · 다음 준비 단계 확인',reason:p.work.total?'기초 단원 학습이 끝났습니다. 독립 실전 점수와 응시 일정을 확인합니다.':'아직 앱에 해당 종목의 전체 학습 과정이 없습니다. 실제 준비 자료와 응시 계획을 확인하세요.'}
@@ -262,6 +267,22 @@ function assistantDeadline(p){
  if(p.t.written==='passed')return p.t.practicalDate&&p.t.workDate?[p.t.practicalDate,p.t.workDate].sort()[0]:p.t.practicalDate||p.t.workDate||r?.practical[0]||null;
  return p.t.writtenDate||r?.written[0]||null;
 }
+function assistantTrend(p,date=nowDay()){
+ if(!p?.work.total)return null;
+ let entries=[],electrical=p.g.id==='elec'&&p.t.written!=='passed';
+ if(electrical){
+  const x=readElec();
+  for(let g of Object.values(x?.guides||{}))for(let r of g.results||[])if(['practice','repair'].includes(r.kind)&&Number.isInteger(r.cid)&&Number.isFinite(r.at)&&r.masteryPct>=75)entries.push({id:'e'+r.cid,date:fmt(new Date(r.at))});
+ }else{
+  const c=courseById.get(courseFor[p.g.id]);
+  for(let r of state.learningLog||[])if(r.pass&&r.course===c?.id&&unitById.get(r.uid)?.stage===p.phase&&validDate(r.date))entries.push({id:r.uid,date:r.date});
+ }
+ entries=entries.filter(r=>r.date<=date).sort((a,b)=>a.date.localeCompare(b.date));
+ const first=new Map();for(let r of entries)if(!first.has(r.id))first.set(r.id,r.date);
+ if(!entries.length)return {enough:false,recent:0};
+ const from=datePlus(date,-6),recent=[...first.values()].filter(d=>d>=from).length;
+ return {enough:daysBetween(entries[0].date,date)>=6,recent};
+}
 function assistantPlan(prio,date,evidence){
  let p=prio[0];if(!p)return '';
  let deadline=assistantDeadline(p),left=deadline?daysBetween(date,deadline):null,remaining=p.work.remaining,days=left===null?null:Math.max(1,left-7);
@@ -270,7 +291,12 @@ function assistantPlan(prio,date,evidence){
  let out='<section class="panel"><h3>비서의 시험 준비 점검</h3><div class="list-row"><div class="grow"><b>'+esc(p.g.name)+' '+esc(p.phase)+'</b><small class="source-sub">'+(deadline?esc(deadline)+' · '+(p.t.written==='passed'?(p.t.practicalDate||p.t.workDate?'개인 일정':'공고 실기 시작일'):(p.t.writtenDate?'개인 일정':'공고 필기 시작일')):'시험일 미확정')+'</small></div><b>'+(left===null?'미정':left<0?'경과':left===0?'D-DAY':'D-'+left)+'</b></div>';
  if(p.work.total)out+='<div class="grid2 section">'+metric('남은 기초 숙달',remaining+'/'+p.work.total)+metric('독립 실전 목표',p.work.extra+'회 남음')+'</div>'+bar(pct(p.work.done,p.work.total));
  else out+='<p class="muted">이 종목의 완전한 학습 과정은 아직 제공하지 않습니다.</p>';
- if(required!==null&&left>0)out+='<p>시험 전 7일을 종합 복습·실전에 남긴다면 주당 약 <b>'+required+'단원</b>의 기초 확인이 필요합니다. 단원별 난도가 다르므로 참고용입니다.</p>';
+ if(required!==null&&left>0){
+  out+='<p>시험 전 7일을 종합 복습·실전에 남긴다면 주당 약 <b>'+required+'단원</b>의 기초 확인이 필요합니다. 단원별 난도가 다르므로 참고용입니다.</p>';
+  const trend=assistantTrend(p,date);
+  if(remaining&&trend?.enough)out+='<div class="notice '+(trend.recent<required?'warn':'')+'">최근 7일 새로 독립 확인을 통과한 단원 '+trend.recent+'개. '+(trend.recent<required?'현재 속도는 필요한 평균보다 낮습니다. 밀린 단원을 중복 계산하지 않고 남은 날짜로 다시 배치했습니다.':'현재 속도는 필요한 평균 이상입니다. 무리해서 진도를 넘기지 않고 복습·실전 준비를 이어갑니다.')+'</div>';
+  else if(remaining)out+='<p class="muted">아직 7일치 학습 근거가 부족해 속도와 일정 위험을 단정하지 않습니다.</p>';
+ }
  out+='<p class="muted">최근 7일: 학습 증거 '+evidence.days+'일 · 독립 확인 통과 '+evidence.recentConfirmed+'개 단원 (재확인 포함). 학습 결과와 응시 상태가 바뀔 때 다시 계산합니다.</p>';
  if(warning)out+='<div class="notice warn">'+esc(warning)+' '+btn('응시 계획 확인',"openGoal('"+p.g.id+"')",'mini')+'</div>';
  out+='<p class="footnote">기초 숙달·기억 복습·실전 준비는 별개입니다. 합격 가능성을 임의의 확률로 표시하지 않습니다.</p></section>';
@@ -278,9 +304,8 @@ function assistantPlan(prio,date,evidence){
 }
 function todayPage(){
  const date=nowDay(),prio=goalPriority(date),p=prio[0],reviews=unifiedReviews(date),x=readElec(),e=elecSummary(),ev=assistantEvidence(date,x),a=assistantAction(date,prio);
- let brief=e&&p?.g.id==='elec'&&p.t.written!=='passed'?'전기 필기 '+e.done+'일차 분량 완료 · '+e.mastered+'/51단원 독립 숙달.':p?'현재 우선 목표는 '+p.g.name+' '+p.phase+'입니다.':'활성 목표와 남은 유지 복습을 확인합니다.';
- let out='<section class="hero"><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습 브리핑</h1><p>'+esc(date)+' · '+esc(brief)+'</p><div class="grid3">'+metric('오늘 답안',ev.answers+'개')+metric('기출 채점',ev.past+'개')+metric('지금 복습',reviews.length+'개')+'</div><p class="muted">앱에서 확인한 학습 활동을 자동 집계합니다. 공부시간을 따로 입력하지 않아도 됩니다.</p></section>';
- out+='<section class="panel"><div class="eyebrow">NEXT BEST ACTION</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':'지금 공부 시작하기','launchAssistant()','primary wide')+(!x&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+'</section>';
+ let brief=e&&p?.g.id==='elec'&&p.t.written!=='passed'?'전기 필기 '+e.done+'일차 분량 완료 · '+e.mastered+'/'+EC.units.length+'단원 독립 숙달.':p?'현재 우선 목표는 '+p.g.name+' '+p.phase+'입니다.':'활성 목표와 남은 유지 복습을 확인합니다.';
+ let out='<section class="hero assistant-hero"><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습 브리핑</h1><p>'+esc(date)+' · '+esc(brief)+'</p><div class="assistant-next"><div class="eyebrow">지금 할 일</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':'지금 공부 시작하기','launchAssistant()','primary wide')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+'</div><div class="grid3 section">'+metric('오늘 답안',ev.answers+'개')+metric('기출 채점',ev.past+'개')+metric('지금 복습',reviews.length+'개')+'</div><p class="muted">실제 학습 활동을 자동 집계합니다. 공부시간을 따로 입력하지 않아도 됩니다.</p></section>';
  if(x&&e)out+='<section class="panel"><div class="row spread"><h3>전기 학습 진행</h3><small>'+e.done+'/30일차 완료</small></div>'+bar(pct(e.mastered,EC.units.length))+'<small>'+e.mastered+'/'+EC.units.length+'단원 숙달 · 보완 필요 '+e.unresolved+'유형</small>'+(e.unresolved?'<p class="muted">보완 수업과 독립 재확인을 통해 해결할 때까지 남겨 둡니다.</p>':'')+'</section>';
  if(reviews.length)out+='<details class="panel"><summary>복습 대기 '+reviews.length+'개 · 자동 배치</summary>'+unifiedReviewRows(reviews.slice(0,6))+btn('전체 기억 관리',"openView('records')",'wide')+'</details>';
  out+=assistantPlan(prio,date,ev);
