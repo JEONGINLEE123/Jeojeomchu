@@ -988,7 +988,7 @@ function topicPractice(e){
  if(n<6){let scope=courseScope(C.filter(u=>u.day<=g.day&&L[u.t].s===x.subject));g.steps.splice(g.index+1,0,{...step('reteach',S[x.subject]+' 핵심 다시 보기'),scope,subject:x.subject,failed:[]},{...step('repair',S[x.subject]+' 추가 유형 · 5문제',5),scope,attempt:1})}
  markGuide(g,{correct:n,total:10,externalTopic:true});goto('home')
 }
-function saveReflection(e){e.preventDefault();let g=getGuide();if(g.steps[g.index]?.kind!=='reflect')return;let note=String(new FormData(e.target).get('notes')||'').trim().slice(0,2000);if(!note){alert('틀린 유형이나 다음 목표를 적어 주세요.');return}st.reflections??=[];st.reflections.push({day:g.day,note,date:today()});markGuide(g,{note});goto('home')}
+function saveReflection(e){e.preventDefault();let g=getGuide();if(g.steps[g.index]?.kind!=='reflect')return;let note=String(new FormData(e.target).get('notes')||'').trim().slice(0,2000);if(!note){alert('틀린 유형이나 다음 목표를 적어 주세요.');return}const r=reflectionEvidence(g);if(r.wrong.length)insertCoachRepairs(g,r.wrong);st.reflections??=[];st.reflections.push({day:g.day,note:r.note+' / 개인 메모: '+note,date:today()});markGuide(g,{note:r.note+' / 개인 메모: '+note});goto('home')}
 /* v5.3 offline coach: practice scores are never external evidence. */
 Object.assign(titles,{topicExam:'과목별 앱 내 확인시험',coach:'취약 개념 집중 확인'});
 function offlinePool(pool,n){
@@ -1144,7 +1144,7 @@ function initMemory(){
  return true
 }
 function memoryObserve(q,s,answer){
- if(s.exam||!answer.ok||!(answer.conf>0)||s.helped||s.memoryAware&&!answer.recall)return;
+ if(s.exam||Number.isInteger(s.coachUnit)||!answer.ok||!(answer.conf>0)||s.helped||s.memoryAware&&!answer.recall)return;
  let u=courseAt(s.memoryTask?.cid??s.guide?.cid)||byCourseQuestion.get(q.id),m=u&&memoryUnit(u.id);
  if(m&&u.scope.includes(q.id))memoryInitialCredit(m,q,answer.at||Date.now(),!s.memoryAware)
 }
@@ -1390,6 +1390,8 @@ if(CERT_EMBED){
    if(mode==='past'){pastHub();return true}
    if(mode==='coach'){coachIntro(Number(cid));return true}
    if(mode==='mock'){start('mock');return true}
+   if(mode==='micro'){start('micro',5);return true}
+   if(mode==='reference'){openReference(Number.isInteger(cid)?cid:null);return true}
    if(mode==='pastDay'){if(pastAllowed(Number(cid)))pastOpen(Number(cid));else goto('home');return true}
    if(mode==='assistant'){
     advanceCalendar();let g=getGuide(),task=memoryAtBoundary(g);
