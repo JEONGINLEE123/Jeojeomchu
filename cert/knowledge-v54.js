@@ -73,21 +73,22 @@ function isLearned(u,x){
  return !!x&&((x.done||[]).includes(u.day)||!!x.mastery?.[u.id]||!!x.memory?.units?.[u.id]?.practiceSeen||Object.values(x.guides||{}).some(g=>(g.results||[]).some(z=>z.kind==='lesson'&&z.cid===u.id)));
 }
 function evidence(units,past,x){
- const log=x?.skillLab?.log||[];
+ const log=(Array.isArray(x?.skillLab?.log)?x.skillLab.log:[]).filter(r=>r&&Array.isArray(r.items)&&r.items.length&&Array.isArray(r.answers));
  return units.map(u=>{
   const learned=isLearned(u,x),recs=(u.scope||[]).map(id=>x?.records?.[id]).filter(Boolean);
   const wrong=recs.filter(r=>r.last===false).length,uncertain=recs.filter(r=>r.last===true&&r.conf===0).length;
   const flags=Object.values(x?.unresolved||{}).filter(r=>r.cid===u.id).length;
   const pastWrong=(past||[]).filter(p=>p.cid===u.id&&['wrong','help'].includes(x?.pastOffline?.results?.[p.id]?.result)).length;
-  const last=log.filter(r=>r.cid===u.id).at(-1),lastCorrect=last?.answers?.filter(a=>a.correct).length??0,check=last?{kind:last.kind,correct:lastCorrect,total:last.items.length,seen:last.seen,at:last.finishedAt,date:last.date}:null;
+  const last=log.filter(r=>r.cid===u.id).at(-1),lastCorrect=last?.answers?.filter(a=>a?.correct).length??0,check=last?{kind:last.kind,correct:lastCorrect,total:last.items.length,seen:last.seen,at:last.finishedAt,date:last.date}:null;
+  const scope=new Set(u.scope||[]),lastSignalAt=Math.max(0,...(Array.isArray(x?.history)?x.history:[]).filter(r=>scope.has(r?.id)&&(!r.ok||r.conf===0)).map(r=>Number(r.at)||0),...Object.values(x?.unresolved||{}).filter(r=>r?.cid===u.id).map(r=>Number(r.last)||0),...(past||[]).filter(p=>p.cid===u.id).map(p=>x?.pastOffline?.results?.[p.id]).filter(r=>r&&['wrong','help'].includes(r.result)).map(r=>Number(r.at)||0));
   const known=learned&&x?.mastery?.[u.id]?.pct>=75,weak=learned&&(flags>0||wrong>=2||wrong+pastWrong>=2||pastWrong>=1&&uncertain>=1);
   const status=!learned?'unlearned':weak?'weak':check&&check.correct<check.total?'weak':known?'mastered':check&&check.correct===check.total?'checked':'insufficient';
-  return {id:u.id,title:u.title,day:u.day,learned,known,status,wrong,uncertain,flags,pastWrong,observations:recs.length,check};
+  return {id:u.id,title:u.title,day:u.day,learned,known,status,wrong,uncertain,flags,pastWrong,observations:recs.length,check,lastSignalAt};
  });
 }
 function diagnose(rows,cid,date){
  const indexed=new Map(rows.map(x=>[x.id,x]));
- return ancestors(cid).map(a=>({...a,row:indexed.get(a.id)})).filter(a=>a.row?.learned&&(!a.row.check||a.row.check.date!==date)&&(['weak','insufficient'].includes(a.row.status)))
+ return ancestors(cid).map(a=>({...a,row:indexed.get(a.id)})).filter(a=>{let r=a.row;if(!r?.learned||!['weak','insufficient'].includes(r.status)||r.check?.date===date)return false;let c=r.check,age=c?(Date.parse(date)-Date.parse(c.date))/86400000:Infinity;return !(c&&c.correct===c.total&&age>=0&&age<7&&r.lastSignalAt<=c.at)})
  .sort((a,b)=>Number(b.row.status==='weak')-Number(a.row.status==='weak')||a.depth-b.depth||((b.row.wrong+b.row.flags)-(a.row.wrong+a.row.flags))||a.id-b.id)[0]||null;
 }
 function normalize(s){return String(s??'').normalize('NFKC').toLowerCase().replace(/[\s·・,.:;()\-_/]/g,'')}
