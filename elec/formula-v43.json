@@ -1,0 +1,1447 @@
+[
+  {
+    "id": 0,
+    "cards": [
+      {
+        "label": "전압",
+        "tex": "V=\\frac{W}{Q}",
+        "note": "단위 전하당 에너지 차이"
+      },
+      {
+        "label": "전류",
+        "tex": "I=\\frac{Q}{t}",
+        "note": "일정한 전류일 때"
+      },
+      {
+        "label": "이동한 전하량",
+        "tex": "Q=It",
+        "note": ""
+      },
+      {
+        "label": "전선의 저항",
+        "tex": "R=\\rho\\frac{\\ell}{A}",
+        "note": "같은 재료와 온도에서"
+      },
+      {
+        "label": "볼트의 뜻",
+        "tex": "1\\,\\mathrm{V}=1\\,\\frac{\\mathrm{J}}{\\mathrm{C}}",
+        "note": ""
+      },
+      {
+        "label": "암페어의 뜻",
+        "tex": "1\\,\\mathrm{A}=1\\,\\frac{\\mathrm{C}}{\\mathrm{s}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "cards": [
+      {
+        "label": "킬로 (k)",
+        "tex": "10^3=1000",
+        "note": ""
+      },
+      {
+        "label": "메가 (M)",
+        "tex": "10^6=1000000",
+        "note": ""
+      },
+      {
+        "label": "밀리 (m)",
+        "tex": "10^{-3}=0.001",
+        "note": ""
+      },
+      {
+        "label": "마이크로 (μ)",
+        "tex": "10^{-6}=0.000001",
+        "note": ""
+      },
+      {
+        "label": "나노 (n)",
+        "tex": "10^{-9}",
+        "note": ""
+      },
+      {
+        "label": "제곱과 제곱근",
+        "tex": "3^2=9,\\quad \\sqrt{9}=3",
+        "note": ""
+      },
+      {
+        "label": "백분율",
+        "tex": "5\\%=\\frac{5}{100}=0.05",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "cards": [
+      {
+        "label": "전압을 구할 때",
+        "tex": "V=IR",
+        "note": ""
+      },
+      {
+        "label": "전류를 구할 때",
+        "tex": "I=\\frac{V}{R}",
+        "note": ""
+      },
+      {
+        "label": "저항을 구할 때",
+        "tex": "R=\\frac{V}{I}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "cards": [
+      {
+        "label": "직류 전력",
+        "tex": "P=VI",
+        "note": ""
+      },
+      {
+        "label": "전류와 저항으로 전력 계산",
+        "tex": "P=I^2R",
+        "note": ""
+      },
+      {
+        "label": "전압과 저항으로 전력 계산",
+        "tex": "P=\\frac{V^2}{R}",
+        "note": ""
+      },
+      {
+        "label": "사용한 에너지",
+        "tex": "E=Pt",
+        "note": "시간이 초이면 J, 시간이 시간이면 Wh"
+      },
+      {
+        "label": "전력의 단위",
+        "tex": "1\\,\\mathrm{W}=1\\,\\frac{\\mathrm{J}}{\\mathrm{s}}",
+        "note": ""
+      },
+      {
+        "label": "전력량 환산",
+        "tex": "1\\,\\mathrm{kWh}=3.6\\times10^6\\,\\mathrm{J}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "cards": [
+      {
+        "label": "직렬 합성저항",
+        "tex": "R_{\\text{합}}=R_1+R_2+\\cdots",
+        "note": ""
+      },
+      {
+        "label": "전체 전류",
+        "tex": "I=\\frac{V}{R_{\\text{합}}}",
+        "note": ""
+      },
+      {
+        "label": "각 저항의 양단전압",
+        "tex": "V_x=IR_x",
+        "note": ""
+      },
+      {
+        "label": "분압 공식",
+        "tex": "V_x=V\\frac{R_x}{R_{\\text{합}}}",
+        "note": ""
+      },
+      {
+        "label": "전압의 합",
+        "tex": "V=V_1+V_2+\\cdots",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "cards": [
+      {
+        "label": "병렬 합성저항",
+        "tex": "\\frac{1}{R_{\\text{합}}}=\\frac{1}{R_1}+\\frac{1}{R_2}+\\cdots",
+        "note": ""
+      },
+      {
+        "label": "저항이 두 개일 때",
+        "tex": "R_{\\text{합}}=\\frac{R_1R_2}{R_1+R_2}",
+        "note": ""
+      },
+      {
+        "label": "각 가지의 전류",
+        "tex": "I_x=\\frac{V}{R_x}",
+        "note": ""
+      },
+      {
+        "label": "전체 전류",
+        "tex": "I_{\\text{합}}=I_1+I_2+\\cdots",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "cards": [
+      {
+        "label": "키르히호프 전류법칙 (KCL)",
+        "tex": "\\sum I=0",
+        "note": "부호를 포함한 접점의 전류 합"
+      },
+      {
+        "label": "키르히호프 전압법칙 (KVL)",
+        "tex": "\\sum V=0",
+        "note": "폐회로에서의 대수합"
+      },
+      {
+        "label": "노턴 등가전류",
+        "tex": "I_{\\mathrm{n}}=\\frac{V_{\\mathrm{th}}}{R_{\\mathrm{th}}}",
+        "note": ""
+      },
+      {
+        "label": "등가저항",
+        "tex": "R_{\\mathrm{th}}=\\frac{V_{\\mathrm{th}}}{I_{\\mathrm{n}}}",
+        "note": "적용 가능한 선형 회로"
+      },
+      {
+        "label": "최대전력 전달 조건",
+        "tex": "R_L=R_{\\mathrm{th}}",
+        "note": ""
+      },
+      {
+        "label": "최대 부하전력",
+        "tex": "P_{\\max}=\\frac{V_{\\mathrm{th}}^2}{4R_{\\mathrm{th}}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "cards": [
+      {
+        "label": "각도 환산",
+        "tex": "180^\\circ=\\pi\\,\\mathrm{rad}",
+        "note": ""
+      },
+      {
+        "label": "각주파수",
+        "tex": "\\omega=2\\pi f",
+        "note": ""
+      },
+      {
+        "label": "사인",
+        "tex": "\\sin\\theta=\\frac{\\text{높이}}{\\text{빗변}}",
+        "note": ""
+      },
+      {
+        "label": "코사인",
+        "tex": "\\cos\\theta=\\frac{\\text{밑변}}{\\text{빗변}}",
+        "note": ""
+      },
+      {
+        "label": "탄젠트",
+        "tex": "\\tan\\theta=\\frac{\\text{높이}}{\\text{밑변}}",
+        "note": ""
+      },
+      {
+        "label": "복소수의 크기",
+        "tex": "|a+jb|=\\sqrt{a^2+b^2}",
+        "note": ""
+      },
+      {
+        "label": "허수 단위",
+        "tex": "j^2=-1",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "cards": [
+      {
+        "label": "정현파 순간전압",
+        "tex": "v(t)=V_m\\sin(\\omega t+\\theta)",
+        "note": ""
+      },
+      {
+        "label": "주기",
+        "tex": "T=\\frac{1}{f}",
+        "note": ""
+      },
+      {
+        "label": "정현파 실효값",
+        "tex": "V_{\\mathrm{rms}}=\\frac{V_m}{\\sqrt{2}}",
+        "note": ""
+      },
+      {
+        "label": "전파정류 평균값",
+        "tex": "V_{\\mathrm{avg}}=\\frac{2V_m}{\\pi}",
+        "note": ""
+      },
+      {
+        "label": "각주파수",
+        "tex": "\\omega=2\\pi f",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "cards": [
+      {
+        "label": "유도 리액턴스",
+        "tex": "X_L=2\\pi fL",
+        "note": ""
+      },
+      {
+        "label": "용량 리액턴스",
+        "tex": "X_C=\\frac{1}{2\\pi fC}",
+        "note": ""
+      },
+      {
+        "label": "순 리액턴스",
+        "tex": "X=X_L-X_C",
+        "note": ""
+      },
+      {
+        "label": "직렬 임피던스",
+        "tex": "Z=R+j(X_L-X_C)",
+        "note": ""
+      },
+      {
+        "label": "임피던스의 크기",
+        "tex": "|Z|=\\sqrt{R^2+(X_L-X_C)^2}",
+        "note": ""
+      },
+      {
+        "label": "전류 실효값",
+        "tex": "I=\\frac{V}{|Z|}",
+        "note": ""
+      },
+      {
+        "label": "직렬 공진 조건",
+        "tex": "X_L=X_C",
+        "note": ""
+      },
+      {
+        "label": "공진주파수",
+        "tex": "f_0=\\frac{1}{2\\pi\\sqrt{LC}}",
+        "note": ""
+      },
+      {
+        "label": "어드미턴스",
+        "tex": "Y=\\frac{1}{Z}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "cards": [
+      {
+        "label": "피상전력",
+        "tex": "S=VI",
+        "note": "단상"
+      },
+      {
+        "label": "유효전력",
+        "tex": "P=VI\\cos\\varphi",
+        "note": ""
+      },
+      {
+        "label": "무효전력",
+        "tex": "Q=VI\\sin\\varphi",
+        "note": ""
+      },
+      {
+        "label": "전력 삼각형",
+        "tex": "S^2=P^2+Q^2",
+        "note": ""
+      },
+      {
+        "label": "역률",
+        "tex": "\\mathrm{PF}=\\frac{P}{S}=\\cos\\varphi",
+        "note": ""
+      },
+      {
+        "label": "단상 부하전류",
+        "tex": "I=\\frac{P}{V\\cos\\varphi}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "cards": [
+      {
+        "label": "Y결선 선간전압",
+        "tex": "V_L=\\sqrt{3}\\,V_{\\text{상}}",
+        "note": ""
+      },
+      {
+        "label": "Y결선 선전류",
+        "tex": "I_L=I_{\\text{상}}",
+        "note": ""
+      },
+      {
+        "label": "Δ결선 선간전압",
+        "tex": "V_L=V_{\\text{상}}",
+        "note": ""
+      },
+      {
+        "label": "Δ결선 선전류",
+        "tex": "I_L=\\sqrt{3}\\,I_{\\text{상}}",
+        "note": ""
+      },
+      {
+        "label": "3상 유효전력 (상값)",
+        "tex": "P=3V_{\\text{상}}I_{\\text{상}}\\cos\\varphi",
+        "note": ""
+      },
+      {
+        "label": "3상 유효전력 (선값)",
+        "tex": "P=\\sqrt{3}\\,V_LI_L\\cos\\varphi",
+        "note": ""
+      },
+      {
+        "label": "3상 무효전력",
+        "tex": "Q=\\sqrt{3}\\,V_LI_L\\sin\\varphi",
+        "note": ""
+      },
+      {
+        "label": "3상 피상전력",
+        "tex": "S=\\sqrt{3}\\,V_LI_L",
+        "note": "평형 3상"
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "cards": [
+      {
+        "label": "RC 회로 시정수",
+        "tex": "\\tau_{RC}=RC",
+        "note": ""
+      },
+      {
+        "label": "RL 회로 시정수",
+        "tex": "\\tau_{RL}=\\frac{L}{R}",
+        "note": ""
+      },
+      {
+        "label": "충전 전압 (초기 0)",
+        "tex": "v_C(t)=V(1-e^{-t/\\tau})",
+        "note": ""
+      },
+      {
+        "label": "방전 전압",
+        "tex": "v_C(t)=V_0e^{-t/\\tau}",
+        "note": ""
+      },
+      {
+        "label": "일반 과도응답",
+        "tex": "x(t)=x_\\infty+(x_0-x_\\infty)e^{-t/\\tau}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "cards": [
+      {
+        "label": "단위계단 함수",
+        "tex": "\\mathcal{L}\\{1\\}=\\frac{1}{s}",
+        "note": ""
+      },
+      {
+        "label": "시간에 비례하는 함수",
+        "tex": "\\mathcal{L}\\{t\\}=\\frac{1}{s^2}",
+        "note": ""
+      },
+      {
+        "label": "지수함수",
+        "tex": "\\mathcal{L}\\{e^{-at}\\}=\\frac{1}{s+a}",
+        "note": ""
+      },
+      {
+        "label": "사인 함수",
+        "tex": "\\mathcal{L}\\{\\sin\\omega t\\}=\\frac{\\omega}{s^2+\\omega^2}",
+        "note": ""
+      },
+      {
+        "label": "코사인 함수",
+        "tex": "\\mathcal{L}\\{\\cos\\omega t\\}=\\frac{s}{s^2+\\omega^2}",
+        "note": ""
+      },
+      {
+        "label": "미분의 변환",
+        "tex": "\\mathcal{L}\\{x'\\}=sX(s)-x(0^-)",
+        "note": ""
+      },
+      {
+        "label": "RC 전달함수",
+        "tex": "H(s)=\\frac{1}{1+sRC}",
+        "note": "초기값 0"
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "cards": [
+      {
+        "label": "고조파 주파수",
+        "tex": "f_h=hf",
+        "note": ""
+      },
+      {
+        "label": "합성 실효값",
+        "tex": "I_{\\mathrm{rms}}=\\sqrt{\\sum_h I_h^2}",
+        "note": ""
+      },
+      {
+        "label": "영상분 전류",
+        "tex": "I_0=\\frac{I_a+I_b+I_c}{3}",
+        "note": ""
+      },
+      {
+        "label": "중성선 전류 크기",
+        "tex": "|I_N|=3|I_0|",
+        "note": "해당 중성선 회로"
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "cards": [
+      {
+        "label": "2단자 임피던스",
+        "tex": "Z=\\frac{V}{I}",
+        "note": ""
+      },
+      {
+        "label": "어드미턴스",
+        "tex": "Y=\\frac{1}{Z}",
+        "note": ""
+      },
+      {
+        "label": "4단자망 입력 전압",
+        "tex": "V_1=AV_2+BI_2",
+        "note": ""
+      },
+      {
+        "label": "4단자망 입력 전류",
+        "tex": "I_1=CV_2+DI_2",
+        "note": ""
+      },
+      {
+        "label": "상반 조건",
+        "tex": "AD-BC=1",
+        "note": ""
+      },
+      {
+        "label": "대칭 조건",
+        "tex": "A=D",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "cards": [
+      {
+        "label": "쿨롱 힘의 크기",
+        "tex": "F=k\\frac{|Q_1Q_2|}{r^2}",
+        "note": ""
+      },
+      {
+        "label": "전계의 정의",
+        "tex": "E=\\frac{F}{q}",
+        "note": "양의 시험전하"
+      },
+      {
+        "label": "점전하 전계 크기",
+        "tex": "E=k\\frac{|Q|}{r^2}",
+        "note": ""
+      },
+      {
+        "label": "진공 쿨롱 상수",
+        "tex": "k\\approx9\\times10^9\\,\\mathrm{N\\,m^2/C^2}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "cards": [
+      {
+        "label": "점전하 전위",
+        "tex": "V=k\\frac{Q}{r}",
+        "note": ""
+      },
+      {
+        "label": "전속밀도",
+        "tex": "D=\\varepsilon E",
+        "note": ""
+      },
+      {
+        "label": "가우스 법칙",
+        "tex": "\\oint \\mathbf{D}\\cdot d\\mathbf{S}=Q_{\\mathrm{free}}",
+        "note": ""
+      },
+      {
+        "label": "구대칭 전계 크기",
+        "tex": "E=\\frac{|Q|}{4\\pi\\varepsilon r^2}",
+        "note": ""
+      },
+      {
+        "label": "푸아송 방정식",
+        "tex": "\\nabla^2 V=-\\frac{\\rho_v}{\\varepsilon}",
+        "note": ""
+      },
+      {
+        "label": "라플라스 방정식",
+        "tex": "\\nabla^2 V=0",
+        "note": "전하 없는 균일 매질"
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "cards": [
+      {
+        "label": "정전용량의 정의",
+        "tex": "C=\\frac{Q}{V}",
+        "note": ""
+      },
+      {
+        "label": "저장 전하량",
+        "tex": "Q=CV",
+        "note": ""
+      },
+      {
+        "label": "평행판 정전용량",
+        "tex": "C=\\frac{\\varepsilon A}{d}",
+        "note": ""
+      },
+      {
+        "label": "고립 구형 도체",
+        "tex": "C=4\\pi\\varepsilon_0r",
+        "note": "진공"
+      },
+      {
+        "label": "병렬 합성용량",
+        "tex": "C_{\\text{합}}=C_1+C_2+\\cdots",
+        "note": ""
+      },
+      {
+        "label": "직렬 합성용량",
+        "tex": "\\frac{1}{C_{\\text{합}}}=\\frac{1}{C_1}+\\frac{1}{C_2}+\\cdots",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "cards": [
+      {
+        "label": "전압 고정일 때 저장 에너지",
+        "tex": "U=\\frac{1}{2}CV^2",
+        "note": ""
+      },
+      {
+        "label": "전하 고정일 때 저장 에너지",
+        "tex": "U=\\frac{Q^2}{2C}",
+        "note": ""
+      },
+      {
+        "label": "전압",
+        "tex": "V=\\frac{Q}{C}",
+        "note": ""
+      },
+      {
+        "label": "전계 에너지밀도",
+        "tex": "u=\\frac{1}{2}\\varepsilon E^2",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "cards": [
+      {
+        "label": "자속밀도",
+        "tex": "B=\\mu H",
+        "note": ""
+      },
+      {
+        "label": "자속",
+        "tex": "\\Phi=BA\\cos\\theta",
+        "note": ""
+      },
+      {
+        "label": "긴 직선 도선의 자계",
+        "tex": "H=\\frac{I}{2\\pi r}",
+        "note": ""
+      },
+      {
+        "label": "긴 솔레노이드의 자계",
+        "tex": "H=\\frac{NI}{\\ell}",
+        "note": ""
+      },
+      {
+        "label": "전류 도선이 받는 힘",
+        "tex": "F=BI\\ell\\sin\\theta",
+        "note": ""
+      },
+      {
+        "label": "움직이는 전하가 받는 힘",
+        "tex": "F=|q|vB\\sin\\theta",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "cards": [
+      {
+        "label": "기자력",
+        "tex": "\\mathcal{F}=NI",
+        "note": ""
+      },
+      {
+        "label": "자기저항",
+        "tex": "\\mathcal{R}=\\frac{\\ell}{\\mu A}",
+        "note": ""
+      },
+      {
+        "label": "자속",
+        "tex": "\\Phi=\\frac{NI}{\\mathcal{R}}",
+        "note": ""
+      },
+      {
+        "label": "자속밀도",
+        "tex": "B=\\frac{\\Phi}{A}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "cards": [
+      {
+        "label": "패러데이 법칙",
+        "tex": "e=-N\\frac{d\\Phi}{dt}",
+        "note": ""
+      },
+      {
+        "label": "유도기전력 크기",
+        "tex": "|e|=N\\frac{|\\Delta\\Phi|}{\\Delta t}",
+        "note": ""
+      },
+      {
+        "label": "자기 인덕턴스",
+        "tex": "L=\\frac{N\\Phi}{I}",
+        "note": ""
+      },
+      {
+        "label": "코일 전압",
+        "tex": "v=L\\frac{di}{dt}",
+        "note": "수동 부호 규약"
+      },
+      {
+        "label": "자기 에너지",
+        "tex": "W=\\frac{1}{2}LI^2",
+        "note": ""
+      },
+      {
+        "label": "상호 인덕턴스",
+        "tex": "M=k\\sqrt{L_1L_2}",
+        "note": ""
+      },
+      {
+        "label": "가동·차동 직렬",
+        "tex": "L_{\\text{합}}=L_1+L_2\\pm2M",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "cards": [
+      {
+        "label": "전류밀도",
+        "tex": "J=\\frac{I}{A}",
+        "note": ""
+      },
+      {
+        "label": "전도율과 전계",
+        "tex": "J=\\sigma E",
+        "note": ""
+      },
+      {
+        "label": "저항률과 전도율",
+        "tex": "\\sigma=\\frac{1}{\\rho}",
+        "note": ""
+      },
+      {
+        "label": "파장",
+        "tex": "\\lambda=\\frac{v}{f}",
+        "note": ""
+      },
+      {
+        "label": "전파 속도",
+        "tex": "v=\\frac{1}{\\sqrt{\\mu\\varepsilon}}",
+        "note": ""
+      },
+      {
+        "label": "파동 임피던스",
+        "tex": "\\eta=\\sqrt{\\frac{\\mu}{\\varepsilon}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "cards": [
+      {
+        "label": "직류기 유기기전력",
+        "tex": "E=\\frac{P\\Phi ZN}{60a}",
+        "note": ""
+      },
+      {
+        "label": "토크 관계",
+        "tex": "T\\propto\\Phi I_a",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 25,
+    "cards": [
+      {
+        "label": "발전기 단자전압",
+        "tex": "V=E-I_aR_a",
+        "note": ""
+      },
+      {
+        "label": "전동기 역기전력",
+        "tex": "E=V-I_aR_a",
+        "note": ""
+      },
+      {
+        "label": "기동전류 근사",
+        "tex": "I_a\\approx\\frac{V}{R_a}",
+        "note": ""
+      },
+      {
+        "label": "회전속도 관계",
+        "tex": "N\\propto\\frac{E}{\\Phi}",
+        "note": ""
+      },
+      {
+        "label": "전기자 동손",
+        "tex": "P_{\\mathrm{cu}}=I_a^2R_a",
+        "note": ""
+      },
+      {
+        "label": "전자기 변환 전력",
+        "tex": "P_{\\mathrm{em}}=EI_a",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 26,
+    "cards": [
+      {
+        "label": "권수비",
+        "tex": "a=\\frac{N_1}{N_2}",
+        "note": ""
+      },
+      {
+        "label": "전압비",
+        "tex": "\\frac{V_1}{V_2}=\\frac{N_1}{N_2}",
+        "note": ""
+      },
+      {
+        "label": "전류비",
+        "tex": "\\frac{I_1}{I_2}=\\frac{N_2}{N_1}",
+        "note": ""
+      },
+      {
+        "label": "이상 변압기 피상전력",
+        "tex": "V_1I_1=V_2I_2",
+        "note": ""
+      },
+      {
+        "label": "1차 환산 임피던스",
+        "tex": "Z'=a^2Z_2",
+        "note": ""
+      },
+      {
+        "label": "정현파 유도기전력",
+        "tex": "E=4.44fN\\Phi_m",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 27,
+    "cards": [
+      {
+        "label": "실제 동손",
+        "tex": "P_c=x^2P_{c,\\text{정격}}",
+        "note": ""
+      },
+      {
+        "label": "효율",
+        "tex": "\\eta=\\frac{P_{\\mathrm{out}}}{P_{\\mathrm{out}}+P_i+P_c}",
+        "note": ""
+      },
+      {
+        "label": "최대효율 조건",
+        "tex": "P_i=x^2P_{c,\\text{정격}}",
+        "note": ""
+      },
+      {
+        "label": "최대효율 부하율",
+        "tex": "x=\\sqrt{\\frac{P_i}{P_{c,\\text{정격}}}}",
+        "note": ""
+      },
+      {
+        "label": "전압변동률",
+        "tex": "\\frac{V_{\\text{무부하}}-V_{\\text{부하}}}{V_{\\text{부하}}}\\times100\\%",
+        "note": "문제의 정의 우선"
+      }
+    ]
+  },
+  {
+    "id": 28,
+    "cards": [
+      {
+        "label": "동기속도",
+        "tex": "N_s=\\frac{120f}{P}",
+        "note": ""
+      },
+      {
+        "label": "슬립",
+        "tex": "s=\\frac{N_s-N}{N_s}",
+        "note": ""
+      },
+      {
+        "label": "회전자 주파수",
+        "tex": "f_2=sf",
+        "note": ""
+      },
+      {
+        "label": "실제 속도",
+        "tex": "N=N_s(1-s)",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 29,
+    "cards": [
+      {
+        "label": "회전자 동손",
+        "tex": "P_{\\mathrm{cu2}}=sP_g",
+        "note": ""
+      },
+      {
+        "label": "기계 변환 전력",
+        "tex": "P_m=(1-s)P_g",
+        "note": ""
+      },
+      {
+        "label": "축의 각속도",
+        "tex": "\\omega_m=\\frac{2\\pi N}{60}",
+        "note": ""
+      },
+      {
+        "label": "토크",
+        "tex": "T=\\frac{P_m}{\\omega_m}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 30,
+    "cards": [
+      {
+        "label": "동기발전기 주파수",
+        "tex": "f=\\frac{PN}{120}",
+        "note": ""
+      },
+      {
+        "label": "동기속도",
+        "tex": "N_s=\\frac{120f}{P}",
+        "note": ""
+      },
+      {
+        "label": "동기임피던스",
+        "tex": "Z_s\\approx\\frac{E_{\\mathrm{oc}}}{I_{\\mathrm{sc}}}",
+        "note": "같은 여자 조건"
+      }
+    ]
+  },
+  {
+    "id": 31,
+    "cards": [
+      {
+        "label": "단상 반파정류 평균전압",
+        "tex": "V_{\\mathrm{dc}}=\\frac{V_m}{\\pi}",
+        "note": ""
+      },
+      {
+        "label": "단상 전파정류 평균전압",
+        "tex": "V_{\\mathrm{dc}}=\\frac{2V_m}{\\pi}",
+        "note": ""
+      },
+      {
+        "label": "전파정류 리플 주파수",
+        "tex": "f_r=2f",
+        "note": ""
+      },
+      {
+        "label": "3상 다이오드 브리지",
+        "tex": "V_{\\mathrm{dc}}\\approx1.35V_L",
+        "note": "연속전류 조건"
+      },
+      {
+        "label": "이상 강압 초퍼",
+        "tex": "V_{\\mathrm{out}}=DV_{\\mathrm{in}}",
+        "note": ""
+      },
+      {
+        "label": "듀티비",
+        "tex": "D=\\frac{t_{\\mathrm{on}}}{T}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 32,
+    "cards": [
+      {
+        "label": "정류자 전동기의 토크 관계",
+        "tex": "T\\propto\\Phi I_a",
+        "note": "자속과 전기자전류 방향이 함께 반전되면 토크 방향 유지 가능"
+      },
+      {
+        "label": "정상 개폐",
+        "tex": "\\text{접촉기}",
+        "note": ""
+      },
+      {
+        "label": "지속 과부하 검출",
+        "tex": "\\text{과부하계전기}",
+        "note": ""
+      },
+      {
+        "label": "단락·과전류 보호",
+        "tex": "\\text{정격 보호기기}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 33,
+    "cards": [
+      {
+        "label": "수력발전 출력 (W)",
+        "tex": "P=\\rho gQH\\eta",
+        "note": ""
+      },
+      {
+        "label": "수력발전 출력 (kW)",
+        "tex": "P=9.8QH\\eta",
+        "note": ""
+      },
+      {
+        "label": "효율",
+        "tex": "\\eta=\\frac{\\text{출력}}{\\text{입력}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 34,
+    "cards": [
+      {
+        "label": "평균부하",
+        "tex": "\\frac{\\text{사용에너지}}{\\text{시간}}",
+        "note": ""
+      },
+      {
+        "label": "부하율",
+        "tex": "\\frac{\\text{평균부하}}{\\text{최대부하}}\\times100\\%",
+        "note": ""
+      },
+      {
+        "label": "수용률",
+        "tex": "\\frac{\\text{최대수요전력}}{\\text{설비용량}}\\times100\\%",
+        "note": ""
+      },
+      {
+        "label": "부등률",
+        "tex": "\\frac{\\text{개별 최대수요의 합}}{\\text{합성 최대수요}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 35,
+    "cards": [
+      {
+        "label": "전선 저항",
+        "tex": "R=\\rho\\frac{\\ell}{A}",
+        "note": ""
+      },
+      {
+        "label": "3상 선로 저항손실",
+        "tex": "P_{\\mathrm{loss}}=3I^2R",
+        "note": ""
+      },
+      {
+        "label": "3상 선전류",
+        "tex": "I=\\frac{P}{\\sqrt{3}V_L\\cos\\varphi}",
+        "note": ""
+      },
+      {
+        "label": "송전효율",
+        "tex": "\\eta=\\frac{P_r}{P_r+P_{\\mathrm{loss}}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 36,
+    "cards": [
+      {
+        "label": "3상 선간 전압강하",
+        "tex": "\\Delta V\\approx\\sqrt{3}I(R\\cos\\varphi+X\\sin\\varphi)",
+        "note": "단거리 평형 지상부하 근사"
+      },
+      {
+        "label": "지상 역률에서 사인값",
+        "tex": "\\sin\\varphi=\\sqrt{1-\\cos^2\\varphi}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 37,
+    "cards": [
+      {
+        "label": "콘덴서 보상용량",
+        "tex": "Q_c=P(\\tan\\varphi_1-\\tan\\varphi_2)",
+        "note": ""
+      },
+      {
+        "label": "역률과 전류 관계",
+        "tex": "I\\propto\\frac{1}{\\mathrm{PF}}",
+        "note": "유효전력과 전압 일정"
+      }
+    ]
+  },
+  {
+    "id": 38,
+    "cards": [
+      {
+        "label": "퍼유닛 임피던스",
+        "tex": "Z_{\\mathrm{pu}}=\\frac{\\%Z}{100}",
+        "note": ""
+      },
+      {
+        "label": "단락전류",
+        "tex": "I_{\\mathrm{sc}}=I_n\\frac{100}{\\%Z}",
+        "note": ""
+      },
+      {
+        "label": "3상 단락용량",
+        "tex": "S_{\\mathrm{sc}}=\\sqrt{3}V_LI_{\\mathrm{sc}}",
+        "note": ""
+      },
+      {
+        "label": "기준용량으로 계산",
+        "tex": "S_{\\mathrm{sc}}=S_{\\mathrm{base}}\\frac{100}{\\%Z}",
+        "note": ""
+      },
+      {
+        "label": "기준 변경",
+        "tex": "Z_{\\mathrm{pu,new}}=Z_{\\mathrm{pu,old}}\\frac{S_{\\mathrm{new}}}{S_{\\mathrm{old}}}\\left(\\frac{V_{\\mathrm{old}}}{V_{\\mathrm{new}}}\\right)^2",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 39,
+    "cards": [
+      {
+        "label": "과전류계전기 검출량",
+        "tex": "I",
+        "note": ""
+      },
+      {
+        "label": "차동계전기 검출량",
+        "tex": "\\Delta I",
+        "note": ""
+      },
+      {
+        "label": "거리계전기 측정량",
+        "tex": "Z\\approx\\frac{V}{I}",
+        "note": ""
+      },
+      {
+        "label": "피뢰기",
+        "tex": "\\text{이상전압 제한}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 40,
+    "cards": [
+      {
+        "label": "CT 2차전류",
+        "tex": "I_2=I_1\\frac{I_{2,\\text{정격}}}{I_{1,\\text{정격}}}",
+        "note": ""
+      },
+      {
+        "label": "3상 차단용량",
+        "tex": "S=\\sqrt{3}V_LI_{\\mathrm{sc}}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 41,
+    "cards": [
+      {
+        "label": "단상 부하전류",
+        "tex": "I=\\frac{P}{V\\cos\\varphi}",
+        "note": ""
+      },
+      {
+        "label": "평형 3상 부하전류",
+        "tex": "I=\\frac{P}{\\sqrt{3}V_L\\cos\\varphi}",
+        "note": ""
+      },
+      {
+        "label": "전동기 입력전력",
+        "tex": "P_{\\mathrm{in}}=\\frac{P_{\\mathrm{out}}}{\\eta}",
+        "note": ""
+      },
+      {
+        "label": "단상 2선 전압강하",
+        "tex": "\\Delta V\\approx2IR",
+        "note": "순저항 가정, R은 한쪽 전선 저항"
+      }
+    ]
+  },
+  {
+    "id": 42,
+    "cards": [
+      {
+        "label": "교류 저압",
+        "tex": "V_{\\mathrm{AC}}\\le1000\\,\\mathrm{V}",
+        "note": ""
+      },
+      {
+        "label": "직류 저압",
+        "tex": "V_{\\mathrm{DC}}\\le1500\\,\\mathrm{V}",
+        "note": ""
+      },
+      {
+        "label": "고압 상한",
+        "tex": "V\\le7000\\,\\mathrm{V}",
+        "note": "저압 범위 초과"
+      },
+      {
+        "label": "특고압",
+        "tex": "V>7000\\,\\mathrm{V}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 43,
+    "cards": [
+      {
+        "label": "교류 상도체 L1",
+        "tex": "L_1:\\ \\text{갈색}",
+        "note": ""
+      },
+      {
+        "label": "교류 상도체 L2",
+        "tex": "L_2:\\ \\text{검정}",
+        "note": ""
+      },
+      {
+        "label": "교류 상도체 L3",
+        "tex": "L_3:\\ \\text{회색}",
+        "note": ""
+      },
+      {
+        "label": "중성선",
+        "tex": "\\mathrm{N}:\\ \\text{파랑}",
+        "note": ""
+      },
+      {
+        "label": "보호도체",
+        "tex": "\\mathrm{PE}:\\ \\text{녹색·노란색 조합}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 44,
+    "cards": [
+      {
+        "label": "TN 계통",
+        "tex": "\\text{전원 접지점 연결}",
+        "note": ""
+      },
+      {
+        "label": "TT 계통",
+        "tex": "\\text{외함 독립 접지}",
+        "note": ""
+      },
+      {
+        "label": "IT 계통",
+        "tex": "\\text{전원 절연 또는 임피던스 접지}",
+        "note": ""
+      },
+      {
+        "label": "잔류전류 보호장치",
+        "tex": "\\mathrm{RCD}:\\ \\Delta I",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 45,
+    "cards": [
+      {
+        "label": "SELV / PELV 일반 기준",
+        "tex": "250\\,\\mathrm{V}\\ ;\\ 0.5\\,\\mathrm{M\\Omega}",
+        "note": "DC 시험전압 ; 최소 절연저항"
+      },
+      {
+        "label": "FELV 및 500 V 이하",
+        "tex": "500\\,\\mathrm{V}\\ ;\\ 1\\,\\mathrm{M\\Omega}",
+        "note": ""
+      },
+      {
+        "label": "500 V 초과 저압",
+        "tex": "1000\\,\\mathrm{V}\\ ;\\ 1\\,\\mathrm{M\\Omega}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 46,
+    "cards": [
+      {
+        "label": "정격전류와 허용전류의 협조",
+        "tex": "I_B\\le I_n\\le I_z",
+        "note": ""
+      },
+      {
+        "label": "규약동작전류 조건",
+        "tex": "I_2\\le1.45I_z",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 47,
+    "cards": [
+      {
+        "label": "단열식 보호도체 단면적",
+        "tex": "S=\\frac{I\\sqrt{t}}{k}",
+        "note": ""
+      },
+      {
+        "label": "상도체 16 mm² 이하",
+        "tex": "S_{\\mathrm{PE}}=S",
+        "note": "같은 재질 일반 표"
+      },
+      {
+        "label": "상도체 16 초과 35 mm² 이하",
+        "tex": "S_{\\mathrm{PE}}=16\\,\\mathrm{mm^2}",
+        "note": ""
+      },
+      {
+        "label": "상도체 35 mm² 초과",
+        "tex": "S_{\\mathrm{PE}}=\\frac{S}{2}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 48,
+    "cards": [
+      {
+        "label": "절연협조의 검토 요소",
+        "tex": "\\text{과전압 · 절연내력 · 보호장치}",
+        "note": ""
+      },
+      {
+        "label": "피뢰기",
+        "tex": "\\text{과전압 제한}",
+        "note": ""
+      },
+      {
+        "label": "차단기",
+        "tex": "\\text{고장전류 차단}",
+        "note": ""
+      },
+      {
+        "label": "단로기",
+        "tex": "\\text{회로 분리}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 49,
+    "cards": [
+      {
+        "label": "철도 귀선",
+        "tex": "\\text{전류가 돌아오는 경로}",
+        "note": ""
+      },
+      {
+        "label": "태양광의 전력변환",
+        "tex": "\\mathrm{DC}\\ \\longrightarrow\\ \\text{인버터}\\ \\longrightarrow\\ \\mathrm{AC}",
+        "note": ""
+      },
+      {
+        "label": "계통 보호",
+        "tex": "\\text{단독운전 방지}",
+        "note": ""
+      }
+    ]
+  },
+  {
+    "id": 50,
+    "cards": [
+      {
+        "label": "충전설비 규정",
+        "tex": "\\text{KEC 241.17.3 · 241.17.5}",
+        "note": ""
+      },
+      {
+        "label": "의료장소 규정",
+        "tex": "\\text{KEC 242.10.3}",
+        "note": "일반 기준 및 예외 원문 확인"
+      }
+    ]
+  }
+]
