@@ -1,7 +1,7 @@
 name: Certificate stability checks
 on:
   push:
-    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','cert/v5.12-deep-textbook','cert/v5.13-inquiry-textbook','cert/v5.14-electromagnetism','main']
+    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','cert/v5.12-deep-textbook','cert/v5.13-inquiry-textbook','cert/v5.14-electromagnetism','cert/v5.15-machines','main']
   pull_request:
     paths:
       - 'cert/**'
@@ -40,7 +40,7 @@ jobs:
         run: node --test cert/sync-regression.test.cjs
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,3 +83,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v513" 54bba9397f90551aee5049aedece070957e0a64e
       - name: Upgrade from deployed v5.13
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v513" CERT_OLD_LABEL=v5.13 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.14 release
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v514" df44957e7e6158ce39b4b8b2600ec10f01daac11
+      - name: Upgrade from deployed v5.14
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v514" CERT_OLD_LABEL=v5.14 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
