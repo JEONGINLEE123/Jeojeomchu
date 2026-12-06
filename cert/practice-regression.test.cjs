@@ -7,8 +7,8 @@ const w={};for(const p of deps)new Function('window',read('cert/'+p))(w);
 const P=w.CERT_PRACTICE_V59,C=w.CERT_CALC_V59,clone=x=>JSON.parse(JSON.stringify(x));
 const answer=f=>f.value.toFixed(f.unit==='ratio'?3:2)+(f.unit==='ratio'||!f.unit?'':' '+f.unit);
 test('stable bank and all original unit IDs, distinct options and shuffled positions',()=>{
- assert.deepEqual(P.counts,{fixed:140,templates:35});assert.equal(P.units.length,54);assert.equal(P.numericUnits.length,24);
- for(const u of P.units)for(let i of (u.course==='elec-practical'?[1,2,3,4]:[1,2])){
+ assert.deepEqual(P.counts,{fixed:216,templates:35});assert.equal(P.units.length,54);assert.equal(P.numericUnits.length,24);
+ for(const u of P.units)for(let i of [1,2,3,4]){
   let positions=new Set();for(let seed=0;seed<40;seed++){let q=P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed:seed*7919});assert.equal(q.uid,u.id);assert.equal(new Set(q.options).size,4);assert.equal(q.options[q.correct],q.answer);positions.add(q.correct)}
   assert.ok(positions.size>1)
  }
@@ -75,7 +75,7 @@ test('course-stage mocks cover each available unit; auto and written scores sepa
  let pairs=[...new Set(P.units.map(u=>u.course+'|'+u.stage))];
  for(let key of pairs){let [course,stage]=key.split('|'),v=P.fresh(),s=start(v,course,stage,'mock',null);assert.equal(new Set(s.tasks.map(t=>P.task(t).uid)).size,P.units.filter(u=>u.course===course&&u.stage===stage).length);
   if(stage==='필기')assert.ok(s.tasks.every(t=>t.kind==='choice'));else assert.ok(s.tasks.every(t=>['calc','text'].includes(t.kind)));
-  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.equal(g.areas.reduce((n,z)=>n+z.total,0),g.total);assert.equal(g.areas.reduce((n,z)=>n+z.correct,0),g.correct);assert.equal(g.areas.reduce((n,z)=>n+z.manual,0),g.manualTotal);let coverage=P.coverage(course,stage);assert.equal(coverage.reduce((n,z)=>n+z.fixed,0),P.units.filter(u=>u.course===course&&u.stage===stage).length*(course==='elec-practical'?4:2));assert.ok(coverage.every(z=>z.name!=='기타 학습 영역'));assert.ok(P.valid(v));
+  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.equal(g.areas.reduce((n,z)=>n+z.total,0),g.total);assert.equal(g.areas.reduce((n,z)=>n+z.correct,0),g.correct);assert.equal(g.areas.reduce((n,z)=>n+z.manual,0),g.manualTotal);let coverage=P.coverage(course,stage);assert.equal(coverage.reduce((n,z)=>n+z.fixed,0),P.units.filter(u=>u.course===course&&u.stage===stage).length*4);assert.ok(coverage.every(z=>z.name!=='기타 학습 영역'));assert.ok(P.valid(v));
   let bad=clone(v);bad.history[0].answers[0].locked=false;assert.equal(P.valid(bad),false)
  }
 });
@@ -165,4 +165,56 @@ test('32 new practical questions retain stable IDs and correct independent answe
  } }
  assert.equal(j,32);
  const old=P.fresh(),s=start(old,'elec-practical','실기','drill','ep01');fill(s);assert.ok(P.finish(old,20000));assert.ok(P.valid(old));
+});
+
+test('v5.21: independent expected answers for all 76 new safety and fire items, shuffled grading',()=>{
+ const expected={
+ sa01:['노출량과 보고율이 함께 변할 수 있기 때문이다','위험요인과 사람의 접촉 가능성을 줄인다'],
+ sa02:['등급 정의 없이는 실제 확률이 두 배라고 할 수 없다','공통원인으로 실패가 서로 의존할 수 있다'],
+ sa03:['20, 0.4','20'],
+ sa04:['기억과 전이 능력의 측정 결과가 다르다','이해·기억의 공백을 발견하고 수정하는 것'],
+ sa05:['24 N·m','작업자별 신체·인지 특성 차이를 놓칠 수 있다'],
+ sa06:['0.44','{A}, {B,C}'],
+ sa07:['9배','실제 운동 정지와 저장에너지의 해소'],
+ sa08:['50 N·m','하중 중심의 위치와 지지 조건'],
+ sa09:['1/2','감시 도체 전류의 장부 불균형'],
+ sa10:['세 배','정상 부하 경로의 과다 부담과 의도하지 않은 고장 경로를 구별한다'],
+ sa11:['3.5 u','실제 노출 경로와 통제 조건을 추가 확인해야 한다'],
+ sa12:['−5','예방은 사고 시작·확대 조건을 제한하고 소화는 연소 지속을 제한한다'],
+ sa13:['내부 모든 위치와 이후 시간의 안전','추가 노출을 피하고 신고 및 전문 구조체계를 이용한다'],
+ sa14:['3','하중 전달 경로와 다른 부재의 부담이 바뀔 수 있기 때문이다'],
+ sa15:['약 73 dB','통제가 유해인자의 발생·전달·도달 중 어느 단계에 작용하는지 알기 위해'],
+ sa16:['시행일·부칙·경과조치와 적용대상','예외의 정확한 대상·조건·범위를 확인한다'],
+ sa17:['위험요인·사고 경로와 대책이 작용하는 지점','잔여 위험과 대책의 한계를 발견한다'],
+ sa18:['관측 범위 안에서 확인되지 않았으며 존재 여부는 미확정이다','물체 사이의 상대 운동과 신체 접근 공간'],
+ sa19:['아니다. 전기와 대기 위험은 별개로 평가해야 한다','관찰과 가능한 위험경로를 구별하고 추가 노출을 방지한다'],
+ sa20:['시간 분리','상부에서 아래쪽으로 이어지는 낙하 경로'],
+ fi01:['화학적 연쇄반응','−2'],
+ fi02:['3 K','복사'],
+ fi03:['실제 적용에는 화재 종류와 추가 위험 및 공식 기준이 필요하다','서로 다른 위험 판단 정보이다'],
+ fi04:['2 Ω','3 A'],
+ fi05:['120 W','200 VA'],
+ fi06:['0','정의된 비동작 기준 상태'],
+ fi07:['2 A','8 W'],
+ fi08:['화재안전성능기준과 화재안전기술기준','시행일·적용대상·부칙 및 경과조치'],
+ fi09:['화재 관련 물리적 현상에 대한 관측 정보','실제 경보 장치의 동작 여부'],
+ fi10:['5 K/min','연기 입자와 빛의 상호작용에 의한 광학 변화'],
+ fi11:['위치 구분과 전기적 신호 경로는 서로 다른 개념이다','서로 다른 관측 상태와 처리 의미를 나타낼 수 있기 때문이다'],
+ fi12:['약 63 dB','사람에게 전달되고 실제로 인지되었는지 여부'],
+ fi13:['3600 C','60 Wh, 48 Wh'],
+ fi14:['두 관측 신호가 불일치한다','서로 다른 단계로 확인해야 한다'],
+ fi15:['3 V','13 V'],
+ fi16:['1.2 Ah','1.5 Ah'],
+ fi17:['장치 사이 관측·처리·명령 등 정보 관계를 표현한다','공통 의존성에 따른 기능 영향'],
+ fi18:['입력·처리·출력 등 해당 장치가 수행하는 역할을 설명한다','개념과 인과 근거를 자기 점검하되 공식 채점표와 구별한다']
+ };
+ let n=0;
+ for(const [uid,answers] of Object.entries(expected))for(let i=0;i<2;i++){
+  const id='q-'+uid+'-'+(i+3);
+  for(const seed of [0,1,79,7919,10000]){
+   const q=P.task({id,kind:'choice',seed});assert.equal(q.answer,answers[i]);assert.equal(q.options[q.correct],answers[i]);assert.equal(new Set(q.options).size,4);assert.equal(P.grade(q,{value:q.correct}).correct,true);assert.equal(P.grade(q,{value:(q.correct+1)%4}).correct,false);
+  }n++;
+ }
+ assert.equal(n,76);
+ for(const u of P.units){assert.equal([1,2,3,4].filter(i=>P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed:1})).length,4)}
 });

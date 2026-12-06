@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.19')&&read('cert/service-worker.js').includes('cert-studio-v519'),'release cache');
+ck(read('cert/index.html').includes('v5.21')&&read('cert/service-worker.js').includes('cert-studio-v521'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -769,4 +769,27 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  }
  ck(sections===64&&terms===96&&thoughts===32&&examples===16,'practical depth totals');
  console.log('PASS '+count+' assertions; v5.19 practical depth');
+}
+
+// v5.21: every existing cross-course unit has substantive reading, terms, examples and reasoning.
+{
+ const w4={};for(const p of ['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'])new Function('window',read('cert/'+p))(w4);
+ const view=w4.CERT_PRACTICAL_VIEW,groups=[w4.CERT_PRACTICAL_TEACHER,w4.CERT_SAFETY_TEACHER,w4.CERT_FIRE_TEACHER];
+ ck(groups.map(g=>Object.keys(g.units).length).join(',')==='16,20,18','54 original unit IDs retained');
+ let sections=0,terms=0,thoughts=0,examples=0;
+ for(const g of groups)for(const [id,u] of Object.entries(g.units)){
+  const before=JSON.stringify(u),deep=u.sections.filter(s=>s.title.startsWith('심층 탐구 — ')),ex=u.examples.filter(e=>e.title.startsWith('심층 종합 예제 — '));
+  ck(deep.length===4&&deep.every(s=>s.paragraphs.length===2&&s.paragraphs.every(p=>p.length>=90)),'four detailed sections '+id);
+  ck(u.deepTerms.length===6&&u.deepTerms.every(([t,d])=>t.length>0&&d.length>=15),'six definitions '+id);
+  ck(u.deepThoughts.length===2&&u.deepThoughts.every(([k,q,a,r])=>k&&q.length>10&&a.length>25&&r.length>10),'two reasoned tasks '+id);
+  ck(ex.length===1&&ex[0].steps.length>=3,'worked example '+id);
+  for(const mode of ['read','reference','help']){const h=view.lesson({id},mode);ck(h.includes('practical-glossary')&&h.includes('심층 종합 예제'),'visible textbook '+id+mode);ck(h.includes('practical-inquiry')===(mode!=='help'),'appropriate reasoning visibility '+id+mode);}
+  const result=view.searchCourses([{id:g.courseId,units:[{id,concept:'baseline'}]}]);
+  ck(result[0].units[0].concept.includes(u.deepTerms[0][1])&&result[0].units[0].concept.includes(u.deepThoughts[0][3]),'indexed expansion '+id);
+  ck(JSON.stringify(u)===before,'read-only unit '+id);
+  sections+=deep.length;terms+=u.deepTerms.length;thoughts+=u.deepThoughts.length;examples+=ex.length;
+ }
+ ck(sections===216&&terms===324&&thoughts===108&&examples===54,'54 deep unit totals');
+ ck(Object.keys(boot(seed).inquiryData).length===51,'51 electrical theory inquiry units retained');
+ console.log('PASS '+count+' assertions; v5.21 all 105 curriculum units');
 }
