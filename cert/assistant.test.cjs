@@ -20,7 +20,7 @@ for(let d=1;d<=2;d++){let steps=fresh.makeSteps(d);seed.guides[d]={day:d,curricu
 seed.mastery=Object.fromEntries(Array.from({length:7},(_,i)=>[i,{pct:100,at:ts,attempt:1}]));
 seed.pastOffline={version:1,results:{},drafts:{}};ck(fresh.validState(seed),'valid day2 fixture');
 let e=boot(seed);ck(e.api.state().done.length===2&&!e.api.status().blocked,'preserve completion');e.api.open('pastDay',1);ck(e.tab()==='past'&&e.pastDay()===1,'open exact practice');ck(e.api.state().done.length===2,'no reset in practice');e.api.open('assistant');ck(e.tab()==='past'&&e.pastDay()===1,'pending past practice');
-const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js'])new Function('window',read(p))(w);
+const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/written-v57.js'])new Function('window',read(p))(w);
 const source=read('cert/app.js');new Function(source);new Function(read('cert/service-worker.js'));
 const cut=source.indexOf("$('theme').addEventListener('click',setTheme);");ck(cut>0,'test hook');
 const ls=storage(),api=new Function('window','localStorage','document','location','navigator','Date',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {assistantAction,assistantEvidence,assistantTrend,todayPage,scheduledUnits,goalPriority,recordsPage,actualStudyBands,getState:()=>state,elecSummary,electricWeaknesses,internalExamEvidence,administrativeTasks,availableOn,studyBands,icsText,target,stateValid,knowledgeRows,knowledgeDiagnosis,knowledgeRecommendation,knowledgePage,knowledgeReferencePage,electricReviewTasks,unifiedReviews,adaptiveLearningPanel,finishUnit,textbookUnits,currentTextbookUnit,textbookPanel,focus:cid=>{knowledgeFocus=cid;knowledgeQuery=String()},query:q=>{knowledgeQuery=q;knowledgeFocus=null},courseRef:id=>{knowledgeCourseRef=id}};')(w,ls,{getElementById:()=>null},{},{},FixedDate);
@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.6')&&read('cert/service-worker.js').includes('cert-studio-v56'),'release cache');
+ck(read('cert/index.html').includes('v5.7')&&read('cert/service-worker.js').includes('cert-studio-v57'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -367,4 +367,105 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(api.todayPage().includes('기초부터 배우는 상세 교재'),'textbook accessible from assistant home');
  for(let p of ['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'])ck(['a','b','c','d'].every(x=>read(p).includes('/cert/teacher-v56-'+x+'.js')),'all detailed textbook assets included: '+p);
  console.log('PASS '+count+' total assertions; '+authored.length+' detailed chapters, '+chars+' new explanation chars vs '+oldChars+' original, '+sections+' sections, '+checks+' self-check questions');
+}
+
+// v5.7 independent expected answers and real lesson workflow.
+{
+ const W=w.CERT_WRITTEN,clone=x=>JSON.parse(JSON.stringify(x)),all=w.CERT_COURSES.flatMap(c=>c.units);
+ ck(all.length===54&&all.every(u=>W.rule(u.id))&&Object.keys(W.numeric).length===19&&Object.keys(W.rubric).length===35,'every original written exercise has a rule');
+ const cases={
+ ep01:{power:'2200 W',current:'2200/(220×1) A'},
+ ep03:{demand:'150*0.7 kW',capacity:'105/0.75 kVA'},
+ ep04:{capacity:'150000 VA',current:'150000/(1.732*600) A'},
+ ep05:{loss:'200+300 W',input:'9000+500 W',efficiency:'94.74%'},
+ ep07:{pu:'0.04',fault:'5 kA'},
+ ep09:{first:'충족',limit:'43.5 A',second:'불충족'},
+ ep10:{drop:'3 V',rate:'1.36%'},
+ ep12:{root:'√0.36',area:'10 mm²'},
+ ep13:{flux:'7200 lm',count:'4개'},
+ ep15:{input:'15 kW',current:'28.9 A'},
+ ep16:{hours:'60 h',energy:'300 kWh'},
+ sa03:{frequency:'5×10⁶/1000000',severity:'400×10³/1000000'},
+ sa06:{neither:'(1−0.1)*(1−0.4)',or:'46%'},
+ fi04:{branch1:'2 A',branch2:'4 A',total:'6000 mA'},
+ fi05:{power:'60 W',energy:'0.03 kWh'},
+ fi07:{drop:'1400 mV',load:'22.6 V'},
+ fi13:{standby:'3 A·h',alarm:'1 Ah',total:'4000 mAh'},
+ fi15:{drop:'1.2 V',load:'22.8 V'},
+ fi16:{alarm:'20분',theory:'3.6 Ah',capacity:'4.32 Ah'}
+ };
+ for(const [uid,values] of Object.entries(cases)){
+  const grade=W.grade(uid,values);
+  ck(grade.pass&&grade.correct===grade.total,'independent numeric example '+uid+': '+JSON.stringify(grade));
+  for(const f of W.numeric[uid]){
+   ck(!W.grade(uid,{...values,[f.key]:''}).pass,'missing checkpoint cannot pass '+uid+'/'+f.key);
+   let wrong=f.unit==='choice'?(f.value==='충족'?'불충족':'충족'):'9999999999'+(f.unit==='prob'?'':f.unit);
+   ck(!W.grade(uid,{...values,[f.key]:wrong}).pass,'wrong checkpoint cannot pass '+uid+'/'+f.key);
+  }
+ }
+ ck(W.grade('ep01',{power:'2.2 kW',current:'0.01 kA'}).pass,'equivalent units recognized');
+ ck(W.grade('ep01',{power:'2200 W',current:'10'}).rows[1].status==='unit','missing unit detected');
+ ck(!W.grade('ep01',{power:'2200 W',current:'10 V'}).pass,'dimension mismatch rejected');
+ ck(!W.grade('ep01',{power:'2200 W',current:'10 mA'}).pass,'wrong prefix rejected');
+ ck(!W.grade('ep07',{pu:'0.4',fault:'5000 A'}).pass,'wrong percent conversion rejected');
+ ck(!W.grade('ep13',{flux:'7200 lm',count:'4.001개'}).pass,'noninteger count rejected');
+ ck(!W.grade('ep10',{drop:'3 V',rate:'1.4%'}).pass,'precision');
+ ck(W.grade('fi16',{alarm:'1/3 h',theory:'3.6 Ah',capacity:'4.32 Ah'}).pass,'fractional hour accepted');
+ for(const [s,value] of [['10⁶',1e6],['3×10⁻³',.003],['sqrt(4)+2^3',10],['√(9+16)',5],['1,000.5',1000.5],['-2^2',-4],['½',.5]])ck(W.readArithmetic(s)!==null&&Math.abs(W.readArithmetic(s)-value)<1e-10,'safe arithmetic '+s);
+ for(const bad of ['2 2','1,00','1/0','sqrt(-1)','2^13','2^3^2','alert(1)','globalThis','1e100','2;1','()','<script>','9'.repeat(180),'('.repeat(25)+'1'+')'.repeat(25)])ck(W.readArithmetic(bad)===null,'invalid expression rejected '+bad.slice(0,24));
+ for(const [id,rows] of Object.entries(W.rubric))ck(rows.length>=2&&rows.every(r=>r.label&&r.groups.length&&r.groups.every(g=>g.length))&&W.scan(id,'').every(r=>!r.related),'per-item manual rubric '+id);
+ ck(W.scan('ep02','CT는 전류를, VT는 전압을 변성한다. 차단기는 고장전류를 차단한다.').every(r=>r.related),'useful concept phrase indications');
+ ck(W.scan('ep02','CT는 전류를 변성하지 않는다. VT는 전압을 변성하지 않는다. 차단기는 차단하지 않는다.').every(r=>r.related),'keyword presence is not semantic correctness');
+ function shell(seed=null,withWritten=true,failSave=false){
+  const store=storage(),nodes=new Map();
+  if(seed)store.setItem('cert-studio-v1',JSON.stringify(seed));
+  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',hidden:false,style:{},classList:{toggle(){}},addEventListener(){}});return nodes.get(id)};
+  const win={...w,scrollTo(){},addEventListener(){}};
+  if(!withWritten)delete win.CERT_WRITTEN;
+  const doc={getElementById:el,documentElement:el('html')};
+  let isFail=failSave;
+  let local={...store,setItem(k,v){if(isFail&&k==='cert-studio-v1')throw Error('test quota');store.setItem(k,v)}};
+  const api=new Function('window','localStorage','document','location','navigator','Date',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,saveDraft,submitWritten,revealWritten,setRubricCheck,finishUnit,writtenPage,writtenRecordPanel,stateValid,getState:()=>state,blocked:()=>blocked,lessonPage,writtenMode};')(win,local,doc,{origin:'https://jeojeomchu.xyz'},{},FixedDate);
+  return {...api,nodes,store,fail:v=>{isFail=v}}
+ }
+ function toWrite(b,uid){
+  b.startUnit(uid);let u=all.find(u=>u.id===uid);
+  if(b.getState().session.phase==='read')b.beginQuiz();
+  for(let q of u.quiz){b.selectAnswer(q.a);b.submitAnswer();b.nextQuestion()}
+  ck(b.getState().session.phase==='write','real quiz progression '+uid);
+ }
+ let b=shell();toWrite(b,'ep01');
+ ck(b.lessonPage().includes('답안 제출 · 자동 채점')&&!b.lessonPage().includes('모형 답안'),'numeric answer before feedback');
+ b.setWrittenField('power','2200 W');b.setWrittenField('current','10 A');
+ let draft=clone(b.getState());ck(b.stateValid(draft),'structured draft backup validates');
+ b=shell(draft);ck(b.getState().session.writtenFields.current==='10 A'&&!b.blocked(),'typed numerical answers resume');
+ b.submitWritten();let submitted=clone(b.getState());
+ ck(submitted.session.writeRevealed&&submitted.session.writtenAssessment.mode==='auto'&&b.lessonPage().includes('자동 채점 결과'),'actual submitted assessment displayed');
+ b.setWrittenField('current','999 A');b.saveDraft('999 A');ck(b.getState().session.writtenFields.current==='10 A','answers frozen after reveal');
+ b=shell(submitted);ck(b.lessonPage().includes('자동 채점 결과')&&b.stateValid(b.getState()),'graded feedback survives reload');
+ b.finishUnit();let done=b.getState(),log=done.learningLog.at(-1);
+ ck(done.units.ep01.mastered&&done.units.ep01.gradeMethod==='auto-checkpoints'&&log.selfPass===null&&log.pass,'correct numeric checkpoints and quiz pass without self grading');
+ ck(done.units.ep01.writtenDraft.includes('10 A')&&b.writtenRecordPanel().includes('1회')&&b.stateValid(done),'actual attempt recorded and backed up');
+ let forged=clone(done);forged.units.ep01.writtenAssessment.inputs.current='99 A';ck(!b.stateValid(forged),'edited recorded answer inconsistent with grade rejected');
+ b=shell();toWrite(b,'ep01');b.setWrittenField('power','2200 W');b.setWrittenField('current','10 mA');b.submitWritten();
+ ck(b.lessonPage().includes('수치 재확인'),'incorrect feedback explains actual item');
+ b.finishUnit(true);ck(!b.getState().units.ep01.mastered&&!b.getState().units.ep01.written,'manual true cannot override wrong automatic result');
+ b=shell();toWrite(b,'ep01');b.setWrittenField('power','2200 W');b.submitWritten();
+ ck(!b.getState().session.writeRevealed,'missing answer waits for user submission');
+ b.submitWritten(true);b.finishUnit();ck(!b.getState().units.ep01.mastered,'skip is recorded without pass');
+ b=shell();toWrite(b,'ep02');b.saveDraft('CT는 전류를 변성하고 VT는 전압을 변성한다. 차단기는 전류를 차단한다.');b.submitWritten();
+ ck(b.getState().session.writtenAssessment.mode==='rubric'&&b.getState().session.rubricChecks.length===0&&b.lessonPage().includes('의미가 맞거나 조건이 충족되었다는 뜻은 아닙니다'),'rubric no automatic semantic pass');
+ b.finishUnit(true);ck(!b.getState().units.ep02.mastered,'unchecked rubric cannot pass');
+ b=shell();toWrite(b,'ep02');b.saveDraft('CT 전류 변성, VT 전압 변성, 차단기 정격 내 전류 차단.');b.submitWritten();b.setRubricCheck(0,true);
+ let partial=clone(b.getState());b=shell(partial);ck(b.getState().session.rubricChecks.join(',')==='0','rubric selections resume');
+ b.setRubricCheck(1,true);b.setRubricCheck(2,true);b.finishUnit(true);
+ ck(b.getState().units.ep02.mastered&&b.getState().units.ep02.gradeMethod==='rubric-self'&&b.getState().learningLog.at(-1).selfPass===true,'explicit rubric self-check recorded separately');
+ b=shell();toWrite(b,'ep01');let old=clone(b.getState());delete old.session.writtenMode;old.session.draft='I=2200/220=10 A';
+ b=shell(old);ck(b.lessonPage().includes('이전 버전에서 작성하던 답안')&&b.getState().session.draft===old.session.draft,'legacy unfinished text restored');
+ b.revealWritten();b.finishUnit(true);ck(b.getState().units.ep01.gradeMethod==='legacy-self'&&!b.getState().units.ep01.writtenAssessment,'legacy self grading not relabelled as automated');
+ b=shell(draft,false);ck(!b.blocked()&&b.lessonPage().includes('채점 모듈이 아직 로드되지 않았습니다.')&&b.getState().session.writtenFields.current==='10 A','missing module preserves structured draft, no silent fallback');
+ b=shell();toWrite(b,'ep01');b.setWrittenField('power','2200 W');b.setWrittenField('current','10 A');b.fail(true);b.submitWritten();ck(!b.getState().session.writeRevealed&&b.getState().session.writtenFields.current==='10 A','failed save retains draft without revealing answers');
+ b.fail(false);b.submitWritten();b.fail(true);b.finishUnit();ck(b.getState().session?.writtenAssessment&&b.getState().units.ep01===undefined,'failed final save rolls back completion');
+ ck(read('cert/index.html').includes('/cert/written-v57.js')&&read('cert/service-worker.js').includes('/cert/written-v57.js'),'offline grader cache and entrypoint');
+ console.log('PASS '+count+' total assertions; 19 numeric/decision items, 35 rubric items and persisted grading flows');
 }
