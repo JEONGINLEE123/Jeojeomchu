@@ -8,7 +8,7 @@ const units={
  'A':{A:1,mA:.001,kA:1000},'V':{V:1,mV:.001,kV:1000},'W':{W:1,kW:1000,MW:1000000},
  'kW':{W:.001,kW:1,MW:1000},'kVA':{VA:.001,kVA:1,MVA:1000},'VA':{VA:1,kVA:1000,MVA:1000000},
  '%':{'%':1},'mm²':{mm2:1,cm2:100,m2:1000000},'개':{'개':1,'대':1,'등':1},
- 'kWh':{Wh:.001,kWh:1,MWh:1000},'Wh':{Wh:1,kWh:1000,mWh:.001},
+ 'lm':{lm:1,klm:1000},'kWh':{Wh:.001,kWh:1,MWh:1000},'Wh':{Wh:1,kWh:1000,mWh:.001},
  'Ah':{Ah:1,mAh:.001,kAh:1000,'A·h':1,'A*h':1},'h':{h:1,'시간':1,min:1/60,'분':1,s:1/3600,'초':1},
  '':{'':1},'prob':{'':1,'%':.01}
 };
@@ -19,11 +19,11 @@ const numeric={
  ep03:[field('demand','최대 유효전력',105,'kW','150×0.70=105 kW'),field('capacity','요구 피상전력',140,'kVA','S=P/PF=105/0.75=140 kVA')],
  ep04:[field('capacity','VA로 환산한 정격용량',150000,'VA','150 kVA=150000 VA'),field('current','정격 선전류',150000/(1.732*600),'A','I=S/(√3 VL)=150000/(1.732×600)≈144.34 A',.06)],
  ep05:[field('loss','총손실',500,'W','철손 200 W + 동손 300 W=500 W'),field('input','입력전력',9500,'W','출력 9000 W + 손실 500 W=9500 W'),field('efficiency','효율',9000/9500*100,'%','η=출력/입력×100≈94.74%',.055)],
- ep07:[field('pu','%Z를 소수로 환산',.04,'','4% = 0.04'),field('fault','단락전류',5000,'A','Isc=200/0.04=5000 A=5 kA')],
+ ep07:[field('pu','%Z를 소수로 환산',.04,'','4% = 0.04',.00005001),field('fault','단락전류',5000,'A','Isc=200/0.04=5000 A=5 kA')],
  ep09:[choice('first','IB≤In≤Iz 조건','충족','24≤25≤30이므로 첫 조건 충족'),field('limit','두 번째 조건의 I2 상한',43.5,'A','1.45×Iz=1.45×30=43.5 A'),choice('second','I2≤1.45 Iz 조건','불충족','45 A>43.5 A이므로 두 번째 조건 불충족')],
  ep10:[field('drop','전압강하',3,'V','ΔV=2IR=2×15×0.1=3 V'),field('rate','전압강하율',3/220*100,'%','3/220×100≈1.36%',.015)],
  ep12:[field('root','√t의 수치',.6,'','√0.36=0.6 (이 칸은 수치만)'),field('area','단열식 계산 단면적',10,'mm²','S=I√t/k=1500×0.6/90=10 mm². 실제 규격 선정은 별도')],
- ep13:[field('flux','필요 유효광속',7200,'','200×36=7200 (lm에 해당하는 수치만 입력)'),field('count','최소 등기구 개수',4,'개','N=200×36/(3000×0.8×0.75)=4개')],
+ ep13:[field('flux','작업면에 필요한 광속',7200,'lm','200 lx×36 m²=7200 lm'),field('count','최소 등기구 개수',4,'개','N=200×36/(3000×0.8×0.75)=4개',0)],
  ep15:[field('input','입력 유효전력',15000,'W','12000/0.8=15000 W'),field('current','입력 선전류',15000/(Math.sqrt(3)*400*.75),'A','I=15000/(√3×400×0.75)≈28.87 A',.055)],
  ep16:[field('hours','전체 사용시간',60,'h','3 h×20일=60 h'),field('energy','전력량',300,'kWh','E=5 kW×60 h=300 kWh')],
  sa03:[field('frequency','도수율',5,'','5×10⁶/1000000=5'),field('severity','강도율',.4,'','400×10³/1000000=0.4')],
@@ -75,9 +75,11 @@ const rubric={
  fi17:[criterion('감지기의 화재 징후 입력','감지기&감지|검출|신호'),criterion('수신기의 신호 수신·판단·표시','수신기&수신|판단|표시'),criterion('경보 출력 동작','경보&출력|작동|전달')],
  fi18:[criterion('감지기: 징후 검출·입력','감지기&검출|감지|입력'),criterion('수신기: 수신·표시·제어','수신기&수신|표시|제어'),criterion('경보의 목적: 위험 전달 및 대응·피난','경보&위험|피난|대응|알림')]
 };
-function norm(s){return String(s??'').normalize('NFKC').replace(/[−–—]/g,'-').replace(/[×·]/g,'*').replace(/÷/g,'/').replace(/\u03bc/g,'u').trim()}
+function norm(s){return String(s??'').normalize('NFKC').replace(/[−–—]/g,'-').replace(/[×·]/g,'*').replace(/[÷⁄]/g,'/').replace(/\u03bc/g,'u').trim()}
 function readArithmetic(raw){
- let s=norm(raw).replace(/\s+/g,'').replace(/π/g,'pi').replace(/√(?=\()/g,'sqrt').replace(/√(\d+(?:\.\d+)?)/g,'sqrt($1)');
+ let pre=String(raw??'').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+/g,x=>'^'+[...x].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺'.includes(c)?'0123456789-+'['⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺'.indexOf(c)]:c).join(''));
+ if(/[\d.]\s+[\d.]/.test(pre))return null;
+ let s=norm(pre).replace(/\s+/g,'').replace(/π/g,'pi').replace(/√(?=\()/g,'sqrt').replace(/√(\d+(?:\.\d+)?)/g,'sqrt($1)');
  if(!s||s.length>160)return null;
  // Only properly grouped thousands separators are accepted.
  s=s.replace(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,])/g,v=>v.replace(/,/g,''));
@@ -100,20 +102,21 @@ function readArithmetic(raw){
  try{let x=sum();return p===s.length?finite(x):null}catch{return null}
 }
 function parseField(f,raw){
- const s=norm(raw);if(!s)return {status:'missing'};
+ const s=norm(raw);if(!s)return {status:'missing'};if(String(raw).length>180)return {status:'format'};
  if(f.unit==='choice')return {status:f.options.includes(s)?(s===f.value?'correct':'incorrect'):'format'};
  let group=units[f.unit];if(!group)return {status:'format'};
  let rest=s,scale=1,unit='';
+ const original=String(raw).trim();
  const aliases=Object.keys(group).filter(Boolean).sort((a,b)=>b.length-a.length);
- for(let u of aliases){let n=norm(u).replace(/\s+/g,'');if(s.endsWith(n)){unit=u;rest=s.slice(0,-n.length).trim();scale=group[u];break}}
+ for(let u of aliases){let n=norm(u).replace(/\s+/g,'');if(s.endsWith(n)){unit=u;rest=original;let suffix=0;while(suffix<original.length&&norm(original.slice(original.length-suffix-1)).length<=n.length){suffix++;if(norm(original.slice(original.length-suffix))===n){rest=original.slice(0,-suffix).trim();break}}scale=group[u];break}}
  // Units may be attached or spaced. Do not mistake a suffix of an unrelated unit for a valid value.
  if(!unit&&!Object.hasOwn(group,'')){
-  let value=readArithmetic(rest);
+  let value=readArithmetic(original);
   return {status:value===null?'unit-or-format':'unit',value};
  }
- let value=readArithmetic(rest);
+ let value=readArithmetic(unit?rest:original);
  if(value===null)return {status:'format'};
- let actual=value*scale,tol=f.tol*Math.max(1,Math.abs(f.value))<1e-9?1e-9:f.tol;
+ let actual=value*scale,tol=f.tol;
  return {status:Math.abs(actual-f.value)<=tol?'correct':'incorrect',value:actual,unit};
 }
 const normalizeWords=s=>String(s??'').normalize('NFKC').toLowerCase().replace(/[\s.,:;()·\-_/]/g,'');
