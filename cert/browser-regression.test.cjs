@@ -6,7 +6,16 @@ const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_V57_ROOT,delay=ms=>new
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
-async function controlled(page,base){await page.goto(base+'/cert/');await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.active,null,{timeout:30000});await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:30000})}
+async function controlled(page,base){
+ const context=page.context();await page.goto(base+'/cert/');
+ await page.waitForFunction(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state==='activated',null,{timeout:30000});
+ console.log('first-install',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
+ // v5.8 deliberately does not claim an already open uncontrolled client.
+ // Test the documented first-install procedure: close it and navigate in a fresh client.
+ await page.close();page=await context.newPage();await page.goto(base+'/cert/');
+ console.log('fresh-client',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:15000});return page
+}
 async function numericDraft(page){
  await page.evaluate(()=>{startUnit('ep01');if(state.session.phase==='read')beginQuiz();for(const q of unitById.get('ep01').quiz){selectAnswer(q.a);submitAnswer();nextQuestion()}});
  await page.locator('#wf-power').fill('2200 W');await page.locator('#wf-current').fill('10 A');
@@ -18,7 +27,7 @@ async function electricFixture(page){await page.evaluate(()=>openElectric('resum
 }
 for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' real browser: release update, offline reload, day 2 and written grading',{timeout:150000},async()=>{
  const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
- try{server=await launch(OLD||ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();await controlled(page,base);
+ try{server=await launch(OLD||ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
  await electricFixture(page);await numericDraft(page);let raw=await page.evaluate(()=>localStorage.getItem('cert-studio-v1'));
  if(OLD){
   assert.match(await page.locator('header').innerText(),/v5\.7/);await stop(server);server=await launch(ROOT,port);
@@ -53,7 +62,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  try{
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
-  await controlled(page,base);await electricFixture(page);await numericDraft(page);
+  page=await controlled(page,base);await electricFixture(page);await numericDraft(page);
   const baseline=await page.evaluate(async()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await (await caches.open('cert-studio-v58-20261206')).match('/cert/')}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
