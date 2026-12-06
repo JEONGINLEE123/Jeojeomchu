@@ -20,7 +20,7 @@ for(let d=1;d<=2;d++){let steps=fresh.makeSteps(d);seed.guides[d]={day:d,curricu
 seed.mastery=Object.fromEntries(Array.from({length:7},(_,i)=>[i,{pct:100,at:ts,attempt:1}]));
 seed.pastOffline={version:1,results:{},drafts:{}};ck(fresh.validState(seed),'valid day2 fixture');
 let e=boot(seed);ck(e.api.state().done.length===2&&!e.api.status().blocked,'preserve completion');e.api.open('pastDay',1);ck(e.tab()==='past'&&e.pastDay()===1,'open exact practice');ck(e.api.state().done.length===2,'no reset in practice');e.api.open('assistant');ck(e.tab()==='past'&&e.pastDay()===1,'pending past practice');
-const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/written-v57.js'])new Function('window',read(p))(w);
+const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/written-v57.js','cert/teacher-practical-v58.js','cert/teacher-safety-v58.js','cert/teacher-fire-v58.js','cert/textbook-view-v58.js'])new Function('window',read(p))(w);
 const source=read('cert/app.js');new Function(source);new Function(read('cert/service-worker.js'));
 const cut=source.indexOf("$('theme').addEventListener('click',setTheme);");ck(cut>0,'test hook');
 const ls=storage(),api=new Function('window','localStorage','document','location','navigator','Date',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {assistantAction,assistantEvidence,assistantTrend,todayPage,scheduledUnits,goalPriority,recordsPage,actualStudyBands,getState:()=>state,elecSummary,electricWeaknesses,internalExamEvidence,administrativeTasks,availableOn,studyBands,icsText,target,stateValid,knowledgeRows,knowledgeDiagnosis,knowledgeRecommendation,knowledgePage,knowledgeReferencePage,electricReviewTasks,unifiedReviews,adaptiveLearningPanel,finishUnit,textbookUnits,currentTextbookUnit,textbookPanel,focus:cid=>{knowledgeFocus=cid;knowledgeQuery=String()},query:q=>{knowledgeQuery=q;knowledgeFocus=null},courseRef:id=>{knowledgeCourseRef=id}};')(w,ls,{getElementById:()=>null},{},{},FixedDate);
@@ -434,6 +434,21 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
   for(let q of u.quiz){b.selectAnswer(q.a);b.submitAnswer();b.nextQuestion()}
   ck(b.getState().session.phase==='write','real quiz progression '+uid);
  }
+ let textbook=shell();textbook.startUnit('ep01');
+ ck(textbook.lessonPage().includes('3상 전력 공식의 완전한 유도'),'practical detailed lesson visible');
+ let beforeTextbook=JSON.stringify(textbook.getState()),beforeStorage=textbook.store.getItem('cert-studio-v1');
+ ck(textbook.lessonPage().includes('자체 이해 확인 · 진도 미반영')&&JSON.stringify(textbook.getState())===beforeTextbook&&textbook.store.getItem('cert-studio-v1')===beforeStorage,'read and self-check markup never writes progress');
+ textbook.beginQuiz();ck(!textbook.lessonPage().includes('선택지별 풀이'),'objective feedback hidden before submission');
+ textbook.selectAnswer(1);textbook.submitAnswer();ck(textbook.lessonPage().includes('선택지별 풀이'),'objective feedback shown after submission');
+ textbook.nextQuestion();textbook.selectAnswer(2);textbook.submitAnswer();textbook.nextQuestion();
+ ck(!textbook.lessonPage().includes('필답형 단계별 풀이'),'written solution hidden before submission');
+ textbook.setWrittenField('power','2200 W');textbook.setWrittenField('current','10 A');textbook.submitWritten();
+ ck(textbook.lessonPage().includes('필답형 단계별 풀이'),'written solution shown only after submission');
+ let detailedSaved=clone(textbook.getState());textbook=shell(detailedSaved);ck(textbook.lessonPage().includes('필답형 단계별 풀이')&&JSON.stringify(textbook.getState())===JSON.stringify(detailedSaved),'submitted answer resumes with explanation');
+ textbook.finishUnit();ck(textbook.getState().units.ep01.mastered,'unchanged automatic grading after detailed lesson');
+ ck(['cert/index.html','cert/service-worker.js'].every(p=>['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'].every(n=>read(p).includes('/cert/'+n))),'all textbook assets installed');
+ for(const id of ['sa01','sa03','fi04','fi16']){let t=shell();t.startUnit(id);ck(t.lessonPage().includes('상세 기초 교재')&&t.lessonPage().includes('진도 미반영'),'new lesson '+id);t.beginQuiz();ck(!t.lessonPage().includes('선택지별 풀이'),'no solution before submit '+id);}
+
  let b=shell();toWrite(b,'ep01');
  ck(b.lessonPage().includes('답안 제출 · 자동 채점')&&!b.lessonPage().includes('모형 답안'),'numeric answer before feedback');
  b.setWrittenField('power','2200 W');b.setWrittenField('current','10 A');
