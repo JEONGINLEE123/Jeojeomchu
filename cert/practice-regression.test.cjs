@@ -99,7 +99,7 @@ function boot(seed=null,withPractice=true){
  const local={getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){if(fail&&k==='cert-studio-v1')throw Error('injected quota');map.set(k,v)},removeItem:k=>map.delete(k)};
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',hidden:false,style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});return nodes.get(id)};
  const win={...w,addEventListener(){},scrollTo(){},matchMedia:()=>({matches:false})};if(!withPractice)delete win.CERT_PRACTICE_V59;
- const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
+ const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
  return {...api,local,advance:ms=>{clock+=ms},fail:v=>{fail=v}}
 }
 test('real app: pending original written answer remains, practice autosave/restart, no mastery changes, rollback',()=>{
@@ -122,4 +122,33 @@ test('real app: timed practical mock hides solutions, expires offline and retain
 });
 test('cache entrypoints contain the same release and all three modules',()=>{
  for(const p of ['cert/index.html','cert/service-worker.js'])for(const name of ['practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js'])assert.ok(read(p).includes('/cert/'+name),p+' '+name);
+});
+
+test('dashboard stage progress is derived from stored mastery, not official passes or recent-course selection',()=>{
+ const d='2026-12-06',record=(mastered)=>({mastered,attempts:1,firstDate:d,lastDate:d,due:d,reviews:[],correct:mastered?2:1});
+ let b=boot(),seed=clone(b.state());
+ seed.units={ep01:record(true),ep02:record(false),sa01:record(true),sa02:record(true),sa17:record(true),fi01:record(true)};
+ b=boot(seed);assert.ok(b.stateValid(b.state()));const raw=b.local.getItem('cert-studio-v1');
+ const html=b.qualificationOverview();
+ assert.equal((html.match(/class="dash-track"/g)||[]).length,6);
+ assert.deepEqual([b.dashStage('elec','실기').done,b.dashStage('elec','실기').total],[1,16]);
+ assert.deepEqual([b.dashStage('safety','필기').done,b.dashStage('safety','필기').total],[2,16]);
+ assert.deepEqual([b.dashStage('safety','실기').done,b.dashStage('safety','실기').total],[1,4]);
+ assert.deepEqual([b.dashStage('fire','필기').done,b.dashStage('fire','필기').total],[1,14]);
+ assert.deepEqual([b.dashStage('fire','실기').done,b.dashStage('fire','실기').total],[0,4]);
+ assert.equal(b.dashStage('elec','필기').total,51);
+ assert.match(html,/전기산업기사/);assert.match(html,/산업안전산업기사/);assert.match(html,/소방설비산업기사/);
+ assert.ok(b.todayPage().indexOf('내 자격증')<b.todayPage().indexOf('비서가 추천하는 지금 할 일'));
+ assert.match(b.studyPage(),/장기 취득 목표/);assert.equal(b.local.getItem('cert-studio-v1'),raw)
+});
+test('stage navigation and distinct practice destinations are read-only and preserve pending original session',()=>{
+ let b=boot();b.startUnit('ep01');b.beginQuiz();let seed=clone(b.state()),raw=b.local.getItem('cert-studio-v1');
+ b.openCourse('safety-core','실기');let h=b.coursePage();assert.match(h,/class="course-stage-list" data-stage="실기"/);assert.doesNotMatch(h,/class="course-stage-list" data-stage="필기"/);assert.equal((h.match(/class="unit-row /g)||[]).length,4);
+ b.openCourse('safety-core','필기');h=b.coursePage();assert.equal((h.match(/class="unit-row /g)||[]).length,16);assert.doesNotMatch(h,/class="course-stage-list" data-stage="실기"/);
+ b.openCourse('fire-core','실기');assert.equal((b.coursePage().match(/class="unit-row /g)||[]).length,4);
+ b.openCourse('fire-core');assert.equal((b.coursePage().match(/class="unit-row /g)||[]).length,18);
+ b.openPracticeHub('safety-core','drill');h=b.practiceHubPage();assert.match(h,/<h1>문제 풀이<\/h1>/);assert.match(h,/혼합 적용 문제 5개 이내/);assert.doesNotMatch(h,/시간제한 자체 소형 모의시험/);
+ b.openPracticeHub('safety-core','mock');h=b.practiceHubPage();assert.match(h,/<h1>모의시험<\/h1>/);assert.match(h,/시간제한 자체 소형 모의시험/);assert.doesNotMatch(h,/혼합 적용 문제 5개 이내/);
+ assert.match(b.libraryPage(),/교재와 개념 검색/);assert.match(b.reviewsPage(),/기억 복습/);
+ assert.deepEqual(b.state(),seed);assert.equal(b.local.getItem('cert-studio-v1'),raw)
 });
