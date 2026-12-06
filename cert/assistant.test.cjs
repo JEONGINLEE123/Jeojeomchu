@@ -192,6 +192,136 @@ ck(['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-w
 let numericalWeak=JSON.parse(JSON.stringify(seed));for(let q of fresh.past.filter(q=>q.day<=2))numericalWeak.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};
 for(let id of w.CERT_ELECTRIC.units[0].scope.filter(id=>w.CERT_ELECTRIC.units.filter(u=>u.scope.includes(id)).length===1).slice(0,2))numericalWeak.records[id]={first:false,attempts:1,correct:0,last:false,conf:0,streak:0,due:ts,error:'계산'};
 ls.setItem('electric30-v1',JSON.stringify(numericalWeak));ck(api.assistantAction(date).mode==='knowledgeRepair'&&api.assistantAction(date).id.cid===0,'direct numerical error routes to generated practice');
-console.log('PASS '+count+' assertions; '+numericalSamples+' independent equation samples');
+console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent equation samples');
 }
 
+
+// v5.5 — exercise actual learner engine, not a second implementation.
+{
+ const A=w.CERT_ADAPTIVE,K=w.CERT_KNOWLEDGE,clone=v=>JSON.parse(JSON.stringify(v)),time=d=>new Date(d+'T12:00:00').getTime();
+ const dayAdd=(d,n)=>A.addDay(d,n);
+ function mFixture(cid,learned,passedStages=0){
+  const u=fresh.courseAt(cid),pool=u.scope.map(id=>fresh.bank.find(q=>q.id===id));
+  const seen=new Set(),first=pool.filter(q=>{if(seen.has(q.f))return false;seen.add(q.f);return true}).slice(0,3);
+  if(first.length<3)throw Error('fixture lacks question families '+cid);
+  return {learnedOn:learned,learnedAt:time(learned),initial:first.map(q=>({id:q.id,family:q.f,date:learned,at:time(learned),legacy:false})),reviews:A.OFFSETS.slice(0,passedStages).map(offset=>({offset,date:dayAdd(learned,offset),at:time(dayAdd(learned,offset)),ids:pool.slice(0,2).map(q=>q.id)})),attempts:0,attemptDay:'',retryAt:0,retryDay:null,practiceSeen:true,seen:{},lastIds:[],lastAttemptAt:null,maintenanceOn:null,maintenanceCount:0};
+ }
+ function memorySeed(cid,learned,stages){
+  let z=clone(seed);z.memory={version:1,units:{[cid]:mFixture(cid,learned,stages)}};return z
+ }
+ function answerSession(b,wrongIndex=-1,recall=true,limit=Infinity){
+  let s=b.api.state().session;
+  if(!s)throw Error('missing test session');
+  let start=s.index,ids=s.ids.slice();
+  for(let i=start;i<ids.length&&i-start<limit;i++){
+   const q=b.bank.find(q=>q.id===ids[i]);b.reveal(recall);b.choose(i===wrongIndex?(q.a+1)%4:q.a);b.submit();b.next()
+  }
+ }
+ const cid=2,learned='2026-11-01',second='2026-11-04',secondAt=time(second);
+ let b=boot(memorySeed(cid,learned,1),true,secondAt);
+ ck(!b.api.status().blocked,'legacy memory fixture is valid');
+ ck(b.memoryNext(cid).stage===2&&b.memoryNext(cid).date===second&&b.memoryNext(cid).kind==='milestone','baseline review preserved');
+ b.startMemoryReview();ck(b.api.state().session?.memoryTask.kind==='milestone','real regular review started');answerSession(b,0);
+ let afterFail=b.api.state(),m=afterFail.memory.units[cid];
+ ck(m.reviews.length===1&&!afterFail.lastMemoryResult.passed&&m.adaptive.log.length===1&&!m.adaptive.log[0].passed,'failure cannot credit milestone');
+ ck(m.retryAt===secondAt+600000&&!b.memoryNext(cid).available,'10-minute retry preserved');
+ b=boot(afterFail,true,secondAt+11*60000);b.startMemoryReview();answerSession(b);
+ let afterPass=b.api.state();m=afterPass.memory.units[cid];
+ ck(m.reviews.length===2&&m.reviews[1].offset===3&&m.reviews[1].date===second,'retry passes actual original milestone');
+ ck(m.adaptive.extraDue==='2026-11-06'&&m.adaptive.log.length===2,'middle review scheduled by real failure');
+ ck(b.validState(afterPass)&&A.valid(m.adaptive),'adaptive state validates');
+ const future='2026-11-05';b=boot(afterPass,true,time(future));
+ ck(b.memoryNext(cid).kind==='reinforce'&&b.memoryNext(cid).date==='2026-11-06'&&!b.memoryNext(cid).available,'extra check cannot be completed before due');
+ let rows=api.electricReviewTasks(afterPass,future,time(future),true);
+ ck(rows.some(t=>t.id===cid&&t.taskKind==='reinforce'&&t.date==='2026-11-06')&&rows.some(t=>t.id===cid&&t.taskKind==='milestone'&&t.date==='2026-11-08'),'calendar shows extra and original milestone');
+ b=boot(afterPass,true,time('2026-11-06'));let task=b.memoryNext(cid);
+ let shell=api.electricReviewTasks(afterPass,'2026-11-06',time('2026-11-06')).find(t=>t.id===cid);
+ ck(task.kind===shell.taskKind&&task.date===shell.date&&task.count===shell.count&&shell.available,'shell and actual embedded review policy agree');
+ b.startMemoryReview();let mid=b.api.state();ck(mid.session.memoryTask.kind==='reinforce'&&mid.session.ids.length===2,'personalized extra session started');
+ let firstId=mid.session.ids[0];b.reveal(true);b.choose(b.bank.find(q=>q.id===firstId).a);b.submit();
+ b=boot(b.api.state(),true,time('2026-11-06'));b.api.open('resume');
+ ck(b.api.state().session.phase==='feedback'&&b.api.state().session.ids[0]===firstId,'extra review resumes exact graded answer');
+ b.next();answerSession(b);
+ let afterExtra=b.api.state();m=afterExtra.memory.units[cid];
+ ck(afterExtra.lastMemoryResult.kind==='reinforce'&&afterExtra.lastMemoryResult.passed&&m.reviews.length===2&&m.maintenanceCount===0,'extra pass never credits a canonical milestone');
+ ck(m.adaptive.extraDue===null&&b.memoryNext(cid).date==='2026-11-08'&&b.memoryNext(cid).kind==='milestone','next original milestone stays fixed');
+ ck(b.nodes.get('app').innerHTML.includes('기존 기억 단계의 예정일은 유지'),'reinforcement result explained');
+ b=boot(afterPass,true,time('2026-11-08'));ck(b.memoryNext(cid).kind==='milestone'&&b.memoryNext(cid).stage===3,'missed extra review cannot replace due milestone');
+ b=boot(afterFail,true,secondAt+11*60000);b.startMemoryReview();answerSession(b,0);
+ let twice=b.api.state();ck(twice.memory.units[cid].retryDay==='2026-11-05'&&!b.memoryNext(cid).available,'second same-day failure defers retry until tomorrow');
+ b=boot(afterPass,true,time('2026-11-06'));b.startMemoryReview();answerSession(b,0);
+ let failedExtra=b.api.state();ck(failedExtra.memory.units[cid].reviews.length===2&&failedExtra.memory.units[cid].adaptive.extraDue==='2026-11-07','failed extra moves next check without changing milestone');
+ b=boot(failedExtra,true,time('2026-11-07'));ck(b.memoryNext(cid).kind==='reinforce'&&b.memoryNext(cid).count===3,'additional weak evidence increases next extra to 3 questions');
+ let late=boot(memorySeed(cid,learned,5),true,time('2026-12-01'));
+ ck(late.memoryNext(cid).stage===6,'last fixed milestone due');
+ late.startMemoryReview();answerSession(late,0);
+ late=boot(late.api.state(),true,time('2026-12-01')+11*60000);late.startMemoryReview();answerSession(late);
+ let maintenance=late.api.state();m=maintenance.memory.units[cid];
+ ck(m.reviews.length===6&&m.adaptive.interval===14&&late.memoryNext(cid).date==='2026-12-15','maintenance begins sooner after difficulty');
+ late=boot(maintenance,true,time('2026-12-15'));late.startMemoryReview();answerSession(late);
+ let good=late.api.state();m=good.memory.units[cid];ck(m.adaptive.interval===21&&m.maintenanceCount===1&&m.reviews.length===6&&late.memoryNext(cid).date==='2027-01-05','maintenance success expands interval, keeps milestones');
+ late=boot(good,true,time('2027-01-05'));late.startMemoryReview();answerSession(late,0);
+ late=boot(late.api.state(),true,time('2027-01-05')+11*60000);late.startMemoryReview();answerSession(late);
+ let recovered=late.api.state();m=recovered.memory.units[cid];
+ ck(m.adaptive.interval===11&&m.maintenanceCount===2&&m.reviews.length===6&&late.memoryNext(cid).date==='2027-01-16','failed maintenance shrinks next interval after successful retry');
+ ck(late.validState(recovered),'multi-date adaptive record is reloadable');
+ ck(A.sortMemory({id:1,date:'2026-12-06',available:true,failures:2},{id:2,date:'2026-12-06',available:true,failures:0},date)<0,'recent failure prioritizes equal-date due reviews');
+ ck(A.sortMemory({id:1,date:'2026-12-01',available:true,failures:0},{id:2,date:'2026-12-06',available:true,failures:5},date)<0,'overdue tasks cannot starve');
+ let long={...m,adaptive:{...m.adaptive,interval:90,log:[]}};
+ let bounded=A.outcome(long,{kind:'maintenance',stage:7,date:date},{passed:true,independent:2,total:2},ts,date);
+ ck(bounded.interval===90&&A.valid(bounded),'upper maintenance interval bound');
+ long.adaptive={...A.empty(),interval:7,log:[{kind:'maintenance',stage:7,independent:0,total:2,passed:false,date:date,at:ts,scheduled:date}]};
+ bounded=A.outcome(long,{kind:'maintenance',stage:7,date:date},{passed:true,independent:2,total:2},ts,date);
+ ck(bounded.interval===7,'lower maintenance interval bound');
+ let malformed=clone(recovered);malformed.memory.units[cid].adaptive.interval=999;ck(!late.validState(malformed),'malformed adaptive interval rejected');
+ let oldModule=boot(maintenance,true,time('2026-12-15'),false);
+ ck(!oldModule.api.status().blocked&&oldModule.api.state().memory.units[cid].adaptive.interval===14,'missing optional policy preserves stored adaptive evidence');
+ // Actual guided lesson followed by independent practice.
+ function lessonSeed(assistedPrerequisites=true,weakPrerequisite=false){
+  let z=clone(seed),day=3,target=9,steps=fresh.makeSteps(day),index=steps.findIndex(t=>t.kind==='lesson'&&t.cid===target);
+  z.day=day;z.done=[1,2];z.guides[day]={day,curriculum:4,steps,index,phase:0,results:[],used:[],completed:null,courseAnswer:null,courseReveal:false};
+  z.memory={version:1,units:{}};
+  if(assistedPrerequisites)for(let id of K.graph[target]){z.memory.units[id]=mFixture(id,date);z.mastery[id]={pct:100,at:ts,attempt:1}}
+  if(weakPrerequisite){z.mastery[7]={pct:50,at:ts,attempt:1};for(let id of fresh.courseAt(7).scope.slice(0,2))z.records[id]={first:false,attempts:1,correct:0,last:false,conf:0,streak:0,due:ts,error:'계산'};}
+  return z
+ }
+ function finishLesson(b,correct=true){
+  const x=b.getGuide().steps[b.getGuide().index],q=b.bank.find(q=>q.id===b.courseAt(x.cid).completion);
+  b.guideNextPhase();b.guideNextPhase();b.courseAnswer(correct?q.a:-1);b.guideComplete();
+  b.continueGuide();return b.api.state().session;
+ }
+ let fast=boot(lessonSeed());ck(!fast.api.status().blocked,'valid prerequisite evidence for real guided lesson');
+ let session=finishLesson(fast);ck(session.adaptivePractice?.track==='fast'&&session.ids.length===3&&session.seenAtStart===0,'real adaptive short trial');
+ ck(new Set(session.ids.map(id=>fast.bank.find(q=>q.id===id).f)).size===3&&session.ids.some(id=>{let q=fast.bank.find(q=>q.id===id);return q.level>=2||q.id===fast.courseAt(9).transfer}),'fast trial has distinct families and transfer question');
+ answerSession(fast);
+ let fastState=fast.api.state(),r=fastState.guides[3].results.at(-1);
+ ck(r.total===3&&r.adaptivePractice.fastPassed&&r.adaptivePractice.base===5&&fastState.mastery[9].pct===100,'new independent 3/3 reduces practice only');
+ ck(fastState.done.join(',')==='1,2'&&fastState.guides[3].steps[fastState.guides[3].index].kind==='check','no canonical lesson, exam or day skipped');
+ ck(fast.validState(fastState),'short practice result preserves valid storage');
+ ls.setItem('electric30-v1',JSON.stringify(fastState));ck(api.adaptiveLearningPanel(fastState).includes('2문제'),'assistant reports actual reduced practice');
+ fast=boot(lessonSeed());session=finishLesson(fast);const ids=session.ids.slice();
+ answerSession(fast,0);let extended=fast.api.state().session;
+ ck(extended?.adaptivePractice?.extended&&extended.ids.length===6&&extended.index===3,'insufficient trial adds three questions');
+ ck(ids.every((id,i)=>extended.ids[i]===id&&extended.answers[id])&&new Set(extended.ids).size===extended.ids.length,'extension retains previous answers, order and unique IDs');
+ fast=boot(fast.api.state());fast.api.open('resume');ck(fast.api.state().session.index===3&&fast.api.state().session.adaptivePractice.extended,'extended session resumes');
+ answerSession(fast);
+ r=fast.api.state().guides[3].results.at(-1);
+ ck(r.total===6&&r.adaptivePractice.extended&&!r.adaptivePractice.fastPassed&&fast.validState(fast.api.state()),'extended result records actual 6 questions');
+ fast=boot(lessonSeed());finishLesson(fast);answerSession(fast,-1,false);
+ ck(fast.api.state().session?.adaptivePractice?.extended,'choice recognition without prior recall cannot shorten trial');
+ let basic=boot(lessonSeed());session=finishLesson(basic,false);ck(session.adaptivePractice?.track==='foundation'&&session.ids.length===6,'assisted check failure increases scaffolded practice');
+ let ordinary=boot(lessonSeed(false));session=finishLesson(ordinary);ck(session.adaptivePractice?.track==='balanced'&&session.ids.length===5,'missing prior evidence retains default workload');
+ let pre=boot(lessonSeed(true,true));pre.continueGuide();
+ ck(pre.tab()==='knowledge-intro'&&pre.nodes.get('app').innerHTML.includes('수학 준비')&&pre.nodes.get('app').innerHTML.includes('현재 수업부터 먼저 공부하기'),'weak direct prerequisite triggers guided preflight');
+ pre.deferPreflight(9);ck(pre.tab()==='guide'&&pre.api.state().guides[3].adaptiveDeferrals[9]===date,'user can defer preflight without false completion');
+ pre.continueGuide();ck(pre.tab()==='guide'&&pre.getGuide().steps[pre.getGuide().index].cid===9,'deferred preflight does not trap learner');
+ ck(pre.validState(pre.api.state()),'deferred preflight persists');
+ let other={mastered:true,reviews:['2026-10-02','2026-10-04','2026-10-08','2026-10-15','2026-10-22','2026-10-31'],firstDate:'2026-10-01',lastDate:'2026-10-31',due:'2026-11-30',correct:2};
+ let otherNext={...other,lastDate:date,correct:2};
+ let oa=A.courseOutcome(other,otherNext,{review:true},true,ts,date);
+ ck(oa.interval===45&&oa.log.length===1&&A.valid(oa),'other course maintenance expands on observed review');
+ oa=A.courseOutcome({...other,adaptive:oa},{...otherNext,correct:1},{review:true},false,ts,date);
+ ck(oa.interval===23&&!oa.log.at(-1).passed,'other course maintenance contracts on failure');
+ ck(['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'].every(p=>read(p).includes('/cert/adaptive-v55.js')),'all entrypoints and offline caches include adaptive module');
+ console.log('PASS '+count+' total assertions (including 1080 independent equation samples)');
+}
