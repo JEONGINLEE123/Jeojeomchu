@@ -54,13 +54,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.ok((await page.locator('header').innerText()).includes(OLD_LABEL));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
-  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.9/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.10/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.9/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.10/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v59-20261206');assert.equal(res.headers.get('x-study-release'),'v59-20261206');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release=v510-20261206');assert.equal(res.headers.get('x-study-release'),'v510-20261206');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v59-20261206')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v510-20261206')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -79,17 +79,17 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
 
 const fs=require('node:fs/promises'),os=require('node:os');
 for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' persistent browser profile: offline process restart and resume',{timeout:150000},async()=>{
- const port=await freePort(),base='http://127.0.0.1:'+port,profile=await fs.mkdtemp(path.join(os.tmpdir(),'cert-v59-profile-'));let server,context;
+ const port=await freePort(),base='http://127.0.0.1:'+port,profile=await fs.mkdtemp(path.join(os.tmpdir(),'cert-v510-profile-'));let server,context;
  try{
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v59-20261206');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v510-20261206');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
   page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
-  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.9/);
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.10/);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
   await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
@@ -103,4 +103,34 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await practiceResume(page,draft);
   await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
  }finally{await context?.close();await stop(server);await fs.rm(profile,{recursive:true,force:true})}
+});
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' mobile dashboard: qualification progress, stage routing, tool routing and responsive layout',{timeout:150000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{
+  server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  let page=await context.newPage();await page.goto(base+'/cert/');await page.locator('.dash-qual').first().waitFor();
+  await electricFixture(page);await page.evaluate(()=>openView('today'));
+  const snapshot=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));
+  assert.equal(await page.locator('.dash-qual').count(),3);assert.equal(await page.locator('.dash-track').count(),6);
+  assert.match(await page.locator('.dash-track[data-goal="elec"][data-stage="필기"]').innerText(),/7\/51/);
+  assert.match(await page.locator('.dash-track[data-goal="elec"][data-stage="필기"]').innerText(),/2\/30일차 완료/);
+  const layout=()=>page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,last:document.querySelector('.dash-fire')?.getBoundingClientRect().bottom,nav:document.querySelector('nav').getBoundingClientRect().top}));
+  let z=await layout();assert.ok(z.width<=z.viewport+1,'390px no horizontal overflow '+JSON.stringify(z));assert.ok(z.last<z.nav,'three qualifications visible before bottom navigation '+JSON.stringify(z));
+  for(const theme of ['dark','light']){
+   await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);z=await layout();assert.ok(z.width<=z.viewport+1,theme+' no overflow');
+   let colors=await page.locator('.dash-qual').evaluateAll(els=>els.map(el=>getComputedStyle(el).borderLeftColor));assert.equal(new Set(colors).size,3);
+  }
+  await page.locator('.dash-track[data-goal="safety"][data-stage="실기"]').click();await page.locator('.course-stage-list[data-stage="실기"]').waitFor();assert.equal(await page.locator('.course-stage-list .unit-row').count(),4);assert.equal(await page.locator('.course-stage-list[data-stage="필기"]').count(),0);
+  await page.locator('.course-tabs').getByRole('button',{name:'필기',exact:true}).click();assert.equal(await page.locator('.course-stage-list .unit-row').count(),16);
+  const home=async()=>{await page.locator('nav button').first().click();await page.locator('.dash-overview').waitFor()};
+  await home();await page.locator('.dash-track[data-goal="fire"][data-stage="필기"]').click();assert.equal(await page.locator('.course-stage-list .unit-row').count(),14);
+  await home();await page.locator('.dash-tool-calc').click();assert.equal(await page.locator('#app h1').innerText(),'문제 풀이');assert.equal(await page.getByRole('button',{name:'시간제한 자체 소형 모의시험',exact:true}).count(),0);
+  await home();await page.locator('.dash-tool-exam').click();assert.equal(await page.locator('#app h1').innerText(),'모의시험');assert.equal(await page.getByRole('button',{name:'혼합 적용 문제 5개 이내',exact:true}).count(),0);
+  await home();await page.locator('.dash-tool-book').click();assert.equal(await page.locator('#app h1').innerText(),'교재와 개념 검색');
+  await home();await page.locator('.dash-tool-repeat').click();assert.equal(await page.locator('#app h1').innerText(),'기억 복습');
+  await home();await page.setViewportSize({width:320,height:720});z=await layout();assert.ok(z.width<=z.viewport+1,'320px no horizontal overflow '+JSON.stringify(z));
+  const after=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));
+  assert.deepEqual(after,snapshot,'navigation must not write either progress store');
+ }finally{await context?.close();await browser?.close();await stop(server)}
 });
