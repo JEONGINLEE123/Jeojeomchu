@@ -1,0 +1,125 @@
+'use strict';
+// Independent expected formula fixtures plus real application transitions.
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const deps=['electric-catalog.js','roadmap.js','courses.js','knowledge-v54.js','adaptive-v55.js','teacher-v56-a.js','teacher-v56-b.js','teacher-v56-c.js','teacher-v56-d.js','written-v57.js','teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js'];
+const w={};for(const p of deps)new Function('window',read('cert/'+p))(w);
+const P=w.CERT_PRACTICE_V59,C=w.CERT_CALC_V59,clone=x=>JSON.parse(JSON.stringify(x));
+const answer=f=>f.value.toFixed(f.unit==='ratio'?3:2)+(f.unit==='ratio'||!f.unit?'':' '+f.unit);
+test('stable bank and all original unit IDs, distinct options and shuffled positions',()=>{
+ assert.deepEqual(P.counts,{fixed:108,templates:35});assert.equal(P.units.length,54);assert.equal(P.numericUnits.length,24);
+ for(const u of P.units)for(let i of [1,2]){
+  let positions=new Set();for(let seed=0;seed<40;seed++){let q=P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed});assert.equal(q.uid,u.id);assert.equal(new Set(q.options).size,4);assert.equal(q.options[q.correct],q.answer);positions.add(q.correct)}
+  assert.ok(positions.size>1)
+ }
+});
+test('35 independently calculated numerical formula fixtures at seed 125',()=>{
+ const rt=Math.sqrt(3),expected={
+ 'n-ep01-a':[rt*220*30/1000,rt*220*30*.8/1000],
+ 'n-ep01-b':[7/.8,7000/(.8*rt*220*.8)],
+ 'n-ep03-a':[85*.7,85*.7/.8],
+ 'n-ep03-b':[110/85],
+ 'n-ep04-a':[1e5,1e5/(440*rt)],
+ 'n-ep04-b':[880/220,8*880/220],
+ 'n-ep05-a':[950*.64,250+950*.64,32000/(32000+250+950*.64)*100],
+ 'n-ep05-b':[100*Math.sqrt(720/1200)],
+ 'n-ep06-a':[300/5,3.5*300/5],
+ 'n-ep06-b':[4620*110/6600],
+ 'n-ep07-a':[9/100,200/(9/100)],
+ 'n-ep07-b':[7/.11],
+ 'n-ep08-a':[rt*6.6*13],
+ 'n-ep09-a':[1.45*25,1.45*25-40],
+ 'n-ep10-a':[2*.2*21,2*.2*21/110*100],
+ 'n-ep10-b':[.8,rt*15*(.35*.6+.2*.8)],
+ 'n-ep11-a':[70,70*.7],
+ 'n-ep11-b':[Math.sqrt(40**2+70**2),40/Math.sqrt(40**2+70**2)],
+ 'n-ep12-a':[Math.sqrt(.36),700*Math.sqrt(.36)/100],
+ 'n-ep13-a':[300*55,Math.ceil(300*55/(4000*.6*.8))],
+ 'n-ep15-a':[120*50/6,120*50/6*.97],
+ 'n-ep15-b':[8000/.8,8000/(.8*220*rt*.8)],
+ 'n-ep16-a':[8*4+5*7,(8*4+5*7)/24,(8*4+5*7)/24/8*100],
+ 'n-sa02-a':[3*4,1*4],
+ 'n-sa03-a':[5e6/1400000,330e3/1400000],
+ 'n-sa06-a':[.3*.5,.3+.5-.3*.5],
+ 'n-sa10-a':[25*.4,100*.4],
+ 'n-fi04-a':[12/8,12/6,12/8+12/6],
+ 'n-fi04-b':[1/(1/5+1/10)],
+ 'n-fi05-a':[12*2.75,12*2.75*.5],
+ 'n-fi05-b':[110*13,110*13*.7],
+ 'n-fi07-a':[2*1.25*.4,24-2*1.25*.4],
+ 'n-fi13-a':[.3*8,2*18/60,.3*8+2*18/60],
+ 'n-fi15-a':[.3*4+.7,2*(.3*4+.7)*.2,24-2*(.3*4+.7)*.2],
+ 'n-fi16-a':[18/60,.3*9+2.5*18/60,(.3*9+2.5*18/60)*1.25]};
+ assert.equal(Object.keys(expected).length,C.ids.length);
+ for(const id of C.ids){let q=C.make(id,125);assert.equal(q.fields.length,expected[id].length);q.fields.forEach((f,i)=>assert.ok(Math.abs(f.value-expected[id][i])<1e-7,id+' '+f.key))}
+});
+test('3500 seeded variations: bounds, determinism, correct rounded values, unit/format failures',()=>{
+ let samples=0;
+ for(const id of C.ids){let prompts=new Set();for(let seed=0;seed<100;seed++){let q=C.make(id,seed*7919);assert.deepEqual(q,C.make(id,seed*7919));prompts.add(q.prompt);assert.ok(q.fields.every(f=>Number.isFinite(f.value)&&Number.isFinite(f.tol)));for(const f of q.fields){assert.equal(P.gradeField(f,answer(f)).status,'correct',id+' '+f.key+' '+answer(f));assert.notEqual(P.gradeField(f,'alert(1)').status,'correct');assert.notEqual(P.gradeField(f,'').status,'correct');if(f.unit&&f.unit!=='ratio')assert.notEqual(P.gradeField(f,String(f.value)).status,'correct')}samples++}assert.ok(prompts.size>1,id)}
+ assert.equal(samples,3500);
+});
+test('units: physical seconds, percent, negative margin, squared area, exact count, wrong dimensions',()=>{
+ const field=(value,unit,tol=.005)=>({value,unit,tol});
+ for(const [f,s] of [[field(1,'h'),'3600초'],[field(1,'h'),'60 min'],[field(.5,'ratio',.0005),'50%'],[field(2,'kW'),'2000 W'],[field(2,'MVA'),'2000 kVA'],[field(100,'mm²'),'1 cm²'],[field(-3.75,'A'),'-3.75 A'],[field(4,'개',0),'4대'],[field(2,'Ω'),'2000 mΩ'],[field(8,'W'),'2²×2 W']])assert.equal(P.gradeField(f,s).status,'correct',s);
+ for(const [f,s] of [[field(1,'h'),'1초'],[field(2,'kW'),'2 VA'],[field(4,'개',0),'4.1개'],[field(2,'Ω'),'2 kΩ'],[field(1,'A'),'1'],[field(1,'A'),'1 VA'],[field(1,'A'),'1;alert(1) A']])assert.notEqual(P.gradeField(f,s).status,'correct',s);
+});
+function start(v,c,stage,mode,uid,now=10000,seed=123,avoid=[]){let s=P.makeSession(v,c,stage,mode,uid,seed,now,avoid);assert.ok(s);v.active=s;v.seq=s.id;assert.ok(P.valid(v));return s}
+function fill(s,correct=true){for(let i=0;i<s.tasks.length;i++){let q=P.task(s.tasks[i]),a=s.answers[i];if(q.kind==='choice')a.value=correct?q.correct:(q.correct+1)%4;else if(q.kind==='calc')for(const f of q.fields)a.value[f.key]=correct?answer(f):'0 nonsense';else a.value=q.answer;if(s.mode!=='mock')a.locked=true}}
+test('all 54 units have drill and repair; 24 units have five generated calculation items',()=>{
+ let n=0;for(const u of P.units)for(const mode of ['drill','repair',...(P.numericUnits.includes(u.id)?['calc']:[])]){
+  let v=P.fresh(),s=start(v,u.course,u.stage,mode,u.id);if(mode==='calc')assert.equal(s.tasks.length,5);
+  fill(s);assert.ok(P.finish(v,20000));assert.ok(P.valid(v));assert.equal(P.summary(v.history[0]).correct,s.tasks.length);n++
+ }assert.equal(n,132);
+});
+test('course-stage mocks cover each available unit; auto and written scores separate, deadline strict',()=>{
+ let pairs=[...new Set(P.units.map(u=>u.course+'|'+u.stage))];
+ for(let key of pairs){let [course,stage]=key.split('|'),v=P.fresh(),s=start(v,course,stage,'mock',null);assert.equal(new Set(s.tasks.map(t=>P.task(t).uid)).size,P.units.filter(u=>u.course===course&&u.stage===stage).length);
+  if(stage==='필기')assert.ok(s.tasks.every(t=>t.kind==='choice'));else assert.ok(s.tasks.every(t=>['calc','text'].includes(t.kind)));
+  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.ok(P.valid(v));
+  let bad=clone(v);bad.history[0].answers[0].locked=false;assert.equal(P.valid(bad),false)
+ }
+});
+test('resume exact seeds, avoid pending units, do not start another active practice; bounded history',()=>{
+ let v=P.fresh(),s=start(v,'fire-core','필기','calc','fi04');assert.equal(P.makeSession(v,'fire-core','필기','calc','fi04',2,20000),null);
+ let copy=clone(v);assert.deepEqual(P.task(copy.active.tasks[0]),P.task(s.tasks[0]));assert.ok(P.valid(copy));fill(s);assert.ok(P.finish(v,20000));
+ let old=new Set(s.tasks.map(t=>t.id+':'+t.seed));let s2=start(v,'fire-core','필기','calc','fi04',30000);assert.ok(s2.tasks.every(t=>!old.has(t.id+':'+t.seed)));fill(s2);assert.ok(P.finish(v,31000));
+ let avoid=P.makeSession(v,'fire-core','필기','drill',null,2,32000,['fi04','fi05']);assert.ok(avoid.tasks.every(t=>!['fi04','fi05'].includes(P.task(t).uid)));
+ for(let i=0;i<85;i++){let z=start(v,'safety-core','필기','drill','sa01',40000+i*10,i);fill(z);assert.ok(P.finish(v,40001+i*10))}
+ assert.ok(P.valid(v));assert.equal(v.seq,v.archived+v.history.length);assert.ok(v.archived>0);assert.ok(v.history.length<=80);
+});
+test('diagnosis uses observed unit errors and self-reported labels; repair and mock recommendation',()=>{
+ let v=P.fresh(),s=start(v,'elec-practical','실기','calc','ep01');fill(s,false);s.answers[0].reason='단위';assert.ok(P.finish(v,20000));let rows=P.diagnosis(v,'elec-practical','실기');assert.equal(rows[0].uid,'ep01');assert.ok(rows[0].signals.some(x=>x.category.includes('입력 형식')||x.category.includes('단위')));
+ assert.equal(P.recommend(v,'elec-practical','실기',{ep01:{mastered:false}},[],30000).mode,'repair');
+ let records=Object.fromEntries(P.units.filter(u=>u.course==='fire-core'&&u.stage==='필기').map(u=>[u.id,{mastered:true}]));assert.equal(P.recommend(P.fresh(),'fire-core','필기',records,[],30000).mode,'mock');
+});
+const source=read('cert/app.js'),cut=source.indexOf("$('theme').addEventListener('click',setTheme);");
+function boot(seed=null,withPractice=true){
+ let clock=Date.parse('2026-12-06T12:00:00'),fail=false;class Clock extends Date{constructor(...args){super(...(args.length?args:[clock]))}static now(){return clock}}
+ const map=new Map(),nodes=new Map();if(seed)map.set('cert-studio-v1',JSON.stringify(seed));
+ const local={getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){if(fail&&k==='cert-studio-v1')throw Error('injected quota');map.set(k,v)},removeItem:k=>map.delete(k)};
+ const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',hidden:false,style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});return nodes.get(id)};
+ const win={...w,addEventListener(){},scrollTo(){},matchMedia:()=>({matches:false})};if(!withPractice)delete win.CERT_PRACTICE_V59;
+ const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
+ return {...api,local,advance:ms=>{clock+=ms},fail:v=>{fail=v}}
+}
+test('real app: pending original written answer remains, practice autosave/restart, no mastery changes, rollback',()=>{
+ let b=boot();b.startUnit('ep01');b.beginQuiz();for(const q of w.CERT_COURSES[0].units[0].quiz){b.selectAnswer(q.a);b.submitAnswer();b.nextQuestion()}b.setWrittenField('power','2200 W');
+ let original=clone(b.state().session),oldUnits=clone(b.state().units),oldScores=clone(b.state().examScores);
+ b.practiceStart('fire-core','필기','calc','fi04');let p=b.practiceCurrent();assert.equal(p.q.kind,'calc');let f=p.q.fields[0];b.practiceInput(f.key,answer(f));
+ assert.equal(b.practicePage().includes('보완 초점:'),false);let saved=clone(b.state());assert.deepEqual(saved.session,original);assert.ok(b.stateValid(saved));assert.ok(b.backupPayload().cert.practiceV59);
+ b=boot(saved);assert.deepEqual(b.state().session,original);assert.equal(b.practiceCurrent().a.value[f.key],answer(f));assert.deepEqual(b.practiceCurrent().q,p.q);
+ b.fail(true);let before=clone(b.state());b.practiceInput(f.key,'999 A');assert.deepEqual(b.state(),before);assert.equal(JSON.parse(b.local.getItem('cert-studio-v1')).practiceV59.active.answers[0].value[f.key],answer(f));b.fail(false);
+ for(let i=0;i<5;i++){let p=b.practiceCurrent();for(let f of p.q.fields)b.practiceInput(f.key,answer(f));b.practiceLock();assert.ok(b.practicePage().includes('보완 초점:'));b.practiceMove(1)}
+ assert.equal(b.state().practiceV59.active,null);assert.equal(P.summary(b.state().practiceV59.history[0]).correct,5);
+ assert.deepEqual(b.state().session,original);assert.deepEqual(b.state().units,oldUnits);assert.deepEqual(b.state().examScores,oldScores);assert.ok(b.stateValid(b.state()));
+ let legacy=boot(clone(b.state()),false);assert.equal(legacy.blocked(),false);assert.deepEqual(legacy.state().practiceV59,b.state().practiceV59);
+});
+test('real app: timed practical mock hides solutions, expires offline and retains manual review only',()=>{
+ let b=boot();b.practiceStart('safety-core','실기','mock',null);let p=b.practiceCurrent();assert.equal(p.q.kind,'text');assert.ok(!b.practicePage().includes('모형 답안:'));b.practiceInput('text','관찰된 위험과 적합한 방호를 연결합니다.');
+ b.practiceMove(1);b.practiceMove(-1);assert.ok(b.practiceCurrent().a.value.includes('관찰된 위험'));let draft=clone(b.state());b=boot(draft);
+ b.openPracticeActive();b.advance(p.s.deadline-p.s.started+1);b.practiceTick();assert.equal(b.state().practiceV59.active,null);let done=b.state().practiceV59.history[0];assert.equal(done.end,'timeout');assert.equal(P.summary(done).total,0);assert.equal(P.summary(done).manualAnswered,1);assert.ok(b.practiceResultPage().includes('서술형 자체 모형 답안'));
+ b.practiceSelfCheck(done.id,0,true);assert.equal(P.summary(b.state().practiceV59.history[0]).manualPass,1);assert.deepEqual(b.state().units,{});assert.deepEqual(b.state().examScores,[]);assert.ok(b.stateValid(b.state()));
+});
+test('cache entrypoints contain the same release and all three modules',()=>{
+ for(const p of ['cert/index.html','cert/service-worker.js'])for(const name of ['practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js'])assert.ok(read(p).includes('/cert/'+name),p+' '+name);
+});
