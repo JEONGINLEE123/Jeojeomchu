@@ -1,7 +1,7 @@
 // v5.8: release-pinned, validated precache. No forced takeover of an active lesson.
-const CACHE='elec-study-v513-20261206';
-const RELEASE='v513-20261206', PREFIX='elec-study-', PREVIOUS='elec-study-v512-20261206';
-const ASSETS=["/elec/","/elec/index.html","/elec/manifest.json","/elec/icon.svg","/cert/knowledge-v54.js","/cert/adaptive-v55.js","/cert/teacher-v56-a.js","/cert/teacher-v56-b.js","/cert/teacher-v56-c.js","/cert/teacher-v56-d.js","/cert/teacher-deep-a-v512.js","/cert/teacher-deep-b-v512.js","/cert/teacher-deep-c-v512.js","/cert/teacher-inquiry-a-v513.js","/cert/teacher-inquiry-b-v513.js"];
+const CACHE='elec-study-v514-20261206';
+const RELEASE='v514-20261206', PREFIX='elec-study-', PREVIOUS='elec-study-v513-20261206';
+const ASSETS=["/elec/","/elec/index.html","/elec/manifest.json","/elec/icon.svg","/cert/knowledge-v54.js","/cert/adaptive-v55.js","/cert/teacher-v56-a.js","/cert/teacher-v56-b.js","/cert/teacher-v56-c.js","/cert/teacher-v56-d.js","/cert/teacher-deep-a-v512.js","/cert/teacher-deep-b-v512.js","/cert/teacher-deep-c-v512.js","/cert/teacher-inquiry-a-v513.js","/cert/teacher-inquiry-b-v513.js","/cert/teacher-inquiry-c-v514.js","/cert/teacher-inquiry-d-v514.js"];
 const HTML_MARKER='<meta name="study-release" content="'+RELEASE+'">';
 function expectedType(p){return p.endsWith('.js')?/^(?:application|text)\/(?:javascript|ecmascript)(?:;|$)/i:p.endsWith('.css')?/^text\/css(?:;|$)/i:p.endsWith('.json')?/^application\/(?:manifest\+json|json)(?:;|$)/i:p.endsWith('.svg')?/^image\/svg\+xml(?:;|$)/i:/^text\/html(?:;|$)/i}
 async function valid(p,r){if(!r||!r.ok||r.headers.get('X-Study-Release')!==RELEASE||!expectedType(p).test(r.headers.get('content-type')||''))return false;
