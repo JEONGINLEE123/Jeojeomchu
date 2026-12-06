@@ -30,7 +30,15 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.8/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
  const res=await fetch(base+'/cert/app.js?release=v58-20261206');assert.equal(res.headers.get('x-study-release'),'v58-20261206');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
- await context.setOffline(true);await page.close();page=await context.newPage();await page.goto(base+'/cert/');await page.evaluate(()=>openView('lesson'));
+ // Verify controller and cached release before cutting the network.
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v58-20261206')).match('/cert/')}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
+ // produced a navigation-internal error; stopping the origin gives a separate,
+ // genuine unavailable-origin test without substituting any mocked response.
+ if(name==='Chromium')await context.setOffline(true);
+ await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+ await page.close();page=await context.newPage();page.on('pageerror',e=>console.log(name+' pageerror',e.message));page.on('requestfailed',r=>console.log(name+' requestfailed',r.url(),r.failure()?.errorText));
+ await page.goto(base+'/cert/');await page.evaluate(()=>openView('lesson'));
  await page.locator('#wf-current').waitFor();assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
  await page.getByRole('button',{name:'답안 제출 · 자동 채점'}).click();await page.getByText('자동 채점 결과',{exact:true}).waitFor();
  await page.reload();await page.evaluate(()=>openView('lesson'));await page.getByText('자동 채점 결과',{exact:true}).waitFor();await page.getByRole('button',{name:'채점 결과 반영 · 다음 학습'}).click();
