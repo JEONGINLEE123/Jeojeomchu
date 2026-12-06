@@ -1046,7 +1046,7 @@ window.addEventListener('resize',fitElectric);
 let practiceCourse=null,practiceHubKind='all',practiceResultId=null,practiceRepairId=null;
 const practiceModes={drill:'적용 문제',calc:'수치 변형',repair:'개념 보완 확인',mock:'시간제한 자체 모의시험'};
 const practiceStatuses={correct:'정답',incorrect:'계산값 또는 선택 재확인',missing:'미응답',unit:'단위 누락','unit-or-format':'단위·입력 형식 확인',format:'입력 형식 확인',manual:'자기 확인 필요'};
-function practiceReady(){return !!P59&&P59.counts.fixed===108&&P59.counts.templates===35&&!!WR}
+function practiceReady(){return !!P59&&P59.counts.fixed===140&&P59.counts.templates===35&&!!WR}
 function practiceData(){return state.practiceV59||P59?.fresh()}
 function practiceExcluded(){return [...new Set([state.session?.uid,...Object.keys(state.pausedSessions||{})].filter(Boolean))]}
 function practicePanel(c=null){
