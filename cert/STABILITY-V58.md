@@ -32,3 +32,7 @@ node --test cert/independent-regression.test.cjs
 10. 두 별도 저장공간에서 암호화 백업의 동일 revision으로 업로드하여 충돌을 확인한다. 잘못된 코드, 네트워크 단절, 서버 장애, 자동 백업 중 오프라인 전환, 재연결을 시험한다. 복원은 명시적 동의가 필요하다.
 
 승인: 기존 자동 검사와 독립 회귀 전부 성공, 실제 iOS 재현 성공, 백업 복원 후 기록 손실 0건, 의도치 않은 완료/중복 기록 0건, 캐시 혼용 0건. 자동 검사 실행 여부와 실기기 결과를 분리하여 기록한다.
+
+## 추가 통합 시험
+- `npm ci --ignore-scripts` 후 `node --test cert/sync-regression.test.cjs`: 실제 HTTP 라우터와 Web Crypto 암호화·복호화·위변조·revision 충돌·볼륨 누락 시험 3개. 임시 시험 디렉터리만 사용한다.
+- `cert/browser-regression.test.cjs`: Playwright Chromium/WebKit에서 실제 Express 서버와 서비스 워커, v5.7→v5.8 업데이트, 비행기 모드에 준하는 네트워크 차단, 실제 브라우저 재실행 및 2일차/수치 답안 보존 시험. Linux WebKit은 iOS 홈 화면 앱 자체가 아니므로 실물 검증을 대신하지 않는다. CI 실행 결과를 별도로 확인한다.

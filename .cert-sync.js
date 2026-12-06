@@ -3,9 +3,9 @@ const express=require('express');
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const router=express.Router();
-// Use the existing Railway volume, isolated from restaurant files. Fail closed if absent.
-const MOUNT='/italyguksi-data', DIR=path.join(MOUNT,'.cert-sync');
+// Production mount is fixed. The factory accepts a temporary isolated mount for integration tests.
+function createRouter(MOUNT='/italyguksi-data'){
+const router=express.Router(),DIR=path.join(MOUNT,'.cert-sync');
 const MAX_BODY=2000000, MAX_TOTAL=24*1024*1024, MAX_PROFILES=24;
 const rate=new Map();
 let windowStart=Date.now(), hits=0;
@@ -52,4 +52,7 @@ router.put('/',(req,res)=>{
 });
 router.delete('/',(req,res)=>{try{fs.unlinkSync(req.certFile)}catch(e){if(e.code!=='ENOENT')return res.status(503).json({error:'storage unavailable'})}res.json({deleted:true})});
 router.use((err,req,res,next)=>{if(res.headersSent)return next(err);res.status(err.type==='entity.too.large'?413:400).json({error:'invalid request'})});
-module.exports=router;
+return router;
+}
+module.exports=createRouter();
+module.exports.createRouter=createRouter;

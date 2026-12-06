@@ -1,0 +1,40 @@
+// Browser integration: real Express routes + real SW + browser storage.
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
+const {chromium,webkit}=require('playwright');
+const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_V57_ROOT,delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
+async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
+async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
+async function controlled(page,base){await page.goto(base+'/cert/');await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.active,null,{timeout:30000});await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:30000})}
+async function numericDraft(page){
+ await page.evaluate(()=>{startUnit('ep01');if(state.session.phase==='read')beginQuiz();for(const q of unitById.get('ep01').quiz){selectAnswer(q.a);submitAnswer();nextQuestion()}});
+ await page.locator('#wf-power').fill('2200 W');await page.locator('#wf-current').fill('10 A');
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current==='10 A')
+}
+async function electricFixture(page){await page.evaluate(()=>openElectric('resume'));const f=page.frameLocator('#electricFrame');await f.locator('body').waitFor();let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}
+ assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);
+ await frame.evaluate(()=>{const z=CertElectric.state();const day=new Date();const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');z.day=2;z.done=[1,2];z.lastCompletedDate=date;z.guides={};for(let d=1;d<=2;d++){let steps=makeSteps(d);z.guides[d]={day:d,curriculum:4,steps,index:steps.length,phase:0,results:[],used:[],completed:date,courseAnswer:null,courseReveal:false}}z.mastery=Object.fromEntries(Array.from({length:7},(_,i)=>[i,{pct:100,at:Date.now(),attempt:1}]));z.pastOffline={version:1,results:{},drafts:{}};if(!CertElectric.validate(z))throw Error('invalid fixture');localStorage.setItem('electric30-v1',JSON.stringify(z));if(!CertElectric.reloadCommitted())throw Error('fixture reload failed')})
+}
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' real browser: release update, offline reload, day 2 and written grading',{timeout:150000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{server=await launch(OLD||ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();await controlled(page,base);
+ await electricFixture(page);await numericDraft(page);let raw=await page.evaluate(()=>localStorage.getItem('cert-studio-v1'));
+ if(OLD){
+  assert.match(await page.locator('header').innerText(),/v5\.7/);await stop(server);server=await launch(ROOT,port);
+  await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
+  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:30000});
+  assert.match(await page.locator('header').innerText(),/v5\.7/);assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.8/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+ }
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.8/);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
+ const res=await fetch(base+'/cert/app.js?release=v58-20261206');assert.equal(res.headers.get('x-study-release'),'v58-20261206');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ await context.setOffline(true);await page.close();page=await context.newPage();await page.goto(base+'/cert/');await page.evaluate(()=>openView('lesson'));
+ await page.locator('#wf-current').waitFor();assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
+ await page.getByRole('button',{name:'답안 제출 · 자동 채점'}).click();await page.getByText('자동 채점 결과',{exact:true}).waitFor();
+ await page.reload();await page.evaluate(()=>openView('lesson'));await page.getByText('자동 채점 결과',{exact:true}).waitFor();await page.getByRole('button',{name:'채점 결과 반영 · 다음 학습'}).click();
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).units.ep01.mastered),true);
+ await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});

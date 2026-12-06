@@ -32,3 +32,24 @@ jobs:
       - name: Independent fault-injection suite
         if: always()
         run: node --test cert/independent-regression.test.cjs
+      - name: Install server dependencies
+        run: npm ci --ignore-scripts
+      - name: Encrypted backup integration
+        run: node --test cert/sync-regression.test.cjs
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Get baseline release
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v57" c2ba0db74342606963486fd8c5571dd228d27e94
+      - name: Real browser upgrade and offline tests
+        run: CERT_V57_ROOT="$RUNNER_TEMP/cert-v57" node --test cert/browser-regression.test.cjs
