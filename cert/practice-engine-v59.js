@@ -1,9 +1,40 @@
 /* v5.9 supplementary practice v1: pure model. No network, storage or mutation of old courses. */
 window.CERT_PRACTICE_V59=(()=>{
 'use strict';
-const V=1,MAX=80,BUDGET=180000,WR=window.CERT_WRITTEN,CALC=window.CERT_CALC_V59,CS=window.CERT_COURSES||[],BANK=window.CERT_PRACTICE_BANK_V1||[];
+const V=1,MAX=80,BUDGET=180000,REVIEW_LIMIT=200000,WR=window.CERT_WRITTEN,CALC=window.CERT_CALC_V59,CS=window.CERT_COURSES||[],BANK=window.CERT_PRACTICE_BANK_V1||[];
 const units=new Map(CS.flatMap(c=>c.units.map(u=>[u.id,{id:u.id,title:u.title,stage:u.stage,course:c.id}])));
 const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),counts=Object.create(null);
+// Local study-area classification, not a claim of comprehensive official-subject coverage.
+const areaSets=[
+ ['전력·부하·역률','ep01 ep03 ep11 ep16'],
+ ['변압기·전동기','ep04 ep05 ep15'],
+ ['수변전·계측·보호','ep02 ep06 ep07 ep08'],
+ ['배선·접지·조명','ep09 ep10 ep12 ep13'],
+ ['시퀀스 제어','ep14'],
+ ['재해예방·교육','sa01 sa03 sa04'],
+ ['인간공학·위험평가','sa02 sa05 sa06'],
+ ['기계·운반 안전','sa07 sa08'],
+ ['전기·화학 안전','sa09 sa10 sa11 sa12 sa13'],
+ ['건설 안전','sa14'],
+ ['보건·법규 교차 주제','sa15 sa16'],
+ ['실기 원인·대책','sa17'],
+ ['실기 기계 상황','sa18'],
+ ['실기 전기·화학 상황','sa19'],
+ ['실기 건설·운반 상황','sa20'],
+ ['소방원론','fi01 fi02 fi03'],
+ ['소방전기일반','fi04 fi05 fi06 fi07'],
+ ['소방관계법규','fi08'],
+ ['소방전기시설 구조·원리','fi09 fi10 fi11 fi12 fi13 fi14'],
+ ['실기 회로·전원 계산','fi15 fi16'],
+ ['실기 도면·기능 서술','fi17 fi18']
+];
+const areaMap=new Map(areaSets.flatMap(([name,ids])=>ids.split(' ').map(id=>[id,name])));
+const area=uid=>areaMap.get(uid)||'기타 학습 영역';
+function coverage(course,stage){
+ let result=new Map();
+ for(const u of units.values())if(u.course===course&&u.stage===stage){let name=area(u.id);if(!result.has(name))result.set(name,{name,units:0,fixed:0,templates:0});let x=result.get(name);x.units++;x.fixed+=counts[u.id]||0;x.templates+=(CALC?.ids||[]).filter(id=>CALC.uid(id)===u.id).length}
+ return [...result.values()]
+}
 const reasons=['개념','공식','계산','단위','독해','찍음','기타'],modes=['drill','calc','repair','mock'],kinds=['choice','calc','text'];
 const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b,seedOK=s=>int(s,0,1000000000);
 for(const row of BANK){const [uid,prompt,answer,b,c,d,explain,focus]=row;if(row.length!==8||!units.has(uid)||row.some(x=>typeof x!=='string'||!x.trim())||new Set([answer,b,c,d]).size!==4)throw Error('Invalid practice bank '+uid);counts[uid]=(counts[uid]||0)+1;fixed.set('q-'+uid+'-'+counts[uid],{uid,prompt,answer,choices:[answer,b,c,d],explain,focus})}
@@ -53,7 +84,7 @@ function validSession(s,done){
  }return true
 }
 function valid(v){
- if(!obj(v)||v.version!==V||!int(v.seq,0,1e9)||!int(v.archived,0,v.seq)||!Array.isArray(v.history)||v.history.length>MAX||JSON.stringify(v.history).length>BUDGET||v.archived+v.history.length+(v.active?1:0)!==v.seq)return false;
+ if(!obj(v)||v.version!==V||!int(v.seq,0,1e9)||!int(v.archived,0,v.seq)||!Array.isArray(v.history)||v.history.length>MAX||JSON.stringify(v.history).length>REVIEW_LIMIT||v.archived+v.history.length+(v.active?1:0)!==v.seq)return false;
  let last=v.archived;for(const s of v.history)if(!validSession(s,true)||s.id!==++last)return false;
  return v.active===null?last===v.seq:validSession(v.active,false)&&v.active.id===last+1&&v.active.id===v.seq
 }
@@ -86,7 +117,8 @@ function finish(v,now){
  while(v.history.length>MAX||JSON.stringify(v.history).length>BUDGET){v.history.shift();v.archived++}return true
 }
 function summary(s){let rows=s.tasks.map((t,i)=>{let q=task(t),a=s.answers[i];return {q,a,g:grade(q,a)}}),auto=rows.filter(r=>r.q.kind!=='text'),manual=rows.filter(r=>r.q.kind==='text');
- return {rows,correct:auto.filter(r=>r.g.correct).length,total:auto.length,checkCorrect:auto.flatMap(r=>r.g.rows).filter(f=>f.status==='correct').length,checkTotal:auto.flatMap(r=>r.g.rows).length,manualTotal:manual.length,manualAnswered:manual.filter(r=>answered(r.q,r.a)).length,manualChecked:manual.filter(r=>r.a.self!==null).length,manualPass:manual.filter(r=>r.a.self===true).length}}
+ let groups=new Map();for(const r of rows){let name=area(r.q.uid);if(!groups.has(name))groups.set(name,{name,total:0,correct:0,manual:0,checked:0,manualPass:0});let z=groups.get(name);if(r.q.kind==='text'){z.manual++;if(r.a.self!==null)z.checked++;if(r.a.self===true)z.manualPass++}else{z.total++;if(r.g.correct)z.correct++}}
+ return {areas:[...groups.values()],rows,correct:auto.filter(r=>r.g.correct).length,total:auto.length,checkCorrect:auto.flatMap(r=>r.g.rows).filter(f=>f.status==='correct').length,checkTotal:auto.flatMap(r=>r.g.rows).length,manualTotal:manual.length,manualAnswered:manual.filter(r=>answered(r.q,r.a)).length,manualChecked:manual.filter(r=>r.a.self!==null).length,manualPass:manual.filter(r=>r.a.self===true).length}}
 function signal(q,a,g){
  if(g.kind==='text')return a.self===false?{category:'서술형 자기 확인 미충족',detail:q.explain,weight:3}:null;
  let expl=q.explain||q.fields.map(f=>f.explain).join(' · ');
@@ -124,5 +156,5 @@ function recommend(v,course,stage,records,logs,now){
  if(list.length&&list.every(u=>records?.[u.id]?.mastered)&&!recent.some(s=>s.mode==='mock'&&now-s.completed<7*86400000))return {mode:'mock',uid:null,reason:'기초 단원을 마쳤으므로 시간제한 자체 종합시험으로 취약 영역을 확인합니다. 공식 합격판정과는 별개입니다.'};
  return null
 }
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
