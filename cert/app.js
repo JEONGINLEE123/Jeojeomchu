@@ -27,8 +27,8 @@ function stateValid(x){
  if(Object.entries(x.targets).some(([id,t])=>!ids.has(id)||!t||!Number.isInteger(t.year)||t.year<2027||t.year>2035||t.round!==null&&![1,2,3].includes(t.round)||!Object.hasOwn(examStatus,t.written)||!Object.hasOwn(examStatus,t.practical)||!['unknown','confirmed','no'].includes(t.elig)||['writtenDate','practicalDate','workDate'].some(k=>t[k]&&!validDate(t[k]))))return false;
  for(let [id,u] of Object.entries(x.units)){if(!unitById.has(id)||!u||typeof u.mastered!=='boolean'||!Number.isInteger(u.attempts)||u.attempts<1||!Array.isArray(u.reviews)||u.reviews.length>6||u.reviews.some(d=>!validDate(d))||!validDate(u.firstDate)||!validDate(u.lastDate)||!validDate(u.due)||!Number.isInteger(u.correct)||u.correct<0||u.correct>2)return false}
  if(AD&&Object.values(x.units).some(r=>r.adaptive!==undefined&&!AD.valid(r.adaptive)))return false;
- if(WR&&Object.entries(x.units).some(([id,r])=>r.writtenAssessment!==undefined&&!WR.validAssessment(id,r.writtenAssessment)))return false;
- if(WR&&Array.isArray(x.learningLog)&&x.learningLog.some(r=>r.writtenAssessment!==undefined&&!WR.validAssessment(r.uid,r.writtenAssessment)))return false;
+ if(WR&&Object.entries(x.units).some(([id,r])=>!validWrittenRecord(id,r)))return false;
+ if(WR&&Array.isArray(x.learningLog)&&x.learningLog.some(r=>r?.writtenAssessment!==undefined&&!validWrittenRecord(r.uid,r)))return false;
  if(Object.entries(x.study).some(([d,n])=>!validDate(d)||!Number.isInteger(n)||n<0||n>1440))return false;
  if(x.unavailable!==undefined&&(!x.unavailable||typeof x.unavailable!=='object'||Array.isArray(x.unavailable)||Object.entries(x.unavailable).some(([d,v])=>!validDate(d)||v!==true)))return false;
  if(Object.values(x.targets).some(t=>t.docsState!==undefined&&!['unknown','submitted','notRequired'].includes(t.docsState)))return false;
@@ -641,6 +641,7 @@ function nextQuestion(){let s=state.session,u=unitById.get(s?.uid);if(!s||s.phas
 /* v5.7 written answers are frozen before showing a model solution. */
 function writtenMode(s,u){
  const r=WR?.rule(u?.id);
+ if(s.writtenMode==='auto'||s.writtenMode==='rubric')return s.writtenMode;
  if(!r||s.writtenMode==='legacy')return 'legacy';
  if(s.writtenMode===r.kind)return r.kind;
  // Preserve an unfinished or already-revealed pre-v5.7 text answer.
@@ -649,7 +650,7 @@ function writtenMode(s,u){
 }
 function setWrittenField(key,value){
  let s=state.session,u=unitById.get(s?.uid);
- if(blocked||!u||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)!=='auto'||!WR.rule(u.id).fields.some(f=>f.key===key))return;
+ if(blocked||!u||!WR||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)!=='auto'||!WR.rule(u.id)?.fields?.some(f=>f.key===key))return;
  const before=s.writtenFields,mode=s.writtenMode;
  s.writtenMode='auto';s.writtenFields={...(before||{}),[key]:String(value).slice(0,180)};
  if(!save()){s.writtenFields=before;s.writtenMode=mode;render()}
@@ -675,6 +676,7 @@ function submitWritten(skip=false){
  if(blocked||!u||s.phase!=='write'||s.writeRevealed||Object.keys(s.answers).length!==u.quiz.length)return;
  let mode=writtenMode(s,u);
  if(mode==='legacy'){revealWritten();return}
+ if(!WR?.rule(u.id))return;
  let r=WR.rule(u.id),before={...s},a={version:1,mode,at:Date.now()};
  if(mode==='auto'){
   let fields={...(s.writtenFields||{})};
@@ -707,6 +709,7 @@ function rubricFeedback(s,u,a){
 function writtenPage(s,u){
  const mode=writtenMode(s,u),a=s.writtenAssessment,r=WR?.rule(u.id);
  let head='<section class="panel"><h3>직접 답안을 작성하세요</h3><div class="question">'+mathText(u.written.q)+'</div>';
+ if(mode!=='legacy'&&!r)return head+'<div class="notice warn">채점 모듈이 아직 로드되지 않았습니다. 작성한 답안은 보존됩니다. 인터넷 연결 후 앱을 다시 열어 주세요.</div></section>';
  if(mode==='auto'&&!s.writeRevealed){
   return head+'<p class="muted">각 단계의 값과 단위를 직접 입력하세요. 수치 계산식도 사용할 수 있습니다. 예: 2200/(220×1) A, √(3)×10 V. 개수는 4개처럼, 무차원 수치는 단위 없이 입력합니다.</p>'+r.fields.map(f=>{
    const val=s.writtenFields?.[f.key]||'';
@@ -725,6 +728,14 @@ function writtenPage(s,u){
  }
  return head+'<div class="notice">이전 버전에서 작성하던 답안을 보존했습니다. 기존 자기채점 방식으로 이어갑니다.</div><label class="label">내 답안 (자동 저장)</label><textarea maxlength="2500" '+(s.writeRevealed?'readonly':'oninput="saveDraft(this.value)"')+'>'+esc(s.draft||'')+'</textarea>'+(!s.writeRevealed?btn('모범 답안 확인','revealWritten()','primary wide'):model+btn('핵심 요소 모두 충족','finishUnit(true)','primary wide')+btn('부족한 부분 있음','finishUnit(false)','secondary wide'))+'</section>'
 }
+function validWrittenRecord(uid,r){
+ const a=r?.writtenAssessment;if(a===undefined)return true;
+ if(!WR)return true;
+ if(!WR.validAssessment(uid,a)||r.writtenDraft!==WR.summary(uid,a))return false;
+ if(a.mode==='auto'){const passed=WR.grade(uid,a.inputs).pass;return r.gradeMethod==='auto-checkpoints'&&(!Object.hasOwn(r,'written')||r.written===passed)&&(!r.pass||passed)}
+ let checks=r.rubricChecks,rule=WR.rule(uid);if(!Array.isArray(checks)||new Set(checks).size!==checks.length||checks.some(i=>!Number.isInteger(i)||i<0||i>=rule.criteria.length))return false;
+ return r.gradeMethod==='rubric-self'&&(!(r.written||r.pass)||!!a.draft.trim()&&checks.length===rule.criteria.length)
+}
 function writtenRecordPanel(){
  if(!WR)return '';
  const logs=(state.learningLog||[]).filter(r=>r.writtenAssessment&&WR.validAssessment(r.uid,r.writtenAssessment));
@@ -736,7 +747,7 @@ function writtenRecordPanel(){
  }).join('')+'</details>'
 }
 
-function saveDraft(value){let s=state.session,u=unitById.get(s?.uid);if(blocked||!s||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)==='auto')return;let old=s.draft,mode=s.writtenMode;s.writtenMode=writtenMode(s,u);s.draft=String(value).slice(0,2500);if(!save()){s.draft=old;s.writtenMode=mode;render()}}
+function saveDraft(value){let s=state.session,u=unitById.get(s?.uid);if(blocked||!s||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)==='auto'||writtenMode(s,u)==='rubric'&&!WR)return;let old=s.draft,mode=s.writtenMode;s.writtenMode=writtenMode(s,u);s.draft=String(value).slice(0,2500);if(!save()){s.draft=old;s.writtenMode=mode;render()}}
 function revealWritten(){let s=state.session,u=unitById.get(s?.uid);if(blocked||!u||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)!=='legacy')return;let old=s.writtenMode;s.writtenMode='legacy';s.writeRevealed=true;if(!save()){s.writtenMode=old;s.writeRevealed=false}render()}
 function nextDue(r){let step=r.reviews.length;if(step>=OFFSETS.length)return datePlus(r.lastDate,30);let anchor=datePlus(r.firstDate,OFFSETS[step]),min=datePlus(r.lastDate,1);return anchor>min?anchor:min}
 function finishUnit(selfPass){
