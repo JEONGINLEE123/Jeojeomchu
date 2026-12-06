@@ -46,3 +46,30 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
  }finally{await context?.close();await browser?.close();await stop(server)}
 });
+
+const fs=require('node:fs/promises'),os=require('node:os');
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' persistent browser profile: offline process restart and resume',{timeout:150000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port,profile=await fs.mkdtemp(path.join(os.tmpdir(),'cert-v58-profile-'));let server,context;
+ try{
+  server=await launch(ROOT,port);
+  context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
+  await controlled(page,base);await electricFixture(page);await numericDraft(page);
+  const baseline=await page.evaluate(async()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await (await caches.open('cert-studio-v58-20261206')).match('/cert/')}));assert.ok(baseline.cached);
+  await context.close();context=null;
+  await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+  context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
+  page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.8/);
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
+  await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
+  await page.getByRole('button',{name:'답안 제출 · 자동 채점'}).click();await page.getByText('자동 채점 결과',{exact:true}).waitFor();
+  const assessment=await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenAssessment);assert.ok(assessment);
+  await context.close();context=null;
+  context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();await page.goto(base+'/cert/');await page.evaluate(()=>openView('lesson'));
+  await page.getByText('자동 채점 결과',{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenAssessment),assessment);
+  await page.getByRole('button',{name:'채점 결과 반영 · 다음 학습'}).click();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).units.ep01.mastered),true);
+  await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
+ }finally{await context?.close();await stop(server);await fs.rm(profile,{recursive:true,force:true})}
+});
