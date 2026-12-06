@@ -1,5 +1,5 @@
 'use strict';
-const RD=window.CERT_ROADMAP,CS=window.CERT_COURSES,EC=window.CERT_ELECTRIC,KNOW=window.CERT_KNOWLEDGE||null,AD=window.CERT_ADAPTIVE||null;
+const RD=window.CERT_ROADMAP,CS=window.CERT_COURSES,EC=window.CERT_ELECTRIC,KNOW=window.CERT_KNOWLEDGE||null,AD=window.CERT_ADAPTIVE||null,WR=window.CERT_WRITTEN||null;
 const TEACHER=Object.assign({},window.CERT_TEACHER_A||{},window.CERT_TEACHER_B||{},window.CERT_TEACHER_C||{},window.CERT_TEACHER_D||{});
 const CERT_KEY='cert-studio-v1',ELEC_KEY='electric30-v1',DAY_MS=86400000,OFFSETS=[1,3,7,14,21,30],$=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,11 +27,13 @@ function stateValid(x){
  if(Object.entries(x.targets).some(([id,t])=>!ids.has(id)||!t||!Number.isInteger(t.year)||t.year<2027||t.year>2035||t.round!==null&&![1,2,3].includes(t.round)||!Object.hasOwn(examStatus,t.written)||!Object.hasOwn(examStatus,t.practical)||!['unknown','confirmed','no'].includes(t.elig)||['writtenDate','practicalDate','workDate'].some(k=>t[k]&&!validDate(t[k]))))return false;
  for(let [id,u] of Object.entries(x.units)){if(!unitById.has(id)||!u||typeof u.mastered!=='boolean'||!Number.isInteger(u.attempts)||u.attempts<1||!Array.isArray(u.reviews)||u.reviews.length>6||u.reviews.some(d=>!validDate(d))||!validDate(u.firstDate)||!validDate(u.lastDate)||!validDate(u.due)||!Number.isInteger(u.correct)||u.correct<0||u.correct>2)return false}
  if(AD&&Object.values(x.units).some(r=>r.adaptive!==undefined&&!AD.valid(r.adaptive)))return false;
+ if(WR&&Object.entries(x.units).some(([id,r])=>!validWrittenRecord(id,r)))return false;
+ if(WR&&Array.isArray(x.learningLog)&&x.learningLog.some(r=>r?.writtenAssessment!==undefined&&!validWrittenRecord(r.uid,r)))return false;
  if(Object.entries(x.study).some(([d,n])=>!validDate(d)||!Number.isInteger(n)||n<0||n>1440))return false;
  if(x.unavailable!==undefined&&(!x.unavailable||typeof x.unavailable!=='object'||Array.isArray(x.unavailable)||Object.entries(x.unavailable).some(([d,v])=>!validDate(d)||v!==true)))return false;
  if(Object.values(x.targets).some(t=>t.docsState!==undefined&&!['unknown','submitted','notRequired'].includes(t.docsState)))return false;
  let sessions=[...(x.session?[x.session]:[]),...Object.values(x.pausedSessions||{})];if(x.pausedSessions!==undefined&&(!x.pausedSessions||typeof x.pausedSessions!=='object'||Array.isArray(x.pausedSessions)||Object.entries(x.pausedSessions).some(([id,s])=>!s||s.uid!==id)))return false;
- for(let s of sessions){let u=unitById.get(s.uid);if(!u||!['read','quiz','write','review'].includes(s.phase)||!Number.isInteger(s.index)||s.index<0||s.index>u.quiz.length||!s.answers||typeof s.helped!=='boolean'||s.choice!==null&&(!Number.isInteger(s.choice)||s.choice<0||s.choice>3)||Object.entries(s.answers).some(([k,a])=>!u.quiz.some(q=>q.id===k)||!a||!Number.isInteger(a.choice)||a.choice< -1||a.choice>3||typeof a.helped!=='boolean'))return false}
+ for(let s of sessions){let u=unitById.get(s.uid);if(!u||!['read','quiz','write','review'].includes(s.phase)||!Number.isInteger(s.index)||s.index<0||s.index>u.quiz.length||!s.answers||typeof s.helped!=='boolean'||s.choice!==null&&(!Number.isInteger(s.choice)||s.choice<0||s.choice>3)||Object.entries(s.answers).some(([k,a])=>!u.quiz.some(q=>q.id===k)||!a||!Number.isInteger(a.choice)||a.choice< -1||a.choice>3||typeof a.helped!=='boolean')||!validWrittenSession(s,u))return false}
  return true
 }
 try{let raw=localStorage.getItem(CERT_KEY);if(raw){let s=JSON.parse(raw);if(!stateValid(s))throw Error('invalid state');state=s}}catch(e){blocked=true;storageOK=false;notice='기존 기록의 형식을 읽지 못했습니다. 원본을 덮어쓰지 않습니다. 기록 메뉴에서 JSON 백업을 복원하세요.'}
@@ -617,14 +619,14 @@ function retryGoal(id){if(blocked)return;let t=target(id);if(!t||t.written!=='fa
 function addGoalPage(){view='add';render();window.scrollTo(0,0)}
 function addPage(){return '<section class="panel"><h2>새 자격증 목표</h2><p class="muted">목표와 개인 시험일을 추가할 수 있습니다. 새 교재가 자동 생성되는 기능은 아닙니다.</p><form onsubmit="addGoal(event)"><label class="label">자격증 이름</label><input type="text" name="name" maxlength="80" required placeholder="예: 전기공사산업기사"><label class="label">목표 연도</label><input type="number" name="year" min="2027" max="2035" value="2028" required><button class="btn primary wide">추가</button></form>'+btn('취소',"openView('study')",'wide')+'</section>'}
 function addGoal(e){e.preventDefault();if(blocked||state.custom.length>=40)return;let f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,80),year=+f.get('year');if(!name||!Number.isInteger(year)||year<2027||year>2035)return;let id='custom-'+Date.now();state.custom.push({id,name,short:name.slice(0,6),year,round:null,color:'#718778',icon:'＋',kind:'사용자 목표',target:'개인 추가 자격증'});save();openGoal(id)}
-function coursePage(){let c=courseById.get(activeCourse);if(!c)return studyPage();let p=courseProgress(c);return '<div class="eyebrow">FOUNDATION COURSE</div><h1>'+esc(c.title)+'</h1><p>'+esc(c.desc)+'</p><section class="panel"><div class="grid2">'+metric('숙달',p.done+'/'+p.total)+metric('진행',p.attempted+'/'+p.total)+'</div>'+bar(pct(p.done,p.total))+'<p class="footnote">각 단원: 개념 → 예제 → 객관식 2문항 → 필답형 자기채점. 모든 단원은 기초 콘텐츠이며 실전 합격 보장이 아닙니다.</p></section>'+['필기','실기'].map(stage=>{let list=c.units.filter(u=>u.stage===stage);return list.length?'<section class="panel"><h3>'+stage+' 학습</h3><div class="course-list section">'+list.map((u,i)=>{let r=state.units[u.id],e=sharedEvidence(u);return '<button class="unit-row" onclick="startUnit(\''+u.id+'\')"><span class="u-no">'+String(i+1).padStart(2,'0')+'</span><span class="grow">'+esc(u.title)+(e?'<small style="display:block">공통개념 '+e.mastered+'/'+e.total+' 숙달 기록</small>':'')+'</span><span class="review-pill">'+(state.session?.uid===u.id||state.pausedSessions?.[u.id]?'이어하기':r?.mastered?'✓ 숙달':r?'재학습':e?.strong?'확인시험':'시작')+'</span></button>'}).join('')+'</div></section>':''}).join('')+'<section class="panel"><p class="footnote">공식 종목 정보: <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">큐넷</a>. 자체 문제·모형 답안입니다. 공식 출제기준 세부항목 전수 감수 및 기출 난도 검증은 완료하지 않았습니다.</p>'+btn('학습 메뉴로',"openView('study')",'wide')+'</section>'}
+function coursePage(){let c=courseById.get(activeCourse);if(!c)return studyPage();let p=courseProgress(c);return '<div class="eyebrow">FOUNDATION COURSE</div><h1>'+esc(c.title)+'</h1><p>'+esc(c.desc)+'</p><section class="panel"><div class="grid2">'+metric('숙달',p.done+'/'+p.total)+metric('진행',p.attempted+'/'+p.total)+'</div>'+bar(pct(p.done,p.total))+'<p class="footnote">각 단원: 개념 → 예제 → 객관식 2문항 → 필답형 자동 계산 채점 또는 서술형 핵심 기준 첨삭. 모든 단원은 기초 콘텐츠이며 실전 합격 보장이 아닙니다.</p></section>'+['필기','실기'].map(stage=>{let list=c.units.filter(u=>u.stage===stage);return list.length?'<section class="panel"><h3>'+stage+' 학습</h3><div class="course-list section">'+list.map((u,i)=>{let r=state.units[u.id],e=sharedEvidence(u);return '<button class="unit-row" onclick="startUnit(\''+u.id+'\')"><span class="u-no">'+String(i+1).padStart(2,'0')+'</span><span class="grow">'+esc(u.title)+(e?'<small style="display:block">공통개념 '+e.mastered+'/'+e.total+' 숙달 기록</small>':'')+'</span><span class="review-pill">'+(state.session?.uid===u.id||state.pausedSessions?.[u.id]?'이어하기':r?.mastered?'✓ 숙달':r?'재학습':e?.strong?'확인시험':'시작')+'</span></button>'}).join('')+'</div></section>':''}).join('')+'<section class="panel"><p class="footnote">공식 종목 정보: <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">큐넷</a>. 자체 문제·모형 답안입니다. 공식 출제기준 세부항목 전수 감수 및 기출 난도 검증은 완료하지 않았습니다.</p>'+btn('학습 메뉴로',"openView('study')",'wide')+'</section>'}
 function startUnit(id,review=false){
  if(blocked||!unitById.has(id))return;
  if(state.session){if(state.session.uid===id){openView('lesson');return}state.pausedSessions??={};state.pausedSessions[state.session.uid]=state.session;state.session=null;}
  if(state.pausedSessions?.[id]){state.session=state.pausedSessions[id];delete state.pausedSessions[id];showHelp=false;showWriteAnswer=!!state.session.writeRevealed;save();openView('lesson');return}
  let u=unitById.get(id);if(review&&!state.units[id])return;
  let evidence=sharedEvidence(u),diagnostic=!review&&!state.units[id]&&!!evidence?.strong;
- state.session={uid:id,phase:review&&state.units[id]?.mastered||diagnostic?'quiz':'read',index:0,answers:{},choice:null,helped:false,review:!!review,diagnostic,started:Date.now(),draft:'',writeRevealed:false};showHelp=false;showWriteAnswer=false;save();openView('lesson')
+ state.session={uid:id,phase:review&&state.units[id]?.mastered||diagnostic?'quiz':'read',index:0,answers:{},choice:null,helped:false,review:!!review,diagnostic,started:Date.now(),draft:'',writeRevealed:false,...(WR?.rule(id)?{writtenMode:WR.rule(id).kind}:{})};showHelp=false;showWriteAnswer=false;save();openView('lesson')
 }
 function beginQuiz(){if(!state.session||state.session.phase!=='read')return;state.session.phase='quiz';save();render();window.scrollTo(0,0)}
 function selectAnswer(i){let s=state.session,u=unitById.get(s?.uid);if(blocked||!s||s.phase!=='quiz'||!u||s.answers[u.quiz[s.index]?.id]||!Number.isInteger(i)||i<0||i>3)return;s.choice=i;save();render()}
@@ -636,14 +638,131 @@ function submitAnswer(skip=false){
 }
 function nextQuestion(){let s=state.session,u=unitById.get(s?.uid);if(!s||s.phase!=='quiz'||!s.answers[u.quiz[s.index]?.id])return;
  s.index++;s.choice=null;s.helped=false;showHelp=false;if(s.index>=u.quiz.length){s.phase='write';s.index=u.quiz.length;showWriteAnswer=!!s.writeRevealed}save();render();window.scrollTo(0,0)}
-function saveDraft(value){if(blocked||!state.session||state.session.phase!=='write')return;state.session.draft=String(value).slice(0,2500);save()}
-function revealWritten(){if(blocked||state.session?.phase!=='write')return;state.session.writeRevealed=true;save();render()}
+/* v5.7 written answers are frozen before showing a model solution. */
+function writtenMode(s,u){
+ const r=WR?.rule(u?.id);
+ if(s.writtenMode==='auto'||s.writtenMode==='rubric')return s.writtenMode;
+ if(!r||s.writtenMode==='legacy')return 'legacy';
+ if(s.writtenMode===r.kind)return r.kind;
+ // Preserve an unfinished or already-revealed pre-v5.7 text answer.
+ if(s.writeRevealed||typeof s.draft==='string'&&s.draft.trim())return 'legacy';
+ return r.kind;
+}
+function setWrittenField(key,value){
+ let s=state.session,u=unitById.get(s?.uid);
+ if(blocked||!u||!WR||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)!=='auto'||!WR.rule(u.id)?.fields?.some(f=>f.key===key))return;
+ const before=s.writtenFields,mode=s.writtenMode;
+ s.writtenMode='auto';s.writtenFields={...(before||{}),[key]:String(value).slice(0,180)};
+ if(!save()){s.writtenFields=before;s.writtenMode=mode;render()}
+}
+function validWrittenSession(s,u){
+ if(s.writtenMode!==undefined&&!['legacy','auto','rubric'].includes(s.writtenMode))return false;
+ if(!WR)return true;
+ let r=WR.rule(u.id);
+ if(s.writtenMode&&s.writtenMode!=='legacy'&&s.writtenMode!==r?.kind)return false;
+ if(s.writtenFields!==undefined&&(!WR.validInputs(u.id,s.writtenFields)||s.writtenMode!=='auto'))return false;
+ if(s.writtenAssessment!==undefined){
+  let a=s.writtenAssessment;
+  if(s.phase!=='write'||!s.writeRevealed||!WR.validAssessment(u.id,a)||s.writtenMode!==a.mode)return false;
+  if(a.mode==='auto'&&JSON.stringify(a.inputs)!==JSON.stringify(s.writtenFields||{}))return false;
+  if(a.mode==='rubric'&&a.draft!==(s.draft||''))return false;
+ }
+ if(s.rubricChecks!==undefined&&(!Array.isArray(s.rubricChecks)||r?.kind!=='rubric'||s.writtenAssessment?.mode!=='rubric'||s.rubricChecks.length!==new Set(s.rubricChecks).size||s.rubricChecks.some(i=>!Number.isInteger(i)||i<0||i>=r.criteria.length)))return false;
+ if(s.writeRevealed&&s.writtenMode&&s.writtenMode!=='legacy'&&!s.writtenAssessment)return false;
+ return true
+}
+function submitWritten(skip=false){
+ let s=state.session,u=unitById.get(s?.uid);
+ if(blocked||!u||s.phase!=='write'||s.writeRevealed||Object.keys(s.answers).length!==u.quiz.length)return;
+ let mode=writtenMode(s,u);
+ if(mode==='legacy'){revealWritten();return}
+ if(!WR?.rule(u.id))return;
+ let r=WR.rule(u.id),before={...s},a={version:1,mode,at:Date.now()};
+ if(mode==='auto'){
+  let fields={...(s.writtenFields||{})};
+  if(!skip&&!r.fields.every(f=>String(fields[f.key]||'').trim())){notice='각 답안 칸을 채우거나 모르겠음을 선택하세요.';render();return}
+  a.inputs=fields;s.writtenFields=fields;
+ }else{
+  if(!skip&&!String(s.draft||'').trim()){notice='답안을 먼저 작성하거나 모르겠음을 선택하세요.';render();return}
+  a.draft=s.draft||'';s.rubricChecks=[];
+ }
+ s.writtenMode=mode;s.writtenAssessment=a;s.writeRevealed=true;
+ if(!save()){state.session=before;render();return}
+ render();window.scrollTo(0,0)
+}
+function setRubricCheck(index,checked){
+ let s=state.session,u=unitById.get(s?.uid),a=s?.writtenAssessment;
+ if(blocked||!u||!s.writeRevealed||a?.mode!=='rubric'||!WR?.validAssessment(u.id,a)||!Number.isInteger(index)||index<0||index>=WR.rule(u.id).criteria.length)return;
+ let before=s.rubricChecks||[],set=new Set(before);if(checked)set.add(index);else set.delete(index);
+ s.rubricChecks=[...set].sort((a,b)=>a-b);
+ if(!save())s.rubricChecks=before;
+ render()
+}
+function numericFeedback(u,a){
+ const grade=WR.grade(u.id,a.inputs),labels={correct:'정답',incorrect:'수치 재확인',missing:'미응답',unit:'단위 누락','unit-or-format':'단위 또는 입력 형식 확인',format:'입력 형식 확인'};
+ return '<div class="written-grade"><div class="section-head"><h3>자동 채점 결과</h3><b>'+grade.correct+'/'+grade.total+'</b></div><p class="muted">각 계산 단계의 값과 단위를 채점합니다. 실제 풀이의 모든 논리나 공식 채점표를 검증하는 것은 아닙니다.</p>'+grade.rows.map(row=>'<div class="written-criterion"><div class="row spread"><b>'+esc(row.label)+'</b><span class="written-status '+(row.status==='correct'?'ok':'retry')+'">'+esc(labels[row.status]||'확인 필요')+'</span></div><p class="written-input-view">내 답: '+mathText(a.inputs[row.key]||'미응답')+'</p><p>'+mathText(row.explain)+'</p></div>').join('')+'</div>'
+}
+function rubricFeedback(s,u,a){
+ let rows=WR.scan(u.id,a.draft),checked=new Set(s.rubricChecks||[]);
+ return '<div class="written-grade"><h3>서술형 답안 첨삭</h3><p class="muted">관련 표현을 탐색한 결과입니다. 단어가 포함되었다고 의미가 맞거나 조건이 충족되었다는 뜻은 아닙니다. 잘못 연결한 표현, 부정문, 다른 타당한 답안은 자동 판정하지 않습니다.</p><p class="written-input-view">제출한 답안</p><div class="written-draft-view">'+esc(a.draft||'미응답')+'</div>'+rows.map((row,i)=>'<div class="written-criterion"><b>'+esc(row.label)+'</b><p class="muted">'+(row.related?'관련 표현 발견 · 의미와 관계를 확인하세요.':'관련 표현을 찾지 못했습니다 · 다른 올바른 표현일 수도 있습니다.')+'</p><label class="check-row"><input type="checkbox" '+(checked.has(i)?'checked':'')+' onchange="setRubricCheck('+i+',this.checked)" '+(!a.draft.trim()?'disabled':'')+'> 내 제출 답안이 이 요소를 올바르게 설명함</label></div>').join('')+'</div>'
+}
+function writtenPage(s,u){
+ const mode=writtenMode(s,u),a=s.writtenAssessment,r=WR?.rule(u.id);
+ let head='<section class="panel"><h3>직접 답안을 작성하세요</h3><div class="question">'+mathText(u.written.q)+'</div>';
+ if(mode!=='legacy'&&!r)return head+'<div class="notice warn">채점 모듈이 아직 로드되지 않았습니다. 작성한 답안은 보존됩니다. 인터넷 연결 후 앱을 다시 열어 주세요.</div></section>';
+ if(mode==='auto'&&!s.writeRevealed){
+  return head+'<p class="muted">각 단계의 값과 단위를 직접 입력하세요. 수치 계산식도 사용할 수 있습니다. 예: 2200/(220×1) A, √(3)×10 V. 개수는 4개처럼, 무차원 수치는 단위 없이 입력합니다.</p>'+r.fields.map(f=>{
+   const val=s.writtenFields?.[f.key]||'';
+   if(f.unit==='choice')return '<label class="label" for="wf-'+f.key+'">'+esc(f.label)+'</label><select id="wf-'+f.key+'" onchange="setWrittenField(\''+f.key+'\',this.value)"><option value="">선택하세요</option>'+f.options.map(v=>'<option '+(v===val?'selected':'')+' value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select>';
+   return '<label class="label" for="wf-'+f.key+'">'+esc(f.label)+'</label><input id="wf-'+f.key+'" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(val)+'" placeholder="값 또는 수치 계산식'+(f.unit===''||f.unit==='prob'?'':' + 단위')+'" oninput="setWrittenField(\''+f.key+'\',this.value)">';
+  }).join('')+btn('답안 제출 · 자동 채점','submitWritten()','primary wide')+btn('모르겠어요 · 풀이 확인','submitWritten(true)','secondary wide')+'</section>';
+ }
+ if(mode==='rubric'&&!s.writeRevealed)return head+'<p class="muted">문장이나 항목으로 답안을 작성합니다. 제출 후 핵심 기준별 첨삭을 제공합니다.</p><label class="label">내 답안 (자동 저장)</label><textarea maxlength="2500" oninput="saveDraft(this.value)" placeholder="문제에서 요구한 기능, 원리, 조건 등을 내 말로 설명하세요.">'+esc(s.draft||'')+'</textarea>'+btn('답안 제출 · 첨삭 확인','submitWritten()','primary wide')+btn('모르겠어요 · 모범 답안 확인','submitWritten(true)','secondary wide')+'</section>';
+ const model='<div class="explain"><b>모형 답안</b><p>'+mathText(u.written.a)+'</p><b>채점 기준</b><p>'+mathText(u.written.rubric)+'</p><small>자체 학습 기준이며 공식 실기 채점표가 아닙니다.</small></div>';
+ if(mode==='auto'&&a?.mode==='auto'&&WR?.validAssessment(u.id,a)){
+  return head+numericFeedback(u,a)+model+btn('채점 결과 반영 · 다음 학습','finishUnit()','primary wide')+'</section>';
+ }
+ if(mode==='rubric'&&a?.mode==='rubric'&&WR?.validAssessment(u.id,a)){
+  const full=!!a.draft.trim()&&(s.rubricChecks||[]).length===r.criteria.length;
+  return head+rubricFeedback(s,u,a)+model+'<button class="btn primary wide" '+(full?'':'disabled')+' onclick="finishUnit(true)">모든 핵심 요소 확인 · 다음</button>'+btn('부족한 부분 있음 · 보완 학습','finishUnit(false)','secondary wide')+'</section>';
+ }
+ return head+'<div class="notice">이전 버전에서 작성하던 답안을 보존했습니다. 기존 자기채점 방식으로 이어갑니다.</div><label class="label">내 답안 (자동 저장)</label><textarea maxlength="2500" '+(s.writeRevealed?'readonly':'oninput="saveDraft(this.value)"')+'>'+esc(s.draft||'')+'</textarea>'+(!s.writeRevealed?btn('모범 답안 확인','revealWritten()','primary wide'):model+btn('핵심 요소 모두 충족','finishUnit(true)','primary wide')+btn('부족한 부분 있음','finishUnit(false)','secondary wide'))+'</section>'
+}
+function validWrittenRecord(uid,r){
+ const a=r?.writtenAssessment;if(a===undefined)return true;
+ if(!WR)return true;
+ if(!WR.validAssessment(uid,a)||r.writtenDraft!==WR.summary(uid,a))return false;
+ if(a.mode==='auto'){const passed=WR.grade(uid,a.inputs).pass;return r.gradeMethod==='auto-checkpoints'&&(!Object.hasOwn(r,'written')||r.written===passed)&&(!r.pass||passed)}
+ let checks=r.rubricChecks,rule=WR.rule(uid);if(!Array.isArray(checks)||new Set(checks).size!==checks.length||checks.some(i=>!Number.isInteger(i)||i<0||i>=rule.criteria.length))return false;
+ return r.gradeMethod==='rubric-self'&&(!(r.written||r.pass)||!!a.draft.trim()&&checks.length===rule.criteria.length)
+}
+function writtenRecordPanel(){
+ if(!WR)return '';
+ const logs=(state.learningLog||[]).filter(r=>r.writtenAssessment&&WR.validAssessment(r.uid,r.writtenAssessment));
+ const auto=logs.filter(r=>r.writtenAssessment.mode==='auto'),rubric=logs.filter(r=>r.writtenAssessment.mode==='rubric');
+ const total=auto.reduce((n,r)=>n+WR.grade(r.uid,r.writtenAssessment.inputs).total,0),correct=auto.reduce((n,r)=>n+WR.grade(r.uid,r.writtenAssessment.inputs).correct,0);
+ return '<details class="panel"><summary>필답형 채점·첨삭 기록</summary><p class="muted">19개 단원 자동 계산·판단 채점 · 35개 단원 핵심 요소 첨삭. 기존 자기채점 기록은 그대로 유지됩니다.</p><div class="grid3 section">'+metric('자동 채점',auto.length+'회')+metric('확인값 정답',correct+'/'+total)+metric('서술형 첨삭',rubric.length+'회')+'</div>'+logs.slice(-6).reverse().map(r=>{
+  let a=r.writtenAssessment,u=unitById.get(r.uid),g=a.mode==='auto'?WR.grade(r.uid,a.inputs):null;
+  return '<details class="written-criterion"><summary>'+esc(u?.title||r.uid)+' · '+esc(r.date)+' · '+(g?g.correct+'/'+g.total+' 자동 확인':'서술형 자기 확인')+'</summary><p class="written-draft-view">'+esc(WR.summary(r.uid,a))+'</p>'+(g?numericFeedback(u,a):'<p class="muted">서술형은 자동 정답 판정이 아닌 사용자 확인 결과입니다.</p>')+'</details>'
+ }).join('')+'</details>'
+}
+
+function saveDraft(value){let s=state.session,u=unitById.get(s?.uid);if(blocked||!s||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)==='auto'||writtenMode(s,u)==='rubric'&&!WR)return;let old=s.draft,mode=s.writtenMode;s.writtenMode=writtenMode(s,u);s.draft=String(value).slice(0,2500);if(!save()){s.draft=old;s.writtenMode=mode;render()}}
+function revealWritten(){let s=state.session,u=unitById.get(s?.uid);if(blocked||!u||s.phase!=='write'||s.writeRevealed||writtenMode(s,u)!=='legacy')return;let old=s.writtenMode;s.writtenMode='legacy';s.writeRevealed=true;if(!save()){s.writtenMode=old;s.writeRevealed=false}render()}
 function nextDue(r){let step=r.reviews.length;if(step>=OFFSETS.length)return datePlus(r.lastDate,30);let anchor=datePlus(r.firstDate,OFFSETS[step]),min=datePlus(r.lastDate,1);return anchor>min?anchor:min}
 function finishUnit(selfPass){
  let s=state.session,u=unitById.get(s?.uid);if(blocked||!s||!u||s.phase!=='write'||!s.writeRevealed||Object.keys(s.answers).length!==u.quiz.length)return;
+ const mode=writtenMode(s,u),a=s.writtenAssessment;
+ let writtenDraft=s.draft||'',writtenPass=!!selfPass,gradeMethod='legacy-self';
+ if(mode!=='legacy'){
+  if(!WR?.validAssessment(u.id,a)||a.mode!==mode||!validWrittenSession(s,u))return;
+  writtenDraft=WR.summary(u.id,a);
+  if(mode==='auto'){writtenPass=WR.grade(u.id,a.inputs).pass;gradeMethod='auto-checkpoints'}
+  else{writtenPass=!!selfPass&&!!a.draft.trim()&&(s.rubricChecks||[]).length===WR.rule(u.id).criteria.length;gradeMethod='rubric-self'}
+ }
  let correct=u.quiz.filter(q=>s.answers[q.id]?.choice===q.a&&!s.answers[q.id]?.helped).length;
- let pass=correct===u.quiz.length&&selfPass&&!!s.draft.trim(),old=state.units[u.id],today=nowDay();
- let rec={mastered:pass||!!old?.mastered,attempts:(old?.attempts||0)+1,firstDate:old?.firstDate||today,lastDate:today,correct,written:!!selfPass,writtenDraft:s.draft||'',reviews:[...(old?.reviews||[])],due:today,maintenanceCount:old?.maintenanceCount||0};
+ let pass=correct===u.quiz.length&&writtenPass&&!!writtenDraft.trim(),old=state.units[u.id],today=nowDay(),prior=JSON.stringify(state);
+ let rec={mastered:pass||!!old?.mastered,attempts:(old?.attempts||0)+1,firstDate:old?.firstDate||today,lastDate:today,correct,written:writtenPass,writtenDraft,gradeMethod,...(a&&WR?.validAssessment(u.id,a)?{writtenAssessment:a,...(mode==='rubric'?{rubricChecks:[...(s.rubricChecks||[])]}:{})}:{}),reviews:[...(old?.reviews||[])],due:today,maintenanceCount:old?.maintenanceCount||0};
  if(!pass){rec.mastered=false;rec.due=datePlus(today,1)}
  else if(old?.mastered&&s.review&&today>=old.due&&today>old.lastDate){if(rec.reviews.length<OFFSETS.length)rec.reviews.push(today);else rec.maintenanceCount++;rec.due=nextDue(rec)}
  else if(old?.mastered){rec.due=old.due}
@@ -651,7 +770,7 @@ function finishUnit(selfPass){
  if(AD){let a=AD.courseOutcome(old,rec,s,pass,Date.now(),today);if(a)rec.adaptive=a;
   if(pass&&old?.mastered&&s.review&&today>=old.due&&today>old.lastDate&&rec.reviews.length>=OFFSETS.length)rec.due=datePlus(today,a?.interval||30);
  }else if(old?.adaptive)rec.adaptive=old.adaptive;
- state.units[u.id]=rec;state.learningLog??=[];state.learningLog.push({uid:u.id,course:u.course,at:Date.now(),date:today,review:!!s.review,diagnostic:!!s.diagnostic,answers:s.answers,writtenDraft:s.draft||'',selfPass:!!selfPass,independent:correct,pass:!!pass});if(state.pausedSessions)delete state.pausedSessions[u.id];state.session=null;activeCourse=u.course;save();
+ state.units[u.id]=rec;state.learningLog??=[];state.learningLog.push({uid:u.id,course:u.course,at:Date.now(),date:today,review:!!s.review,diagnostic:!!s.diagnostic,answers:s.answers,writtenDraft,selfPass:mode==='auto'?null:writtenPass,gradeMethod,...(a&&WR?.validAssessment(u.id,a)?{writtenAssessment:a,...(mode==='rubric'?{rubricChecks:[...(s.rubricChecks||[])]}:{})}:{}),independent:correct,pass:!!pass});if(state.pausedSessions)delete state.pausedSessions[u.id];state.session=null;activeCourse=u.course;if(!save()){state=JSON.parse(prior);render();return}
  notice=pass?(s.diagnostic?'공통개념 확인 통과 · ':'단원 훈련 완료 · ')+'다음 복습 '+rec.due:s.diagnostic?'확인시험에서 부족한 부분이 발견되었습니다. 같은 단원을 열면 개념 수업부터 다시 학습합니다.':'재학습 필요 · '+rec.due+'에 보완 복습합니다.';view='today';render();window.scrollTo(0,0)
 }
 function lessonPage(){
@@ -661,8 +780,7 @@ function lessonPage(){
  return head+(s.diagnostic?'<div class="notice">다른 과목에서 익힌 공통개념을 활용한 확인시험입니다. 이 종목의 객관식·필답형을 모두 통과해야 숙달 처리됩니다. 필요하면 개념을 확인하세요.</div>':'')+'<section class="panel">'+bar(pct(s.index,2))+'<div class="question">'+mathText(q.q)+'</div>'+q.o.map((o,i)=>'<button class="option '+(feedback?(i===q.a?'right':i===choice?'wrong':''):i===choice?'selected':'')+'" '+(feedback?'disabled':'')+' onclick="selectAnswer('+i+')"><span class="num">'+(i+1)+'</span><span>'+mathText(o)+'</span></button>').join('')+
  (feedback?'<div class="explain"><b>'+(choice===q.a?'정답입니다.':'풀이를 확인하세요.')+'</b><p>'+mathText(q.e)+'</p>'+(a.helped?'<small>도움을 사용한 결과는 독립 정답으로 계산하지 않습니다.</small>':'')+'</div>'+btn('다음','nextQuestion()','primary wide'):'<button class="btn primary wide" '+(choice===null?'disabled':'')+' onclick="submitAnswer()">채점하기</button>'+btn('모르겠어요 · 해설 보기','submitAnswer(true)','secondary wide')+btn('개념·예제 보기','quizHelp()','wide')+(showHelp?'<div class="example">'+mathText(u.concept)+'<p>'+mathText(u.example)+'</p></div>':''))+'</section>'+btn('나중에 이어서',"openView('study')",'wide')
  }
- return head+'<section class="panel"><h3>직접 답안을 작성하세요</h3><div class="question">'+mathText(u.written.q)+'</div><label class="label">내 답안 (자동 저장)</label><textarea maxlength="2500" oninput="saveDraft(this.value)" placeholder="공식, 계산과정, 단위 또는 핵심 서술을 작성하세요.">'+esc(s.draft||'')+'</textarea>'+
- (!s.writeRevealed?btn('모범 답안 확인','revealWritten()','primary wide'):'<div class="explain"><b>모형 답안</b><p>'+mathText(u.written.a)+'</p><b>자기채점 기준</b><p>'+mathText(u.written.rubric)+'</p><small>공식 채점표가 아니므로 스스로 핵심 요소 충족 여부를 판단하세요.</small></div>'+btn('핵심 요소 모두 충족','finishUnit(true)','primary wide')+btn('부족한 부분 있음','finishUnit(false)','secondary wide'))+'</section>'+btn('나중에 이어서',"openView('study')",'wide')
+ return head+writtenPage(s,u)+btn('나중에 이어서',"openView('study')",'wide')
 }
 function addMock(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),id=String(f.get('goal')),stage=String(f.get('stage')),date=String(f.get('date')),score=f.get('score')===''?NaN:Number(f.get('score')),min=stage==='필기'?(f.get('min')===''?NaN:Number(f.get('min'))):null;
  if(!goal(id)||!['필기','실기'].includes(stage)||!validDate(date)||!Number.isFinite(score)||score<0||score>100||stage==='필기'&&(!Number.isFinite(min)||min<0||min>score)){notice='점수를 확인해주세요.';render();return}
@@ -676,7 +794,7 @@ function recordsPage(){
  return '<div class="eyebrow">MEMORY & PROGRESS</div><h1>통합 학습 기록</h1><section class="panel"><div class="grid3">'+metric('최근 7일 학습',ev.days+'일')+metric('전체 숙달',all.filter(x=>x.mastered).length+(e?.mastered||0)) +metric('오늘 복습',r.length)+'</div><p class="footnote">전기 문제 풀이 누적 추정 '+Math.round(electricTime/60)+'분 (전체 학습시간 아님). 이전 수동 기록 '+(minutes/60).toFixed(1)+'시간은 별도로 보존됩니다.</p><div class="grid3">'+metric('전기 완료',(e?.done||0)+'/30일')+metric('전기 풀이',e?.answers||0)+metric('기출 채점',e?.past||0)+'</div>'+btn('전기 상세 기록',"openElectric('stats')",'secondary wide')+summaries+'<p class="footnote">신규 과정의 객관식·필답형 완료 이력 '+(state.learningLog?.length||0)+'회 · 중단된 수업 '+Object.keys(state.pausedSessions||{}).length+'개</p></section>'+
  '<section class="panel"><h3>모든 자격증의 복습 일정</h3><p class="footnote">전기 필기의 기존 7단계와 개인별 중간 확인, 장기 유지 복습 및 새 과정의 간격 복습을 함께 보여줍니다. 실제 답안 근거로 복습 순서와 간격을 조정합니다.</p>'+
  (r.length?unifiedReviewRows(r):'<p class="muted">오늘 예정된 복습이 없습니다.</p>')+
- '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+weaknessPanel()+knowledgeSummary()+adaptiveLearningPanel()+internalEvidencePanel()+transferPanel()+mockPanel()+
+ '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+writtenRecordPanel()+weaknessPanel()+knowledgeSummary()+adaptiveLearningPanel()+internalEvidencePanel()+transferPanel()+mockPanel()+
  '<section class="panel"><h3>계획용 학습 가능 시간 (선택)</h3><form onsubmit="setPrefs(event)"><div class="form-grid"><div><label class="label">근무일 (분)</label><input type="number" min="15" max="480" name="work" value="'+state.prefs.work+'"></div><div><label class="label">휴무일 (분)</label><input type="number" min="15" max="480" name="rest" value="'+state.prefs.rest+'"></div></div><button class="btn primary wide">저장</button></form><p class="muted">주5일·휴무2일 가정: '+((state.prefs.work*5+state.prefs.rest*2)/60).toFixed(1)+'시간/주. 시간은 달력 배치의 참고값일 뿐입니다. '+btn('오늘 '+(state.off[nowDay()]?'근무일로 변경':'휴무일로 변경'),'toggleOff()','mini')+'</p></section>'+
  '<section class="panel"><h3>모든 과정 저장 및 복원</h3><p class="footnote">전기 필기, 신규 과정, 학습 목표·달력·기억 복습·진행 중 답안까지 하나의 JSON 파일로 백업하고 복원합니다. 기존 전기 전용 JSON도 가져올 수 있습니다. 기기 내 자동 저장과 파일 백업은 별개입니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+btn('전체 또는 기존 백업 복원',"$('importFile').click()", 'wide')+btn('2027 시험일정 .ics 저장','exportCalendar()','wide')+btn('전기 기존 복구본·암호화 동기화',"openElectric('backup')",'wide')+'<p class="footnote">기존 전기 암호화 동기화는 전기 기록에 적용됩니다. 통합 앱 전체의 기기 간 자동 동기화는 아직 연결되지 않았습니다.</p></section>'
 }
