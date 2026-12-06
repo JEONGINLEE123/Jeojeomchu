@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
-      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npm install --no-save --package-lock=false playwright@1.65.2
       - run: npx playwright install --with-deps chromium webkit
       - name: Get baseline release
         run: git worktree add --detach "$RUNNER_TEMP/cert-v57" c2ba0db74342606963486fd8c5571dd228d27e94
