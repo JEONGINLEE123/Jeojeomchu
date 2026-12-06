@@ -447,7 +447,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  let detailedSaved=clone(textbook.getState());textbook=shell(detailedSaved);ck(textbook.lessonPage().includes('필답형 단계별 풀이')&&JSON.stringify(textbook.getState())===JSON.stringify(detailedSaved),'submitted answer resumes with explanation');
  textbook.finishUnit();ck(textbook.getState().units.ep01.mastered,'unchanged automatic grading after detailed lesson');
  ck(['cert/index.html','cert/service-worker.js'].every(p=>['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'].every(n=>read(p).includes('/cert/'+n))),'all textbook assets installed');
- for(const id of ['sa01','sa03','fi04','fi16']){let t=shell();t.startUnit(id);ck(t.lessonPage().includes('상세 기초 교재')&&t.lessonPage().includes('진도 미반영'),'new lesson '+id);t.beginQuiz();ck(!t.lessonPage().includes('선택지별 풀이'),'no solution before submit '+id);}
+ for(const id of ['sa01','sa03','fi04','fi16']){let t=shell();t.startUnit(id);ck(t.lessonPage().includes('심층 교재')&&t.lessonPage().includes('practical-glossary')&&t.lessonPage().includes('진도 미반영'),'new lesson '+id);t.beginQuiz();ck(!t.lessonPage().includes('선택지별 풀이'),'no solution before submit '+id);}
 
  let b=shell();toWrite(b,'ep01');
  ck(b.lessonPage().includes('답안 제출 · 자동 채점')&&!b.lessonPage().includes('모형 답안'),'numeric answer before feedback');
