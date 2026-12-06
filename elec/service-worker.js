@@ -7,10 +7,14 @@ function expectedType(p){return p.endsWith('.js')?/^(?:application|text)\/(?:jav
 async function valid(p,r){if(!r||!r.ok||r.headers.get('X-Study-Release')!==RELEASE||!expectedType(p).test(r.headers.get('content-type')||''))return false;
  if(p.endsWith('/')||p.endsWith('.html')){const text=await r.clone().text();return text.includes(HTML_MARKER)&&(!p.endsWith('electric.html')||text.includes('const CERT_EMBED='))}
  return true}
+function cacheKey(p){return new URL(p,self.location.origin).href}
 async function fresh(p){const url=new URL(p,self.location.origin);url.searchParams.set('release',RELEASE);const r=await fetch(url.href,{cache:'no-store',credentials:'same-origin'});if(!await valid(p,r))throw Error('Invalid release asset: '+p);return r}
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const entries=await Promise.all(ASSETS.map(async p=>[p,await fresh(p)]));const c=await caches.open(CACHE);
- try{for(const [p,r] of entries)await c.put(p,r)}catch(e){await caches.delete(CACHE);throw e}
+ try{for(const [p,r] of entries)await c.put(cacheKey(p),r);
+  // Do not activate an apparently complete release until every written asset is readable.
+  for(const p of ASSETS)if(!await valid(p,await c.match(cacheKey(p))))throw Error('Precache readback failed: '+p);
+ }catch(e){await caches.delete(CACHE);throw e}
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE&&key!==PREVIOUS)await caches.delete(key);
@@ -20,7 +24,7 @@ function unavailable(p){return new Response('오프라인 파일을 사용할 �
 self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==self.location.origin||u.pathname.includes('/api/')||!ASSETS.includes(u.pathname))return;
  e.respondWith((async()=>{const requested=u.searchParams.get('release');if(requested&&requested!==RELEASE)return unavailable(u.pathname);
- const c=await caches.open(CACHE);const hit=await c.match(u.pathname);if(await valid(u.pathname,hit))return hit;
- try{const r=await fresh(u.pathname);await c.put(u.pathname,r.clone());return r}catch{return unavailable(u.pathname)}
+ const c=await caches.open(CACHE);const hit=await c.match(cacheKey(u.pathname));if(await valid(u.pathname,hit))return hit;
+ try{const r=await fresh(u.pathname);await c.put(cacheKey(u.pathname),r.clone());return r}catch{return unavailable(u.pathname)}
  })());
 });
