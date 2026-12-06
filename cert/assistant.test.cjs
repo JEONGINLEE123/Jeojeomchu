@@ -11,7 +11,7 @@ function boot(seed,withKnowledge=true,at=ts,withAdaptive=true){
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:id==='data'?data:'',dataset:{},style:{},addEventListener(){},classList:{toggle(){}}});return nodes.get(id)};
  const doc={getElementById:el,documentElement:el('html'),querySelector:el,body:{insertBefore(){}},addEventListener(){}};
  const win={parent:{postMessage(e){events.push(e)}},scrollTo(){},addEventListener(){}};if(withKnowledge)new Function('window',read('cert/knowledge-v54.js'))(win);if(withAdaptive)new Function('window',read('cert/adaptive-v55.js'))(win);for(let suffix of ['a','b','c','d'])new Function('window',read('cert/teacher-v56-'+suffix+'.js'))(win);
- const api=new Function('window','document','location','navigator','localStorage','matchMedia','setInterval','setTimeout','clearTimeout','Date','alert','confirm',engine+'\nreturn {api:window.CertElectric,getGuide,makeSteps,validState,tab:()=>tab,pastDay:()=>pastDay,bank:B,past:PAST_SETS,startOfflineGuide,finish,reflectAutomatically,startCoach,choose,submit,reveal,next,readiness,courseAt,startLab,labDraft,labSelect,labSubmit,labNext,labBack,labPage,labResultPage,validSkillLab,memoryNext,memoryTasks,memoryDue,memoryFinished,memoryUnit,startMemoryReview,continueGuide,guideComplete,guideNextPhase,courseAnswer,deferPreflight,unitCore,unitWorked,coursePage,questionHintHtml,questionSolutionHtml,referencePage,openReference,closeReference,teacherExplanation,teacherChecks,teacherData:TEACHER};')(win,doc,{pathname:'/cert/electric.html',origin:'https://jeojeomchu.xyz',protocol:'https:'},{},ls,()=>({matches:false}),()=>0,()=>0,()=>{},Clock,()=>{},()=>true);
+ const api=new Function('window','document','location','navigator','localStorage','matchMedia','setInterval','setTimeout','clearTimeout','Date','alert','confirm',engine+'\nreturn {api:window.CertElectric,getGuide,makeSteps,validState,tab:()=>tab,pastDay:()=>pastDay,bank:B,past:PAST_SETS,startOfflineGuide,finish,reflectAutomatically,startCoach,choose,submit,reveal,next,readiness,courseAt,startLab,labDraft,labSelect,labSubmit,labNext,labBack,labPage,labResultPage,validSkillLab,memoryNext,memoryTasks,memoryDue,memoryFinished,memoryUnit,startMemoryReview,continueGuide,guideComplete,guideNextPhase,courseAnswer,deferPreflight,unitCore,unitWorked,coursePage,questionHintHtml,questionSolutionHtml,referencePage,openReference,closeReference,teacherExplanation,teacherChecks,teacherData:TEACHER,quiz,helpQuestion,toggleQuestionVocab,dontKnow,confidence};')(win,doc,{pathname:'/cert/electric.html',origin:'https://jeojeomchu.xyz',protocol:'https:'},{},ls,()=>({matches:false}),()=>0,()=>0,()=>{},Clock,()=>{},()=>true);
  return {...api,ls,nodes,events};
 }
 const fresh=boot();ck(fresh.api.state().day===1,'initial day');ck(fresh.bank.length===568&&fresh.past.length===55,'canonical question counts');
@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.10')&&read('cert/service-worker.js').includes('cert-studio-v510'),'release cache');
+ck(read('cert/index.html').includes('v5.11')&&read('cert/service-worker.js').includes('cert-studio-v511'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -483,4 +483,24 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  b.fail(false);b.submitWritten();b.fail(true);b.finishUnit();ck(b.getState().session?.writtenAssessment&&b.getState().units.ep01===undefined,'failed final save rolls back completion');
  ck(read('cert/index.html').includes('/cert/written-v57.js')&&read('cert/service-worker.js').includes('/cert/written-v57.js'),'offline grader cache and entrypoint');
  console.log('PASS '+count+' total assertions; 19 numeric/decision items, 35 rubric items and persisted grading flows');
+}
+
+// v5.11: visible actions, explicit recall evidence, assisted submission, resume.
+{
+ let a=boot(),x=a.api.state(),id=a.bank[0].id,now=Date.now();
+ x.session={mode:'micro',exam:false,memoryAware:true,ids:[id],index:0,answers:{},phase:'recall',conf:null,choice:null,started:now,qstart:now,deadline:0,seenAtStart:0};
+ let b=boot(x);b.api.open('resume');let h=b.quiz();
+ ck(h.includes('class="quiz-recall-actions"')&&h.includes('reveal(true)')&&h.includes('reveal(false)'),'compact recall retains both explicit paths');
+ ck(h.includes('id="quizTools"')&&!/<details id="quizTools"[^>]*\bopen\s*>/.test(h),'help initially collapsed');
+ ck(h.indexOf('답을 떠올렸어요')<h.indexOf('도움말')&&h.indexOf('선택지 보기')<h.indexOf('도움말'),'answer actions first');
+ let raw=b.ls.getItem('electric30-v1');b.quiz();ck(raw===b.ls.getItem('electric30-v1'),'rendering help menu alone never writes state');
+ b.reveal(true);let item=b.bank.find(q=>q.id===id);
+ b.choose(item.a);b.confidence(2);b.submit();let ans=b.api.state().session.answers[id];
+ ck(ans.ok&&ans.recall,'independent recall retained');
+ b=boot(x);b.api.open('resume');b.reveal(false);b.toggleQuestionVocab();let helped=b.api.state().session;
+ ck(helped.helped&&helped.conf===0&&b.quiz().includes('이 문제에서 사용한 용어'),'vocabulary help retains assisted status');
+ let resumed=boot(b.api.state());resumed.api.open('resume');ck(resumed.api.state().session.vocabOpen&&resumed.api.state().session.helped,'help and choice phase resume');
+ resumed.dontKnow();ans=resumed.api.state().session.answers[id];ck(ans.choice===-1&&!ans.ok&&!ans.recall,'unknown answer still graded without mastery');
+ ck(resumed.quiz().includes('다음 문제'),'feedback next action remains');
+ console.log('PASS '+count+' assertions including compact quiz regression');
 }

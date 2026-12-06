@@ -519,7 +519,7 @@ function assistantPlan(prio,date,evidence){
  out+='<p class="footnote">기초 숙달·기억 복습·실전 준비는 별개입니다. 합격 가능성을 임의의 확률로 표시하지 않습니다.</p></section>';
  return out;
 }
-/* v5.10: read-only, qualification-first navigation. No new stored fields. */
+/* v5.11: read-only, qualification-first navigation. No new stored fields. */
 const dashIcons={
  elec:'<path d="M13 2 4 14h7l-1 8 10-12h-7l1-8Z"/>',
  safety:'<path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>',
@@ -1010,7 +1010,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v510-20261206';
+  f.src='/cert/electric.html?release=v511-20261206';
  });
  return electricLoading
 }

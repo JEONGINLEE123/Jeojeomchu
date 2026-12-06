@@ -1,7 +1,7 @@
 name: Certificate stability checks
 on:
   push:
-    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation']
+    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','main']
   pull_request:
     paths:
       - 'cert/**'
@@ -63,3 +63,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v59" 1f28b5a5c242ed25da62b35e8dd7ac7f03c01753
       - name: Upgrade from deployed v5.9
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v59" CERT_OLD_LABEL=v5.9 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.10 release
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v510" 8988b7ac8f68aa3e23647559147b512c1bc43b8c
+      - name: Upgrade from deployed v5.10
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v510" CERT_OLD_LABEL=v5.10 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
