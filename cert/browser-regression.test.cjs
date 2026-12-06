@@ -1,0 +1,90 @@
+// Browser integration: real Express routes + real SW + browser storage.
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
+const {chromium,webkit}=require('playwright');
+const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_V57_ROOT,delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
+async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
+async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
+async function waitAsync(check,label,ms=30000){const until=Date.now()+ms;let last;while(Date.now()<until){try{last=await check();if(last)return last}catch(e){last=e.message}await delay(150)}throw Error(label+' timed out: '+JSON.stringify(last))}
+async function controlled(page,base){
+ const context=page.context();const diagnostic=[];
+ page.on('pageerror',e=>diagnostic.push('pageerror: '+e.message));page.on('requestfailed',r=>diagnostic.push('requestfailed: '+r.url()+' '+r.failure()?.errorText));page.on('console',m=>{if(m.type()==='error')diagnostic.push('console: '+m.text())});
+ await page.goto(base+'/cert/');
+ // Await the actual result of the async registration query. A Promise itself
+ // must not satisfy an activation predicate. Keep a blank tab while closing
+ // the first page; persistent WebKit quits on last-window closure.
+ try{await waitAsync(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state==='activated'),'worker activation')}catch(e){
+  const evidence=await page.evaluate(async()=>{let r=await navigator.serviceWorker?.getRegistration();return {secure:isSecureContext,origin:location.origin,controller:!!navigator.serviceWorker?.controller,active:r?.active?.state,installing:r?.installing?.state,waiting:r?.waiting?.state,keys:await caches.keys(),status:document.querySelector('#online')?.textContent}}).catch(e=>({error:e.message}));console.log('worker activation diagnostic',JSON.stringify({evidence,diagnostic}));throw e
+ }
+ console.log('first-install',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
+ const fresh=await context.newPage();await page.close();page=fresh;await page.goto(base+'/cert/');
+ console.log('fresh-client',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
+ await waitAsync(()=>page.evaluate(()=>!!navigator.serviceWorker.controller),'fresh-client controller',15000);return page
+}
+async function numericDraft(page){
+ await page.evaluate(()=>{startUnit('ep01');if(state.session.phase==='read')beginQuiz();for(const q of unitById.get('ep01').quiz){selectAnswer(q.a);submitAnswer();nextQuestion()}});
+ await page.locator('#wf-power').fill('2200 W');await page.locator('#wf-current').fill('10 A');
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current==='10 A')
+}
+async function electricFixture(page){await page.evaluate(()=>openElectric('resume'));const f=page.frameLocator('#electricFrame');await f.locator('body').waitFor();let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}
+ assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);
+ await frame.evaluate(()=>{const z=CertElectric.state();const day=new Date();const date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');z.day=2;z.done=[1,2];z.lastCompletedDate=date;z.guides={};for(let d=1;d<=2;d++){let steps=makeSteps(d);z.guides[d]={day:d,curriculum:4,steps,index:steps.length,phase:0,results:[],used:[],completed:date,courseAnswer:null,courseReveal:false}}z.mastery=Object.fromEntries(Array.from({length:7},(_,i)=>[i,{pct:100,at:Date.now(),attempt:1}]));z.pastOffline={version:1,results:{},drafts:{}};if(!CertElectric.validate(z))throw Error('invalid fixture');localStorage.setItem('electric30-v1',JSON.stringify(z));if(!CertElectric.reloadCommitted())throw Error('fixture reload failed')})
+}
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' real browser: release update, offline reload, day 2 and written grading',{timeout:150000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{server=await launch(OLD||ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
+ await electricFixture(page);await numericDraft(page);let raw=await page.evaluate(()=>localStorage.getItem('cert-studio-v1'));
+ if(OLD){
+  assert.match(await page.locator('header').innerText(),/v5\.7/);await stop(server);server=await launch(ROOT,port);
+  await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
+  await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
+  assert.match(await page.locator('header').innerText(),/v5\.7/);assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.8/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+ }
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.8/);
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
+ const res=await fetch(base+'/cert/app.js?release=v58-20261206');assert.equal(res.headers.get('x-study-release'),'v58-20261206');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ // Verify controller and cached release before cutting the network.
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v58-20261206')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
+ // produced a navigation-internal error; stopping the origin gives a separate,
+ // genuine unavailable-origin test without substituting any mocked response.
+ if(name==='Chromium')await context.setOffline(true);
+ await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+ await page.close();page=await context.newPage();page.on('pageerror',e=>console.log(name+' pageerror',e.message));page.on('requestfailed',r=>console.log(name+' requestfailed',r.url(),r.failure()?.errorText));
+ await page.goto(base+'/cert/');await page.evaluate(()=>openView('lesson'));
+ await page.locator('#wf-current').waitFor();assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
+ await page.getByRole('button',{name:'답안 제출 · 자동 채점'}).click();await page.getByText('자동 채점 결과',{exact:true}).waitFor();
+ await page.reload();await page.evaluate(()=>openView('lesson'));await page.getByText('자동 채점 결과',{exact:true}).waitFor();await page.getByRole('button',{name:'채점 결과 반영 · 다음 학습'}).click();
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).units.ep01.mastered),true);
+ await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
+
+const fs=require('node:fs/promises'),os=require('node:os');
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' persistent browser profile: offline process restart and resume',{timeout:150000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port,profile=await fs.mkdtemp(path.join(os.tmpdir(),'cert-v58-profile-'));let server,context;
+ try{
+  server=await launch(ROOT,port);
+  context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
+  page=await controlled(page,base);await electricFixture(page);await numericDraft(page);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v58-20261206');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  await context.close();context=null;
+  await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+  context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
+  page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.8/);
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
+  await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
+  await page.getByRole('button',{name:'답안 제출 · 자동 채점'}).click();await page.getByText('자동 채점 결과',{exact:true}).waitFor();
+  const assessment=await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenAssessment);assert.ok(assessment);
+  await context.close();context=null;
+  context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();await page.goto(base+'/cert/');await page.evaluate(()=>openView('lesson'));
+  await page.getByText('자동 채점 결과',{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenAssessment),assessment);
+  await page.getByRole('button',{name:'채점 결과 반영 · 다음 학습'}).click();assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).units.ep01.mastered),true);
+  await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
+ }finally{await context?.close();await stop(server);await fs.rm(profile,{recursive:true,force:true})}
+});
