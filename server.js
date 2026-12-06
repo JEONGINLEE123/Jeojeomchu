@@ -217,7 +217,7 @@ app.get('/api/local', async (req, res) => {
 });
 
 // Study release boundary: no old worker may fetch assets from a different release.
-const STUDY_RELEASE='v515-20261206';
+const STUDY_RELEASE='v516-20261206';
 app.use(['/cert','/elec'],(req,res,next)=>{
  if(req.path.startsWith('/api/'))return next();
  if(req.query.release!==undefined&&req.query.release!==STUDY_RELEASE)return res.status(409).type('text/plain').send('Study release unavailable');
