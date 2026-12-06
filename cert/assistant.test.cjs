@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.18')&&read('cert/service-worker.js').includes('cert-studio-v518'),'release cache');
+ck(read('cert/index.html').includes('v5.19')&&read('cert/service-worker.js').includes('cert-studio-v519'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -747,4 +747,26 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  for(const g of groups)for(const [id,u] of Object.entries(g.units)){const before=JSON.stringify(u);ck(u.sections.filter(s=>s.title.startsWith('원리 탐구 — ')).length===1&&u.examples.filter(e=>e.title.startsWith('자체 응용 예제 — ')).length===1,'one authored expansion '+id);const html=w2.CERT_PRACTICAL_VIEW.lesson({id});ck(html.includes('원리 탐구 — ')&&html.includes('자체 응용 예제 — ')&&JSON.stringify(u)===before,'visible read-only expansion '+id);}
  for(const p of ['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'])ck(read(p).includes('/cert/teacher-extra-v518.js'),'supplemental offline asset '+p);
  console.log('PASS '+count+' assertions; v5.18 cross-course depth and supplemental exercises');
+}
+
+// v5.19: practical textbook glossary, detailed sections and independent reasoning.
+{
+ const w3={};for(const p of ['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'])new Function('window',read('cert/'+p))(w3);
+ const d=w3.CERT_PRACTICAL_TEACHER,view=w3.CERT_PRACTICAL_VIEW;
+ ck(Object.keys(d.units).length===16,'all original practical unit IDs');
+ let sections=0,terms=0,thoughts=0,examples=0;
+ for(const [id,u] of Object.entries(d.units)){
+  const before=JSON.stringify(u),deep=u.sections.filter(s=>s.title.startsWith('심층 탐구 — '));
+  ck(deep.length===4&&deep.every(s=>s.paragraphs.length===2&&s.paragraphs.every(p=>p.length>=90)), 'substantial practical explanations '+id);
+  ck(u.deepTerms.length===6&&u.deepTerms.every(([t,d])=>t.length>0&&d.length>=15),'six glossary entries '+id);
+  ck(u.deepThoughts.length===2&&u.deepThoughts.every(([k,q,a,r])=>k&&q.length>10&&a.length>25&&r.length>10),'two open reasoning tasks '+id);
+  ck(u.examples.filter(e=>e.title.startsWith('심층 종합 예제 — ')).length===1,'new worked example '+id);
+  for(const mode of ['read','reference']){const h=view.lesson({id},mode);ck(h.includes('practical-glossary')&&h.includes('practical-inquiry')&&h.includes('스스로 검토할 기준')&&h.includes('심층 종합 예제'),'visible reading content '+id+mode);}
+  ck(!view.lesson({id},'help').includes('practical-inquiry'),'quiz help excludes reasoning answers '+id);
+  const search=view.searchCourses([{id:d.courseId,units:[{id,concept:'baseline'}]}]);ck(search[0].units[0].concept.includes(u.deepTerms[0][1])&&search[0].units[0].concept.includes(u.deepThoughts[0][3]),'search terms and criteria '+id);
+  ck(JSON.stringify(u)===before,'no textbook mutation '+id);
+  sections+=deep.length;terms+=u.deepTerms.length;thoughts+=u.deepThoughts.length;examples+=u.examples.filter(e=>e.title.startsWith('심층 종합 예제 — ')).length;
+ }
+ ck(sections===64&&terms===96&&thoughts===32&&examples===16,'practical depth totals');
+ console.log('PASS '+count+' assertions; v5.19 practical depth');
 }

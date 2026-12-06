@@ -7,8 +7,8 @@ const w={};for(const p of deps)new Function('window',read('cert/'+p))(w);
 const P=w.CERT_PRACTICE_V59,C=w.CERT_CALC_V59,clone=x=>JSON.parse(JSON.stringify(x));
 const answer=f=>f.value.toFixed(f.unit==='ratio'?3:2)+(f.unit==='ratio'||!f.unit?'':' '+f.unit);
 test('stable bank and all original unit IDs, distinct options and shuffled positions',()=>{
- assert.deepEqual(P.counts,{fixed:108,templates:35});assert.equal(P.units.length,54);assert.equal(P.numericUnits.length,24);
- for(const u of P.units)for(let i of [1,2]){
+ assert.deepEqual(P.counts,{fixed:140,templates:35});assert.equal(P.units.length,54);assert.equal(P.numericUnits.length,24);
+ for(const u of P.units)for(let i of (u.course==='elec-practical'?[1,2,3,4]:[1,2])){
   let positions=new Set();for(let seed=0;seed<40;seed++){let q=P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed:seed*7919});assert.equal(q.uid,u.id);assert.equal(new Set(q.options).size,4);assert.equal(q.options[q.correct],q.answer);positions.add(q.correct)}
   assert.ok(positions.size>1)
  }
@@ -75,7 +75,7 @@ test('course-stage mocks cover each available unit; auto and written scores sepa
  let pairs=[...new Set(P.units.map(u=>u.course+'|'+u.stage))];
  for(let key of pairs){let [course,stage]=key.split('|'),v=P.fresh(),s=start(v,course,stage,'mock',null);assert.equal(new Set(s.tasks.map(t=>P.task(t).uid)).size,P.units.filter(u=>u.course===course&&u.stage===stage).length);
   if(stage==='필기')assert.ok(s.tasks.every(t=>t.kind==='choice'));else assert.ok(s.tasks.every(t=>['calc','text'].includes(t.kind)));
-  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.equal(g.areas.reduce((n,z)=>n+z.total,0),g.total);assert.equal(g.areas.reduce((n,z)=>n+z.correct,0),g.correct);assert.equal(g.areas.reduce((n,z)=>n+z.manual,0),g.manualTotal);let coverage=P.coverage(course,stage);assert.equal(coverage.reduce((n,z)=>n+z.fixed,0),P.units.filter(u=>u.course===course&&u.stage===stage).length*2);assert.ok(coverage.every(z=>z.name!=='기타 학습 영역'));assert.ok(P.valid(v));
+  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.equal(g.areas.reduce((n,z)=>n+z.total,0),g.total);assert.equal(g.areas.reduce((n,z)=>n+z.correct,0),g.correct);assert.equal(g.areas.reduce((n,z)=>n+z.manual,0),g.manualTotal);let coverage=P.coverage(course,stage);assert.equal(coverage.reduce((n,z)=>n+z.fixed,0),P.units.filter(u=>u.course===course&&u.stage===stage).length*(course==='elec-practical'?4:2));assert.ok(coverage.every(z=>z.name!=='기타 학습 영역'));assert.ok(P.valid(v));
   let bad=clone(v);bad.history[0].answers[0].locked=false;assert.equal(P.valid(bad),false)
  }
 });
@@ -151,4 +151,18 @@ test('stage navigation and distinct practice destinations are read-only and pres
  b.openPracticeHub('safety-core','mock');h=b.practiceHubPage();assert.match(h,/<h1>모의시험<\/h1>/);assert.match(h,/시간제한 자체 소형 모의시험/);assert.doesNotMatch(h,/혼합 적용 문제 5개 이내/);
  assert.match(b.libraryPage(),/교재와 개념 검색/);assert.match(b.reviewsPage(),/기억 복습/);
  assert.deepEqual(b.state(),seed);assert.equal(b.local.getItem('cert-studio-v1'),raw)
+});
+
+// v5.19: additional stable IDs, legacy tasks remain valid and grade independently.
+test('32 new practical questions retain stable IDs and correct independent answer grading',()=>{
+ const expected=['√153 kVA','0.6','모선 고장은 공통 경로에 의존하는 여러 분기에 영향을 줄 수 있다','부하·주변온도·측정조건 차이와 관측 추세','0.5, 1.4','20 kW, 0.5','4√3','36 Ω','400 Wh','2','√3 MVA','철심 포화와 부담 등의 영향','0.03 pu','1 MVA','양측 변성비 및 결선 위상 관계에 따른 공통 기준 환산','20√3 MVA','두 배','IB≤In≤Iz만 성립','4.8√3 V','4 V, 32 W','5/6','처음 줄고 0을 지난 뒤 절댓값 증가에 따라 다시 증가','1','아니다. 서로 다른 보호와 시험 조건을 확인해야 한다','125 lx','13개','1','NOT(F AND R)','11.1 kW','0 W','2','10000원'];
+ let j=0;
+ for(let i=1;i<=16;i++){const uid='ep'+String(i).padStart(2,'0');for(const n of [3,4]){
+  const id='q-'+uid+'-'+n,answer=expected[j++];for(let seed of [0,79,10000,7919]){
+   const q=P.task({id,kind:'choice',seed});assert.equal(q.answer,answer);assert.equal(q.options[q.correct],answer);
+   assert.equal(P.grade(q,{value:q.correct}).correct,true);assert.equal(P.grade(q,{value:(q.correct+1)%4}).correct,false);
+  }
+ } }
+ assert.equal(j,32);
+ const old=P.fresh(),s=start(old,'elec-practical','실기','drill','ep01');fill(s);assert.ok(P.finish(old,20000));assert.ok(P.valid(old));
 });
