@@ -1,5 +1,5 @@
 'use strict';
-const RD=window.CERT_ROADMAP,CS=window.CERT_COURSES,EC=window.CERT_ELECTRIC,KNOW=window.CERT_KNOWLEDGE||null;
+const RD=window.CERT_ROADMAP,CS=window.CERT_COURSES,EC=window.CERT_ELECTRIC,KNOW=window.CERT_KNOWLEDGE||null,AD=window.CERT_ADAPTIVE||null;
 const CERT_KEY='cert-studio-v1',ELEC_KEY='electric30-v1',DAY_MS=86400000,OFFSETS=[1,3,7,14,21,30],$=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -25,6 +25,7 @@ function stateValid(x){
  let ids=new Set([...RD.goals,...x.custom].map(g=>g.id));
  if(Object.entries(x.targets).some(([id,t])=>!ids.has(id)||!t||!Number.isInteger(t.year)||t.year<2027||t.year>2035||t.round!==null&&![1,2,3].includes(t.round)||!Object.hasOwn(examStatus,t.written)||!Object.hasOwn(examStatus,t.practical)||!['unknown','confirmed','no'].includes(t.elig)||['writtenDate','practicalDate','workDate'].some(k=>t[k]&&!validDate(t[k]))))return false;
  for(let [id,u] of Object.entries(x.units)){if(!unitById.has(id)||!u||typeof u.mastered!=='boolean'||!Number.isInteger(u.attempts)||u.attempts<1||!Array.isArray(u.reviews)||u.reviews.length>6||u.reviews.some(d=>!validDate(d))||!validDate(u.firstDate)||!validDate(u.lastDate)||!validDate(u.due)||!Number.isInteger(u.correct)||u.correct<0||u.correct>2)return false}
+ if(AD&&Object.values(x.units).some(r=>r.adaptive!==undefined&&!AD.valid(r.adaptive)))return false;
  if(Object.entries(x.study).some(([d,n])=>!validDate(d)||!Number.isInteger(n)||n<0||n>1440))return false;
  if(x.unavailable!==undefined&&(!x.unavailable||typeof x.unavailable!=='object'||Array.isArray(x.unavailable)||Object.entries(x.unavailable).some(([d,v])=>!validDate(d)||v!==true)))return false;
  if(Object.values(x.targets).some(t=>t.docsState!==undefined&&!['unknown','submitted','notRequired'].includes(t.docsState)))return false;
@@ -50,16 +51,20 @@ let lastElectricRaw=undefined,cachedElectric=null;
 function readElec(){try{let raw=localStorage.getItem(ELEC_KEY);if(raw===lastElectricRaw)return cachedElectric;lastElectricRaw=raw;let x=JSON.parse(raw||'null');cachedElectric=x&&x.v===1&&Array.isArray(x.done)&&x.records?x:null;return cachedElectric}catch{cachedElectric=null;return null}}
 const ELECTRIC_UNITS=new Map(EC.units.map(u=>[u.id,u]));
 const TRANSFER_GROUPS=[['ep01','fi05'],['ep02','ep06','ep08'],['ep09','sa09','sa10','fi07'],['ep10','fi07','fi15'],['ep12','sa09'],['ep14','fi06','fi14'],['ep16','fi05','fi13','fi16'],['sa12','fi01','fi03'],['sa16','fi08'],['fi13','fi16'],['fi09','fi11','fi14','fi17','fi18']];
-function electricReviewTasks(x=readElec(),day=nowDay(),now=Date.now()){
+function electricReviewTasks(x=readElec(),day=nowDay(),now=Date.now(),includeMilestones=false){
  let out=[];for(let [key,m] of Object.entries(x?.memory?.units||{})){
  let u=ELECTRIC_UNITS.get(Number(key));if(!u||!m?.practiceSeen||!validDate(m.learnedOn)||!Array.isArray(m.initial)||!Array.isArray(m.reviews))continue;
+ if(AD){
+  const t=AD.memoryTask(m,day,now),entry=z=>({...z,taskKind:z.kind,kind:'electric',id:u.id,title:u.title,course:'전기 필기'});
+  if(t){out.push(entry(t));if(includeMilestones&&t.kind==='reinforce'){let base=AD.baseMemory(m,day,now);if(base)out.push(entry({...base,available:false}))}}continue
+ }
  let stage=m.initial.length<3?0:m.reviews.length+1,previous=m.reviews.at(-1)?.date||m.initial.at(-1)?.date||m.learnedOn,date,label;
  if(stage===0){date=m.learnedOn;label='첫 인출 '+m.initial.length+'/3'}
  else if(stage<=6){let anchor=datePlus(m.learnedOn,OFFSETS[stage-1]),space=datePlus(previous,1);date=anchor>space?anchor:space;label='+'+OFFSETS[stage-1]+'일 복습'}
  else{stage=7;date=datePlus(m.maintenanceOn||previous,30);label='유지 복습'}
  if(validDate(m.retryDay)&&m.retryDay>date)date=m.retryDay;
  out.push({kind:'electric',id:u.id,title:u.title,course:'전기 필기',date,label,stage,available:date<=day&&(!m.retryAt||m.retryAt<=now)})
- }return out.sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id)
+ }return out.sort((a,b)=>AD?AD.sortMemory(a,b,day):a.date.localeCompare(b.date)||a.id-b.id)
 }
 function elecSummary(){
  let x=readElec();if(!x)return null;let mastery=x.mastery||{},unresolved=Object.values(x.unresolved||{}),external=Array.isArray(x.external)?x.external:[];
@@ -74,9 +79,9 @@ function sharedEvidence(u){
  let total=(u.shared||[]).length+related.length;return total?{mastered:sources.length,total,sources,strong:sources.some(x=>x.fresh)}:null
 }
 function unifiedReviews(day=nowDay(),includeFuture=false){
- let electric=electricReviewTasks(readElec(),day).filter(t=>includeFuture||t.available);
- let other=Object.entries(state.units).map(([id,r])=>({kind:'course',id,title:unitById.get(id)?.title||id,course:courseById.get(unitById.get(id)?.course)?.title||'',date:r.due,label:r.mastered?'간격 복습 '+r.reviews.length+'/6':'재학습',available:r.due<=day})).filter(t=>unitById.has(t.id)&&(includeFuture||t.available));
- return [...electric,...other].sort((a,b)=>a.date.localeCompare(b.date)||a.course.localeCompare(b.course))
+ let electric=electricReviewTasks(readElec(),day,Date.now(),includeFuture).filter(t=>includeFuture||t.available);
+ let other=Object.entries(state.units).map(([id,r])=>({kind:'course',id,title:unitById.get(id)?.title||id,course:courseById.get(unitById.get(id)?.course)?.title||'',date:r.due,label:r.mastered?(r.reviews.length>=6?'장기 유지 복습 · '+(AD?.evidence(r.adaptive).interval||30)+'일 간격':'간격 복습 '+r.reviews.length+'/6'):'재학습',stage:Math.min(7,r.reviews.length+1),taskKind:r.reviews.length>=6?'maintenance':'milestone',failures:AD?.evidence(r.adaptive).log.slice(-5).filter(z=>!z.passed).length||0,available:r.due<=day})).filter(t=>unitById.has(t.id)&&(includeFuture||t.available));
+ return [...electric,...other].sort((a,b)=>AD?AD.sortMemory(a,b,day):a.date.localeCompare(b.date)||a.course.localeCompare(b.course))
 }
 function startUnifiedReview(kind,id){if(kind==='electric')openElectric('review',Number(id));else startUnit(id,true)}
 function unifiedReviewRows(list){return list.map(t=>'<div class="list-row unified-row"><div class="grow"><b>'+esc(t.title)+'</b><small class="source-sub">'+esc(t.course)+' · '+esc(t.label)+' · '+esc(t.date)+'</small></div>'+(t.available?btn('복습',"startUnifiedReview('"+t.kind+"','"+t.id+"')",'mini secondary'):badge('예정'))+'</div>').join('')}
@@ -270,6 +275,21 @@ function knowledgeReferencePage(){
  return '<div class="eyebrow">READ-ONLY REFERENCE</div><h1>'+esc(u.title)+'</h1><p class="muted">'+esc(c.title)+' · 참고로 읽어도 진도·숙달 기록은 바뀌지 않습니다.</p><section class="panel"><h3>기본 용어</h3><p>'+mathText(u.terms||'')+'</p><h3 class="section">원리 이해</h3><p>'+mathText(u.concept||'')+'</p><h3 class="section">풀이 예제</h3><div class="example">'+mathText(u.example||'')+'</div>'+((u.shared||[]).length?'<h3 class="section">관련 전기 필기 개념</h3>'+u.shared.map(id=>btn(ELECTRIC_UNITS.get(id)?.title||'전기 개념','openKnowledgeMap('+id+')','wide')).join(''):'')+'</section>'+btn('지식 지도와 검색으로 돌아가기','openKnowledgeMap()','wide');
 }
 
+/* v5.5 — explain how observed evidence changes the next action. */
+function adaptiveLearningPanel(x=readElec()){
+ if(!AD)return '';
+ const electrical=Object.entries(x?.memory?.units||{}).filter(([id,m])=>AD.valid(m?.adaptive)&&m.adaptive.log.length).map(([id,m])=>({title:ELECTRIC_UNITS.get(Number(id))?.title||'전기 개념',m,a:m.adaptive,stage:m.reviews.length}));
+ const others=Object.entries(state.units).filter(([id,r])=>AD.valid(r.adaptive)&&r.adaptive.log.length).map(([id,r])=>({title:unitById.get(id)?.title||id,m:r,a:r.adaptive,stage:r.reviews.length}));
+ const profiles=Object.values(x?.guides||{}).flatMap(g=>(g.results||[]).filter(r=>r.adaptivePractice).map(r=>({...r,title:ELECTRIC_UNITS.get(r.cid)?.title||'전기 연습'}))).sort((a,b)=>b.at-a.at);
+ const personalized=[...electrical,...others],logged=personalized.reduce((n,z)=>n+z.a.log.length,0),extra=electricReviewTasks(x).filter(t=>t.taskKind==='reinforce'),maintenance=personalized.filter(z=>z.stage>=6),saved=profiles.filter(r=>r.adaptivePractice.fastPassed).reduce((n,r)=>n+Math.max(0,r.adaptivePractice.base-r.total),0);
+ let out='<details class="panel"><summary>개인별 기억·학습 경로</summary><p class="muted">기존 7단계의 실제 완료 기록을 유지합니다. 어려운 개념은 중간 확인을 추가하고, 장기 유지 복습은 7~90일 범위에서 개인별로 조절합니다.</p><div class="grid3 section">'+metric('복습 근거',logged+'회')+metric('중간 확인',extra.length+'개')+metric('줄인 반복',saved+'문제')+'</div>';
+ if(!logged)out+='<p class="footnote">아직 개인별 복습 결과가 충분하지 않습니다. 기존 기준으로 시작하며 실제 독립 확인 기록이 쌓이면 조정합니다.</p>';
+ if(extra.length)out+='<h3 class="section">추가 확인 대상</h3>'+extra.slice(0,4).map(r=>'<div class="list-row"><div class="grow"><b>'+esc(r.title)+'</b><small class="source-sub">'+esc(r.date)+' · '+r.count+'문제 · 정규 차수 별도</small></div>'+(r.available?btn('확인',"startUnifiedReview('electric','"+r.id+"')",'mini'):'')+'</div>').join('');
+ if(maintenance.length)out+='<h3 class="section">개인별 유지 간격</h3>'+maintenance.slice(0,6).map(z=>'<div class="list-row"><div class="grow"><b>'+esc(z.title)+'</b><small class="source-sub">실제 기록 '+z.a.log.length+'회</small></div><b>'+z.a.interval+'일</b></div>').join('');
+ if(profiles.length)out+='<h3 class="section">최근 조정된 연습</h3>'+profiles.slice(0,4).map(r=>'<div class="list-row"><div class="grow"><b>'+esc(r.title)+'</b><small class="source-sub">'+esc(r.adaptivePractice.fastPassed?'새 유형 독립 확인 통과':r.adaptivePractice.extended?'확인 결과에 따라 추가 배치':r.adaptivePractice.track==='foundation'?'기초·취약 유형 우선':'일반 연습')+'</small></div><b>'+r.total+'문제</b></div>').join('');
+ return out+'<p class="footnote">복습 간격은 관찰한 정오답과 자기보고 인출에 따른 규칙형 조정값입니다. 실제 기억률이나 합격 확률을 추정하지 않습니다. 새 유형의 독립 확인 없이 정규 수업·시험을 생략하지 않습니다.</p></details>';
+}
+
 /* v5.3: evidence, administrative deadlines and availability. */
 function electricWeaknesses(x=readElec(),date=nowDay()){
  if(!x)return [];
@@ -357,6 +377,10 @@ function electricNext(x){
  if(!g?.completed&&!done.has(day)&&g?.phase>0)return {kind:'electric',mode:'start',title:step?.label||'진행 중인 전기 수업',reason:'읽던 수업과 예제의 저장 위치에서 이어갑니다.'};
  const pending=(EC.pastSets||[]).filter(q=>(done.has(q.day)||x.guides?.[q.day]?.completed)&&(!x.pastOffline?.results?.[q.id]||x.pastOffline?.drafts?.[q.id]));
  if(pending.length){let d=Math.min(...pending.map(q=>q.day)),n=pending.filter(q=>q.day===d).length;return {kind:'electric',mode:'pastDay',id:d,title:d+'일차 기출 유형 '+n+'문항 마무리',reason:'완료한 기본 과정에 이어 아직 채점하지 않았거나 다시 풀던 기출 유형을 마칩니다.'}}
+ if(AD&&KNOW&&step?.kind==='lesson'&&g.phase===0&&g.adaptiveDeferrals?.[step.cid]!==nowDay()){
+  const pre=AD.prerequisiteCheck(x,step.cid,knowledgeRows(x),KNOW,nowDay());
+  if(pre)return {kind:'electric',mode:'knowledgeRepair',id:{cid:pre.id,target:step.cid},title:pre.row.title+' · 새 수업 전 선행 확인',reason:step.label+'에 필요한 이전 개념에서 보완 신호가 있습니다. 먼저 확인하고 원래 수업으로 이어갑니다. 실제 원인은 단정하지 않습니다.'};
+ }
  const coach=electricWeaknesses(x).find(z=>!z.coached&&z.score>=6),todayCoached=(x.coachLog||[]).some(z=>z.date===nowDay())||(Array.isArray(x.skillLab?.log)&&x.skillLab.log.some(z=>z.date===nowDay()));
  if(!todayCoached&&!['reteach','repair','external','externalTopic','reflect'].includes(step?.kind)){
   const next=knowledgeRecommendation(x,coach);
@@ -384,7 +408,7 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
  const savedLab=knowledgeResume(x);if(savedLab)return savedLab;
  const g=x?.guides?.[x.day];if(g?.phase>0&&!g.completed&&!x.done.includes(x.day))return electricNext(x);
  const r=reviews[0];
- if(r)return {kind:'review',reviewKind:r.kind,id:r.id,title:r.title+' · 기억 복습',reason:r.date<date?'지나간 복습 일정이 있습니다. 날짜를 임의로 완료 처리하지 않고 실제 인출로 확인합니다.':'오늘 복습할 개념입니다. 새 진도 전에 기억을 확인합니다.'};
+ if(r)return {kind:'review',reviewKind:r.kind,id:r.id,title:r.title+' · '+(r.taskKind==='reinforce'?'중간 확인':'기억 복습'),reason:r.taskKind==='reinforce'?'최근 실제 복습의 어려움에 따라 정규 복습 사이에 '+r.count+'문제의 중간 확인을 배치했습니다. 기존 기억 차수를 대신하지 않습니다.':r.taskKind==='maintenance'?'장기 유지 복습 시점입니다. 실제 확인 결과에 따라 다음 간격을 조정합니다.':r.date<date?'지나간 복습 일정이 있습니다. 날짜를 임의로 완료 처리하지 않고 실제 인출로 확인합니다.':'오늘 복습할 개념입니다. 새 진도 전에 기억을 확인합니다.'};
  if(!p)return {kind:'study',title:'학습 기록과 취득 목표 확인',reason:'현재 활성화된 취득 목표가 없습니다. 유지 복습은 계속 관리합니다.'};
  if(p.t.written==='failed'||p.t.practical==='failed'||p.overdue)return {kind:'goal',id:p.g.id,title:p.g.name+' · 응시 결과 확인',reason:'다음 시험 회차는 실제 결과를 확인한 뒤 조정합니다.'};
  const isElectric=p.g.id==='elec'&&p.t.written!=='passed',es=isElectric?elecSummary():null,allPast=isElectric&&!(EC.pastSets||[]).some(q=>!x?.pastOffline?.results?.[q.id]||x?.pastOffline?.drafts?.[q.id]),provisional=isElectric&&es?.done===30&&es.mastered===EC.units.length&&!es.unresolved&&allPast&&internalExamEvidence(x).streak>=3,ready=isElectric?(!!es?.ready&&allPast||provisional):p.work.total>0&&p.work.remaining===0&&p.work.extra===0;
@@ -469,7 +493,7 @@ function todayPage(){
  let out='<section class="hero assistant-hero"><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습 브리핑</h1><p>'+esc(date)+' · '+esc(brief)+'</p><div class="assistant-next"><div class="eyebrow">지금 할 일</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':'지금 공부 시작하기','launchAssistant()','primary wide')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일로 반영되어 있습니다. 원할 때만 공부하세요.</p>':'')+'</div><div class="grid3 section">'+metric('오늘 답안',ev.answers+'개')+metric('기출 채점',ev.past+'개')+metric('지금 복습',reviews.length+'개')+'</div><p class="muted">실제 학습 활동을 자동 집계합니다. 공부시간을 따로 입력하지 않아도 됩니다.</p></section>';
  if(x&&e)out+='<section class="panel"><div class="row spread"><h3>전기 학습 진행</h3><small>'+e.done+'/30일차 완료</small></div>'+bar(pct(e.mastered,EC.units.length))+'<small>'+e.mastered+'/'+EC.units.length+'단원 숙달 · 보완 필요 '+e.unresolved+'유형</small>'+(e.unresolved?'<p class="muted">보완 수업과 독립 재확인을 통해 해결할 때까지 남겨 둡니다.</p>':'')+'</section>';
  if(reviews.length)out+='<details class="panel"><summary>복습 대기 '+reviews.length+'개 · 자동 배치</summary>'+unifiedReviewRows(reviews.slice(0,6))+btn('전체 기억 관리',"openView('records')",'wide')+'</details>';
- out+=adminPanel(date)+weaknessPanel(x)+knowledgeSummary(x)+internalEvidencePanel()+assistantPlan(prio,date,ev);
+ out+=adminPanel(date)+weaknessPanel(x)+knowledgeSummary(x)+adaptiveLearningPanel(x)+internalEvidencePanel()+assistantPlan(prio,date,ev);
  const upcoming=nextEvents(date).slice(0,3);out+='<section class="panel"><div class="section-head"><h3>다가오는 시험 일정</h3>'+btn('달력','openCal(nowDay())','mini')+'</div>'+eventRows(upcoming)+'</section>';
  const warn=conflicts();if(warn.length)out+='<section class="panel"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>';
  out+='<details class="panel"><summary>일정 조정</summary><p class="muted">공부할 수 없는 날만 알려주세요. 나머지는 자동으로 계산하며 쉬는 날에도 원하면 공부할 수 있습니다.</p>'+btn(availableOn(date)?'오늘은 공부하기 어려워요':'오늘 학습 가능으로 변경',"toggleUnavailable('"+date+"')",'wide')+btn('다른 날짜 조정','openCal(nowDay())','wide')+'</details>';out+='<details class="panel"><summary>다른 취득 목표와 중단 수업</summary>'+RD.goals.slice(0,3).map(goalCard).join('')+Object.keys(state.pausedSessions||{}).map(id=>'<div class="list-row"><div class="grow">'+esc(unitById.get(id)?.title||id)+'</div>'+btn('이어하기',"startUnit('"+id+"')",'mini')+'</div>').join('')+btn('전체 로드맵',"openView('roadmap')",'wide')+'</details>';
@@ -605,6 +629,9 @@ function finishUnit(selfPass){
  else if(old?.mastered&&s.review&&today>=old.due&&today>old.lastDate){if(rec.reviews.length<OFFSETS.length)rec.reviews.push(today);else rec.maintenanceCount++;rec.due=nextDue(rec)}
  else if(old?.mastered){rec.due=old.due}
  else{rec.firstDate=today;rec.reviews=[];rec.due=datePlus(today,1)}
+ if(AD){let a=AD.courseOutcome(old,rec,s,pass,Date.now(),today);if(a)rec.adaptive=a;
+  if(pass&&old?.mastered&&s.review&&today>=old.due&&today>old.lastDate&&rec.reviews.length>=OFFSETS.length)rec.due=datePlus(today,a?.interval||30);
+ }else if(old?.adaptive)rec.adaptive=old.adaptive;
  state.units[u.id]=rec;state.learningLog??=[];state.learningLog.push({uid:u.id,course:u.course,at:Date.now(),date:today,review:!!s.review,diagnostic:!!s.diagnostic,answers:s.answers,writtenDraft:s.draft||'',selfPass:!!selfPass,independent:correct,pass:!!pass});if(state.pausedSessions)delete state.pausedSessions[u.id];state.session=null;activeCourse=u.course;save();
  notice=pass?(s.diagnostic?'공통개념 확인 통과 · ':'단원 훈련 완료 · ')+'다음 복습 '+rec.due:s.diagnostic?'확인시험에서 부족한 부분이 발견되었습니다. 같은 단원을 열면 개념 수업부터 다시 학습합니다.':'재학습 필요 · '+rec.due+'에 보완 복습합니다.';view='today';render();window.scrollTo(0,0)
 }
@@ -628,9 +655,9 @@ function recordsPage(){
  let r=unifiedReviews(),all=Object.values(state.units),minutes=Object.values(state.study).reduce((a,b)=>a+b,0),e=elecSummary(),electricTime=Object.values(e?.daily||{}).reduce((n,d)=>n+(Number(d.seconds)||0),0),ev=assistantEvidence();
  let summaries=CS.map(c=>{let p=courseProgress(c);return '<div class="list-row"><div class="grow"><b>'+esc(c.title)+'</b><small class="source-sub">숙달 '+p.done+'/'+p.total+'단원 · 진행 '+p.attempted+'개</small>'+bar(pct(p.done,p.total))+'</div>'+btn('학습',"openCourse('"+c.id+"')",'mini')+'</div>'}).join('');
  return '<div class="eyebrow">MEMORY & PROGRESS</div><h1>통합 학습 기록</h1><section class="panel"><div class="grid3">'+metric('최근 7일 학습',ev.days+'일')+metric('전체 숙달',all.filter(x=>x.mastered).length+(e?.mastered||0)) +metric('오늘 복습',r.length)+'</div><p class="footnote">전기 문제 풀이 누적 추정 '+Math.round(electricTime/60)+'분 (전체 학습시간 아님). 이전 수동 기록 '+(minutes/60).toFixed(1)+'시간은 별도로 보존됩니다.</p><div class="grid3">'+metric('전기 완료',(e?.done||0)+'/30일')+metric('전기 풀이',e?.answers||0)+metric('기출 채점',e?.past||0)+'</div>'+btn('전기 상세 기록',"openElectric('stats')",'secondary wide')+summaries+'<p class="footnote">신규 과정의 객관식·필답형 완료 이력 '+(state.learningLog?.length||0)+'회 · 중단된 수업 '+Object.keys(state.pausedSessions||{}).length+'개</p></section>'+
- '<section class="panel"><h3>모든 자격증의 복습 일정</h3><p class="footnote">전기 필기의 기존 7단계 기억 일정과 새 과정의 간격 복습을 함께 보여줍니다. 복습 통과 여부는 각 종목의 문제와 답안으로 확인합니다.</p>'+
+ '<section class="panel"><h3>모든 자격증의 복습 일정</h3><p class="footnote">전기 필기의 기존 7단계와 개인별 중간 확인, 장기 유지 복습 및 새 과정의 간격 복습을 함께 보여줍니다. 실제 답안 근거로 복습 순서와 간격을 조정합니다.</p>'+
  (r.length?unifiedReviewRows(r):'<p class="muted">오늘 예정된 복습이 없습니다.</p>')+
- '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+weaknessPanel()+knowledgeSummary()+internalEvidencePanel()+transferPanel()+mockPanel()+
+ '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+weaknessPanel()+knowledgeSummary()+adaptiveLearningPanel()+internalEvidencePanel()+transferPanel()+mockPanel()+
  '<section class="panel"><h3>계획용 학습 가능 시간 (선택)</h3><form onsubmit="setPrefs(event)"><div class="form-grid"><div><label class="label">근무일 (분)</label><input type="number" min="15" max="480" name="work" value="'+state.prefs.work+'"></div><div><label class="label">휴무일 (분)</label><input type="number" min="15" max="480" name="rest" value="'+state.prefs.rest+'"></div></div><button class="btn primary wide">저장</button></form><p class="muted">주5일·휴무2일 가정: '+((state.prefs.work*5+state.prefs.rest*2)/60).toFixed(1)+'시간/주. 시간은 달력 배치의 참고값일 뿐입니다. '+btn('오늘 '+(state.off[nowDay()]?'근무일로 변경':'휴무일로 변경'),'toggleOff()','mini')+'</p></section>'+
  '<section class="panel"><h3>모든 과정 저장 및 복원</h3><p class="footnote">전기 필기, 신규 과정, 학습 목표·달력·기억 복습·진행 중 답안까지 하나의 JSON 파일로 백업하고 복원합니다. 기존 전기 전용 JSON도 가져올 수 있습니다. 기기 내 자동 저장과 파일 백업은 별개입니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+btn('전체 또는 기존 백업 복원',"$('importFile').click()", 'wide')+btn('2027 시험일정 .ics 저장','exportCalendar()','wide')+btn('전기 기존 복구본·암호화 동기화',"openElectric('backup')",'wide')+'<p class="footnote">기존 전기 암호화 동기화는 전기 기록에 적용됩니다. 통합 앱 전체의 기기 간 자동 동기화는 아직 연결되지 않았습니다.</p></section>'
 }
