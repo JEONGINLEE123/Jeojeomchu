@@ -75,7 +75,7 @@ test('course-stage mocks cover each available unit; auto and written scores sepa
  let pairs=[...new Set(P.units.map(u=>u.course+'|'+u.stage))];
  for(let key of pairs){let [course,stage]=key.split('|'),v=P.fresh(),s=start(v,course,stage,'mock',null);assert.equal(new Set(s.tasks.map(t=>P.task(t).uid)).size,P.units.filter(u=>u.course===course&&u.stage===stage).length);
   if(stage==='필기')assert.ok(s.tasks.every(t=>t.kind==='choice'));else assert.ok(s.tasks.every(t=>['calc','text'].includes(t.kind)));
-  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.ok(P.valid(v));
+  assert.ok(!P.expired(s,s.deadline-1));assert.ok(P.expired(s,s.deadline));fill(s);assert.ok(P.finish(v,s.deadline));assert.equal(s.end,'timeout');let g=P.summary(s);assert.equal(g.correct,g.total);assert.equal(g.manualChecked,0);assert.equal(g.manualAnswered,g.manualTotal);assert.equal(g.areas.reduce((n,z)=>n+z.total,0),g.total);assert.equal(g.areas.reduce((n,z)=>n+z.correct,0),g.correct);assert.equal(g.areas.reduce((n,z)=>n+z.manual,0),g.manualTotal);let coverage=P.coverage(course,stage);assert.equal(coverage.reduce((n,z)=>n+z.fixed,0),P.units.filter(u=>u.course===course&&u.stage===stage).length*2);assert.ok(coverage.every(z=>z.name!=='기타 학습 영역'));assert.ok(P.valid(v));
   let bad=clone(v);bad.history[0].answers[0].locked=false;assert.equal(P.valid(bad),false)
  }
 });
