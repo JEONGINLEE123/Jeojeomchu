@@ -561,7 +561,7 @@ function qualificationOverview(e=elecSummary()){
 function futureGoalsPanel(){
  const list=goals().filter(g=>!['elec','safety','fire'].includes(g.id));
  if(!list.length)return '';
- return '<details class="dash-group dash-future"><summary><span class="dash-group-icon">'+dashIcon('target')+'</span><span>장기 취득 목표 <small>'+list.length+'종 · 로드맵</small></span></summary><div class="dash-group-body">'+list.map(g=>{let t=target(g.id);return '<div class="dash-future-row"><span class="goal-icon" style="--c:'+gcolor(g.id)+'">'+esc(g.icon||'＋')+'</span><div class="grow"><b>'+esc(g.name)+'</b><small class="source-sub">'+esc(t.year+'년 목표 · '+(t.practical==='passed'?'취득 완료':'학습 과정 준비 전'))+'</small></div>'+btn('일정',"openGoal('"+g.id+"')",'mini')+'</div>'}).join('')+btn('전체 로드맵 보기',"openView('roadmap')",'wide')+'</div></details>'
+ return '<details class="dash-group dash-future"><summary><span class="dash-group-icon">'+dashIcon('target')+'</span><span>장기 취득 목표 <small>'+list.length+'종 · 로드맵</small></span></summary><div class="dash-group-body">'+list.map(g=>{let t=target(g.id);return '<div class="dash-future-row"><span class="goal-icon" style="--c:'+gcolor(g.id)+'">'+esc(g.icon||'＋')+'</span><div class="grow"><b>'+esc(g.name)+'</b><small class="source-sub">'+esc(t.year+'년 목표 · '+(t.practical==='passed'?'취득 완료':'앱 내 학습 과정 준비 전'))+'</small></div>'+btn('일정',"openGoal('"+g.id+"')",'mini')+'</div>'}).join('')+btn('전체 로드맵 보기',"openView('roadmap')",'wide')+'</div></details>'
 }
 function dashTool(icon,title,sub,action,kind){
  return '<button type="button" class="dash-tool dash-tool-'+kind+'" onclick="'+esc(action)+'"><span class="dash-tool-icon">'+dashIcon(icon)+'</span><strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small></button>'
@@ -708,7 +708,7 @@ function coursePage(){
  const list=c.units.filter(u=>!selected||u.stage===selected),p=courseProgress({units:list}),gid=Object.keys(courseFor).find(id=>courseFor[id]===c.id)||'elec';
  let out='<div class="course-heading dash-'+gid+'"><span class="dash-qual-icon">'+dashIcon(gid)+'</span><div class="grow"><div class="eyebrow">FOUNDATION COURSE</div><h1>'+esc(c.title)+'</h1><p class="muted">'+esc(selected?selected+' 학습':'전체 교육과정')+'</p></div></div>';
  if(stages.length>1)out+='<div class="course-tabs" aria-label="학습 단계">'+[null,...stages].map(stage=>'<button type="button" class="'+(selected===stage?'on':'')+'" aria-pressed="'+(selected===stage?'true':'false')+'" onclick="'+esc("openCourse('"+c.id+"',"+JSON.stringify(stage)+")")+'">'+esc(stage||'전체')+'</button>').join('')+'</div>';
- out+='<section class="course-progress dash-'+gid+'"><div class="row spread"><b>단원 숙달</b><strong>'+p.done+'/'+p.total+'</strong></div><span class="dash-meter" role="progressbar" aria-label="선택 과정 숙달률" aria-valuemin="0" aria-valuemax="100"'+(blocked?'':' aria-valuenow="'+pct(p.done,p.total)+'"')+'><i style="width:'+pct(p.done,p.total)+'%"></i></span><p class="muted">'+(blocked?'저장 상태 확인이 필요합니다.':'학습 이력 '+p.attempted+'단원 · '+pct(p.done,p.total)+'% 숙달')+'</p></section>';
+ out+='<section class="course-progress dash-'+gid+'"><div class="row spread"><b>단원 숙달</b><strong>'+(blocked?'—':p.done+'/'+p.total)+'</strong></div><span class="dash-meter" role="progressbar" aria-label="선택 과정 숙달률" aria-valuemin="0" aria-valuemax="100"'+(blocked?'':' aria-valuenow="'+pct(p.done,p.total)+'"')+'><i style="width:'+(blocked?0:pct(p.done,p.total))+'%"></i></span><p class="muted">'+(blocked?'저장 상태 확인이 필요합니다.':'학습 이력 '+p.attempted+'단원 · '+pct(p.done,p.total)+'% 숙달')+'</p></section>';
  for(const stage of visible){
   let units=c.units.filter(u=>u.stage===stage);if(!units.length)continue;
   out+='<section class="course-stage-list" data-stage="'+esc(stage)+'"><div class="dash-section-heading"><div><h2>'+esc(stage)+' 학습</h2><p>'+units.length+'개 단원 · 개념부터 확인 문제까지</p></div></div><div class="course-list">'+units.map((u,i)=>{
@@ -1010,7 +1010,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v59-20261206';
+  f.src='/cert/electric.html?release=v510-20261206';
  });
  return electricLoading
 }
