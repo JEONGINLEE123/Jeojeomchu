@@ -1,7 +1,7 @@
 name: Certificate stability checks
 on:
   push:
-    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','cert/v5.12-deep-textbook','cert/v5.13-inquiry-textbook','cert/v5.14-electromagnetism','cert/v5.15-machines','cert/v5.16-power','main']
+    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','cert/v5.12-deep-textbook','cert/v5.13-inquiry-textbook','cert/v5.14-electromagnetism','cert/v5.15-machines','cert/v5.16-power','cert/v5.17-standards','main']
   pull_request:
     paths:
       - 'cert/**'
@@ -40,7 +40,7 @@ jobs:
         run: node --test cert/sync-regression.test.cjs
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,3 +93,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v515" a73840c3b96a0d669dcceea97cc86a6d98449b0a
       - name: Upgrade from deployed v5.15
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v515" CERT_OLD_LABEL=v5.15 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.16 release
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v516" b1ac7a6af5ac4af1e307a6fd7e899450d7e260c8
+      - name: Upgrade from deployed v5.16
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v516" CERT_OLD_LABEL=v5.16 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs

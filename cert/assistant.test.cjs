@@ -10,7 +10,7 @@ function boot(seed,withKnowledge=true,at=ts,withAdaptive=true){
  const ls=storage(seed),nodes=new Map(),events=[];
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:id==='data'?data:'',dataset:{},style:{},addEventListener(){},classList:{toggle(){}}});return nodes.get(id)};
  const doc={getElementById:el,documentElement:el('html'),querySelector:el,body:{insertBefore(){}},addEventListener(){}};
- const win={parent:{postMessage(e){events.push(e)}},scrollTo(){},addEventListener(){}};if(withKnowledge)new Function('window',read('cert/knowledge-v54.js'))(win);if(withAdaptive)new Function('window',read('cert/adaptive-v55.js'))(win);for(let suffix of ['a','b','c','d'])new Function('window',read('cert/teacher-v56-'+suffix+'.js'))(win);for(let suffix of ['a','b','c'])new Function('window',read('cert/teacher-deep-'+suffix+'-v512.js'))(win);for(let suffix of ['a','b'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v513.js'))(win);for(let suffix of ['c','d'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v514.js'))(win);for(let suffix of ['e','f'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v515.js'))(win);for(let suffix of ['g','h'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v516.js'))(win);
+ const win={parent:{postMessage(e){events.push(e)}},scrollTo(){},addEventListener(){}};if(withKnowledge)new Function('window',read('cert/knowledge-v54.js'))(win);if(withAdaptive)new Function('window',read('cert/adaptive-v55.js'))(win);for(let suffix of ['a','b','c','d'])new Function('window',read('cert/teacher-v56-'+suffix+'.js'))(win);for(let suffix of ['a','b','c'])new Function('window',read('cert/teacher-deep-'+suffix+'-v512.js'))(win);for(let suffix of ['a','b'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v513.js'))(win);for(let suffix of ['c','d'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v514.js'))(win);for(let suffix of ['e','f'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v515.js'))(win);for(let suffix of ['g','h'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v516.js'))(win);for(let suffix of ['i','j'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v517.js'))(win);
  const api=new Function('window','document','location','navigator','localStorage','matchMedia','setInterval','setTimeout','clearTimeout','Date','alert','confirm',engine+'\nreturn {api:window.CertElectric,getGuide,makeSteps,validState,tab:()=>tab,pastDay:()=>pastDay,bank:B,past:PAST_SETS,startOfflineGuide,finish,reflectAutomatically,startCoach,choose,submit,reveal,next,readiness,courseAt,startLab,labDraft,labSelect,labSubmit,labNext,labBack,labPage,labResultPage,validSkillLab,memoryNext,memoryTasks,memoryDue,memoryFinished,memoryUnit,startMemoryReview,continueGuide,guideComplete,guideNextPhase,courseAnswer,deferPreflight,unitCore,unitWorked,coursePage,questionHintHtml,questionSolutionHtml,referencePage,openReference,closeReference,teacherExplanation,teacherChecks,teacherData:TEACHER,deepData:DEEP,inquiryData:INQUIRY,inquiryLessonHtml,inquiryModel,inquiryChange,deepTerms,deepLessonHtml,termsFor,glossaryRows,quiz,helpQuestion,toggleQuestionVocab,dontKnow,confidence};')(win,doc,{pathname:'/cert/electric.html',origin:'https://jeojeomchu.xyz',protocol:'https:'},{},ls,()=>({matches:false}),()=>0,()=>0,()=>{},Clock,()=>{},()=>true);
  return {...api,ls,nodes,events};
 }
@@ -20,7 +20,7 @@ for(let d=1;d<=2;d++){let steps=fresh.makeSteps(d);seed.guides[d]={day:d,curricu
 seed.mastery=Object.fromEntries(Array.from({length:7},(_,i)=>[i,{pct:100,at:ts,attempt:1}]));
 seed.pastOffline={version:1,results:{},drafts:{}};ck(fresh.validState(seed),'valid day2 fixture');
 let e=boot(seed);ck(e.api.state().done.length===2&&!e.api.status().blocked,'preserve completion');e.api.open('pastDay',1);ck(e.tab()==='past'&&e.pastDay()===1,'open exact practice');ck(e.api.state().done.length===2,'no reset in practice');e.api.open('assistant');ck(e.tab()==='past'&&e.pastDay()===1,'pending past practice');
-const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/teacher-deep-a-v512.js','cert/teacher-deep-b-v512.js','cert/teacher-deep-c-v512.js','cert/teacher-inquiry-a-v513.js','cert/teacher-inquiry-b-v513.js','cert/teacher-inquiry-c-v514.js','cert/teacher-inquiry-d-v514.js','cert/teacher-inquiry-e-v515.js','cert/teacher-inquiry-f-v515.js','cert/teacher-inquiry-g-v516.js','cert/teacher-inquiry-h-v516.js','cert/written-v57.js','cert/teacher-practical-v58.js','cert/teacher-safety-v58.js','cert/teacher-fire-v58.js','cert/textbook-view-v58.js','cert/practice-bank-v59.js','cert/practice-calc-v59.js','cert/practice-engine-v59.js'])new Function('window',read(p))(w);
+const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/teacher-deep-a-v512.js','cert/teacher-deep-b-v512.js','cert/teacher-deep-c-v512.js','cert/teacher-inquiry-a-v513.js','cert/teacher-inquiry-b-v513.js','cert/teacher-inquiry-c-v514.js','cert/teacher-inquiry-d-v514.js','cert/teacher-inquiry-e-v515.js','cert/teacher-inquiry-f-v515.js','cert/teacher-inquiry-g-v516.js','cert/teacher-inquiry-h-v516.js','cert/teacher-inquiry-i-v517.js','cert/teacher-inquiry-j-v517.js','cert/written-v57.js','cert/teacher-practical-v58.js','cert/teacher-safety-v58.js','cert/teacher-fire-v58.js','cert/textbook-view-v58.js','cert/practice-bank-v59.js','cert/practice-calc-v59.js','cert/practice-engine-v59.js'])new Function('window',read(p))(w);
 const source=read('cert/app.js');new Function(source);new Function(read('cert/service-worker.js'));
 const cut=source.indexOf("$('theme').addEventListener('click',setTheme);");ck(cut>0,'test hook');
 const ls=storage(),api=new Function('window','localStorage','document','location','navigator','Date',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {assistantAction,assistantEvidence,assistantTrend,todayPage,scheduledUnits,goalPriority,recordsPage,actualStudyBands,getState:()=>state,elecSummary,electricWeaknesses,internalExamEvidence,administrativeTasks,availableOn,studyBands,icsText,target,stateValid,knowledgeRows,knowledgeDiagnosis,knowledgeRecommendation,knowledgePage,knowledgeReferencePage,electricReviewTasks,unifiedReviews,adaptiveLearningPanel,finishUnit,textbookUnits,currentTextbookUnit,textbookPanel,focus:cid=>{knowledgeFocus=cid;knowledgeQuery=String()},query:q=>{knowledgeQuery=q;knowledgeFocus=null},courseRef:id=>{knowledgeCourseRef=id}};')(w,ls,{getElementById:()=>null},{},{},FixedDate);
@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.16')&&read('cert/service-worker.js').includes('cert-studio-v516'),'release cache');
+ck(read('cert/index.html').includes('v5.17')&&read('cert/service-worker.js').includes('cert-studio-v517'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -548,7 +548,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
   chars+=d.sections.reduce((n,[h,p])=>n+h.length+p.join('').length,0);sections+=d.sections.length;terms+=d.terms.length;questions+=d.thoughts.length;
  }
  ck(chars>=48000&&sections>=100&&terms>=110&&questions>=70,'substantial new material');
- ck(!r.unitCore(r.courseAt(42),{openWords:true}).includes('원리 탐구 · 지식에서 추론까지'),'unexpanded later unit retains existing course');
+ ck(r.courseAt(42).id===42&&r.courseAt(50).id===50,'existing legal chapter IDs retained');
  const raw=JSON.stringify(r.api.state()),saved=r.ls.getItem('electric30-v1');
  r.api.open('reference',0);
  ck(r.nodes.get('app').innerHTML.includes('드리프트 속도')&&r.nodes.get('app').innerHTML.includes('전자의 속도와 전기 신호의 속도'),'foundational reading available');
@@ -652,7 +652,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
 // v5.16: power systems inquiry, conservation, grid models and nine read-only experiments.
 {
  const r=boot(seed),iq=r.inquiryData;
- ck(Object.keys(iq).length===42&&Array.from({length:42},(_,id)=>id).every(id=>!!iq[id]),'42 complete inquiry chapters');
+ ck(Object.keys(iq).filter(id=>Number(id)<42).length===42&&Array.from({length:42},(_,id)=>id).every(id=>!!iq[id]),'42 complete inquiry chapters');
  let chars=0,sections=0,terms=0,questions=0;
  for(let id=33;id<=41;id++){
   const d=iq[id],u=r.courseAt(id);
@@ -690,4 +690,48 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(api.textbookUnits().find(u=>u.id===36).summary.includes('페란티 효과는 전기장과 자기장 에너지의 결합')&&api.textbookUnits().find(u=>u.id===39).summary.includes('차동 보호는 전하 보존'),'parent search indexes power inquiry');
  for(const p of ['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'])ck(['g','h'].every(x=>read(p).includes('/cert/teacher-inquiry-'+x+'-v516.js')),'power offline asset '+p);
  console.log('PASS '+count+' assertions; power inquiry '+chars+' chars, '+sections+' sections, '+terms+' term explanations, '+questions+' reasoning questions');
+}
+
+// v5.17: all 51 chapters, standards inquiry, legal provenance and nine non-operational observation models.
+{
+ const r=boot(seed),iq=r.inquiryData;
+ ck(Object.keys(iq).length===51&&Array.from({length:51},(_,id)=>id).every(id=>!!iq[id]),'51 complete inquiry chapters');
+ let chars=0,sections=0,terms=0,questions=0;
+ for(let id=42;id<=50;id++){
+  const d=iq[id],u=r.courseAt(id);
+  ck(d.title&&d.sections.length===7&&d.terms.length>=15&&d.thoughts.length===6,'substantial standards chapter '+id);
+  ck(d.sections.every(([h,p])=>h&&p.length>=3&&p.every(s=>s.length>90)),'original explanatory paragraphs '+id);
+  ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning and model answers '+id);
+  const h=r.unitCore(u,{openWords:true});
+  ck(h.includes('원리 탐구 · 지식에서 추론까지')&&h.includes('사고력 훈련')&&h.includes('스스로 검토할 기준')&&h.includes('이제 공식으로 정리'),'guided standards render '+id);
+  ck(h.includes('id="inq-range-'+id+'"')&&h.includes('id="inq-result-'+id+'"'),'standards observation included '+id);
+  ck(h.includes('규정 확인 상태 · 2026.12.07')&&h.includes('전체 대조는 미완료')&&h.includes('2100000270772'),'legal provenance notice and official link '+id);
+  ck(r.unitCore(u,{openWords:false}).includes('<summary>원리 탐구 · 공식 유도와 사고력 훈련</summary>'),'quiz explanation collapsed '+id);
+  chars+=d.sections.reduce((n,[h,p])=>n+h.length+p.join('').length,0);sections+=d.sections.length;terms+=d.terms.length;questions+=d.thoughts.length;
+ }
+ ck(chars===36435&&sections===63&&terms===148&&questions===54,'standards textbook content counts');
+ const raw=JSON.stringify(r.api.state()),saved=r.ls.getItem('electric30-v1');
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ ck([0,1,2,3,4,5,6,7].map(x=>r.inquiryModel(42,x).group).join(',')==='저압,고압,저압,고압,고압,고압,특고압,특고압','AC DC legal classification inclusive boundaries');
+ ck(r.inquiryModel(43,10).inNeutral===0&&r.inquiryModel(43,6).inNeutral===4,'neutral phasor imbalance');
+ ck(close(r.inquiryModel(44,15).back,9.985)&&r.inquiryModel(44,15).diff===15,'residual current accounting');
+ ck(r.inquiryModel(45,2).Iu===50&&r.inquiryModel(45,10).Iu===10,'abstract resistance inverse current');
+ ck(close(r.inquiryModel(46,1).fraction,1-Math.exp(-1))&&r.inquiryModel(46,0).fraction===0,'normalized thermal response');
+ ck(r.inquiryModel(47,4).area===2&&r.inquiryModel(47,.25).area===.5,'relative adiabatic model');
+ ck(r.inquiryModel(48,.5).field===2&&r.inquiryModel(48,2).field===.5,'normalized uniform field');
+ ck(r.inquiryModel(49,3).net===2&&r.inquiryModel(49,5).net===0&&r.inquiryModel(49,8).net===-3,'distributed source power accounting');
+ const charge=r.inquiryModel(50,2);ck(charge.input===10&&charge.stored===9&&charge.loss===1,'charge energy balance');
+ r.api.open('reference',42);r.inquiryChange(42,2);
+ ck(r.nodes.get('inq-result-42').textContent.includes('저압')&&r.nodes.get('inq-value-42').textContent.includes('DC 1500 V'),'classification readout');
+ r.inquiryChange(42,3);ck(r.nodes.get('inq-result-42').textContent.includes('고압'),'DC upper boundary readout');
+ r.closeReference();r.api.open('reference',46);r.inquiryChange(46,1);
+ ck(r.nodes.get('inq-result-46').textContent.includes('63.2%'),'thermal response readout');
+ r.closeReference();r.api.open('reference',50);r.inquiryChange(50,2);
+ ck(r.nodes.get('app').innerHTML.includes('전기 필기 전체를 연결하여 설명할 수 있는가')&&r.nodes.get('app').innerHTML.includes('규정 확인 상태'),'final chapter actual reference render');
+ ck(r.nodes.get('inq-result-50').textContent.includes('10.00 kWh')&&r.nodes.get('inq-result-50').textContent.includes('9.00 kWh'),'charging energy readout');
+ r.closeReference();ck(JSON.stringify(r.api.state())===raw&&r.ls.getItem('electric30-v1')===saved,'standards reading and models preserve state');
+ ck(r.glossaryRows('열시정수').includes('시간')&&r.glossaryRows('경과조치').includes('규정'),'standards glossary searchable');
+ ck(api.textbookUnits().find(u=>u.id===42).summary.includes('규정을 읽을 때 날짜와 개정번호')&&api.textbookUnits().find(u=>u.id===50).summary.includes('전기 필기 전체를 연결하여 설명할 수 있는가'),'parent search indexes standards inquiry');
+ for(const p of ['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'])ck(['i','j'].every(x=>read(p).includes('/cert/teacher-inquiry-'+x+'-v517.js')),'standards offline asset '+p);
+ console.log('PASS '+count+' assertions; standards inquiry '+chars+' chars, '+sections+' sections, '+terms+' term explanations, '+questions+' reasoning questions');
 }
