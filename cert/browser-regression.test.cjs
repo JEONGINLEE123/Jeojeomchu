@@ -6,15 +6,17 @@ const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_V57_ROOT,delay=ms=>new
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
+async function waitAsync(check,label,ms=30000){const until=Date.now()+ms;let last;while(Date.now()<until){try{last=await check();if(last)return last}catch(e){last=e.message}await delay(150)}throw Error(label+' timed out: '+JSON.stringify(last))}
 async function controlled(page,base){
  const context=page.context();await page.goto(base+'/cert/');
- await page.waitForFunction(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state==='activated',null,{timeout:30000});
+ // Await the actual result of the async registration query. A Promise itself
+ // must not satisfy an activation predicate. Keep a blank tab while closing
+ // the first page; persistent WebKit quits on last-window closure.
+ await waitAsync(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state==='activated'),'worker activation');
  console.log('first-install',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
- // v5.8 deliberately does not claim an already open uncontrolled client.
- // Test the documented first-install procedure: close it and navigate in a fresh client.
- await page.close();page=await context.newPage();await page.goto(base+'/cert/');
+ const fresh=await context.newPage();await page.close();page=fresh;await page.goto(base+'/cert/');
  console.log('fresh-client',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:15000});return page
+ await waitAsync(()=>page.evaluate(()=>!!navigator.serviceWorker.controller),'fresh-client controller',15000);return page
 }
 async function numericDraft(page){
  await page.evaluate(()=>{startUnit('ep01');if(state.session.phase==='read')beginQuiz();for(const q of unitById.get('ep01').quiz){selectAnswer(q.a);submitAnswer();nextQuestion()}});
@@ -32,7 +34,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  if(OLD){
   assert.match(await page.locator('header').innerText(),/v5\.7/);await stop(server);server=await launch(ROOT,port);
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
-  await page.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting,null,{timeout:30000});
+  await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.match(await page.locator('header').innerText(),/v5\.7/);assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
   await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.8/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
