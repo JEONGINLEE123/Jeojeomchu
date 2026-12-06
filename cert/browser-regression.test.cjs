@@ -8,11 +8,15 @@ async function launch(root,port){const child=spawn(process.execPath,[path.join(r
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
 async function waitAsync(check,label,ms=30000){const until=Date.now()+ms;let last;while(Date.now()<until){try{last=await check();if(last)return last}catch(e){last=e.message}await delay(150)}throw Error(label+' timed out: '+JSON.stringify(last))}
 async function controlled(page,base){
- const context=page.context();await page.goto(base+'/cert/');
+ const context=page.context();const diagnostic=[];
+ page.on('pageerror',e=>diagnostic.push('pageerror: '+e.message));page.on('requestfailed',r=>diagnostic.push('requestfailed: '+r.url()+' '+r.failure()?.errorText));page.on('console',m=>{if(m.type()==='error')diagnostic.push('console: '+m.text())});
+ await page.goto(base+'/cert/');
  // Await the actual result of the async registration query. A Promise itself
  // must not satisfy an activation predicate. Keep a blank tab while closing
  // the first page; persistent WebKit quits on last-window closure.
- await waitAsync(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state==='activated'),'worker activation');
+ try{await waitAsync(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state==='activated'),'worker activation')}catch(e){
+  const evidence=await page.evaluate(async()=>{let r=await navigator.serviceWorker?.getRegistration();return {secure:isSecureContext,origin:location.origin,controller:!!navigator.serviceWorker?.controller,active:r?.active?.state,installing:r?.installing?.state,waiting:r?.waiting?.state,keys:await caches.keys(),status:document.querySelector('#online')?.textContent}}).catch(e=>({error:e.message}));console.log('worker activation diagnostic',JSON.stringify({evidence,diagnostic}));throw e
+ }
  console.log('first-install',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
  const fresh=await context.newPage();await page.close();page=fresh;await page.goto(base+'/cert/');
  console.log('fresh-client',await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,active:(await navigator.serviceWorker.getRegistration())?.active?.state,keys:await caches.keys()})));
