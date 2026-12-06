@@ -1,6 +1,6 @@
 // v5.8: release-pinned, validated precache. No forced takeover of an active lesson.
-const CACHE='elec-study-v58-20261206';
-const RELEASE='v58-20261206', PREFIX='elec-study-', PREVIOUS='elec-study-v49-20261206-teacher';
+const CACHE='elec-study-v59-20261206';
+const RELEASE='v59-20261206', PREFIX='elec-study-', PREVIOUS='elec-study-v58-20261206';
 const ASSETS=["/elec/","/elec/index.html","/elec/manifest.json","/elec/icon.svg","/cert/knowledge-v54.js","/cert/adaptive-v55.js","/cert/teacher-v56-a.js","/cert/teacher-v56-b.js","/cert/teacher-v56-c.js","/cert/teacher-v56-d.js"];
 const HTML_MARKER='<meta name="study-release" content="'+RELEASE+'">';
 function expectedType(p){return p.endsWith('.js')?/^(?:application|text)\/(?:javascript|ecmascript)(?:;|$)/i:p.endsWith('.css')?/^text\/css(?:;|$)/i:p.endsWith('.json')?/^application\/(?:manifest\+json|json)(?:;|$)/i:p.endsWith('.svg')?/^image\/svg\+xml(?:;|$)/i:/^text\/html(?:;|$)/i}
