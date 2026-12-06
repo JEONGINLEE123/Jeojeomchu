@@ -9,7 +9,7 @@ const answer=f=>f.value.toFixed(f.unit==='ratio'?3:2)+(f.unit==='ratio'||!f.unit
 test('stable bank and all original unit IDs, distinct options and shuffled positions',()=>{
  assert.deepEqual(P.counts,{fixed:108,templates:35});assert.equal(P.units.length,54);assert.equal(P.numericUnits.length,24);
  for(const u of P.units)for(let i of [1,2]){
-  let positions=new Set();for(let seed=0;seed<40;seed++){let q=P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed});assert.equal(q.uid,u.id);assert.equal(new Set(q.options).size,4);assert.equal(q.options[q.correct],q.answer);positions.add(q.correct)}
+  let positions=new Set();for(let seed=0;seed<40;seed++){let q=P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed:seed*7919});assert.equal(q.uid,u.id);assert.equal(new Set(q.options).size,4);assert.equal(q.options[q.correct],q.answer);positions.add(q.correct)}
   assert.ok(positions.size>1)
  }
 });
