@@ -10,8 +10,8 @@ function boot(seed,withKnowledge=true,at=ts,withAdaptive=true){
  const ls=storage(seed),nodes=new Map(),events=[];
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:id==='data'?data:'',dataset:{},style:{},addEventListener(){},classList:{toggle(){}}});return nodes.get(id)};
  const doc={getElementById:el,documentElement:el('html'),querySelector:el,body:{insertBefore(){}},addEventListener(){}};
- const win={parent:{postMessage(e){events.push(e)}},scrollTo(){},addEventListener(){}};if(withKnowledge)new Function('window',read('cert/knowledge-v54.js'))(win);if(withAdaptive)new Function('window',read('cert/adaptive-v55.js'))(win);for(let suffix of ['a','b','c','d'])new Function('window',read('cert/teacher-v56-'+suffix+'.js'))(win);for(let suffix of ['a','b','c'])new Function('window',read('cert/teacher-deep-'+suffix+'-v512.js'))(win);
- const api=new Function('window','document','location','navigator','localStorage','matchMedia','setInterval','setTimeout','clearTimeout','Date','alert','confirm',engine+'\nreturn {api:window.CertElectric,getGuide,makeSteps,validState,tab:()=>tab,pastDay:()=>pastDay,bank:B,past:PAST_SETS,startOfflineGuide,finish,reflectAutomatically,startCoach,choose,submit,reveal,next,readiness,courseAt,startLab,labDraft,labSelect,labSubmit,labNext,labBack,labPage,labResultPage,validSkillLab,memoryNext,memoryTasks,memoryDue,memoryFinished,memoryUnit,startMemoryReview,continueGuide,guideComplete,guideNextPhase,courseAnswer,deferPreflight,unitCore,unitWorked,coursePage,questionHintHtml,questionSolutionHtml,referencePage,openReference,closeReference,teacherExplanation,teacherChecks,teacherData:TEACHER,deepData:DEEP,deepTerms,deepLessonHtml,termsFor,glossaryRows,quiz,helpQuestion,toggleQuestionVocab,dontKnow,confidence};')(win,doc,{pathname:'/cert/electric.html',origin:'https://jeojeomchu.xyz',protocol:'https:'},{},ls,()=>({matches:false}),()=>0,()=>0,()=>{},Clock,()=>{},()=>true);
+ const win={parent:{postMessage(e){events.push(e)}},scrollTo(){},addEventListener(){}};if(withKnowledge)new Function('window',read('cert/knowledge-v54.js'))(win);if(withAdaptive)new Function('window',read('cert/adaptive-v55.js'))(win);for(let suffix of ['a','b','c','d'])new Function('window',read('cert/teacher-v56-'+suffix+'.js'))(win);for(let suffix of ['a','b','c'])new Function('window',read('cert/teacher-deep-'+suffix+'-v512.js'))(win);for(let suffix of ['a','b'])new Function('window',read('cert/teacher-inquiry-'+suffix+'-v513.js'))(win);
+ const api=new Function('window','document','location','navigator','localStorage','matchMedia','setInterval','setTimeout','clearTimeout','Date','alert','confirm',engine+'\nreturn {api:window.CertElectric,getGuide,makeSteps,validState,tab:()=>tab,pastDay:()=>pastDay,bank:B,past:PAST_SETS,startOfflineGuide,finish,reflectAutomatically,startCoach,choose,submit,reveal,next,readiness,courseAt,startLab,labDraft,labSelect,labSubmit,labNext,labBack,labPage,labResultPage,validSkillLab,memoryNext,memoryTasks,memoryDue,memoryFinished,memoryUnit,startMemoryReview,continueGuide,guideComplete,guideNextPhase,courseAnswer,deferPreflight,unitCore,unitWorked,coursePage,questionHintHtml,questionSolutionHtml,referencePage,openReference,closeReference,teacherExplanation,teacherChecks,teacherData:TEACHER,deepData:DEEP,inquiryData:INQUIRY,inquiryLessonHtml,inquiryModel,inquiryChange,deepTerms,deepLessonHtml,termsFor,glossaryRows,quiz,helpQuestion,toggleQuestionVocab,dontKnow,confidence};')(win,doc,{pathname:'/cert/electric.html',origin:'https://jeojeomchu.xyz',protocol:'https:'},{},ls,()=>({matches:false}),()=>0,()=>0,()=>{},Clock,()=>{},()=>true);
  return {...api,ls,nodes,events};
 }
 const fresh=boot();ck(fresh.api.state().day===1,'initial day');ck(fresh.bank.length===568&&fresh.past.length===55,'canonical question counts');
@@ -20,7 +20,7 @@ for(let d=1;d<=2;d++){let steps=fresh.makeSteps(d);seed.guides[d]={day:d,curricu
 seed.mastery=Object.fromEntries(Array.from({length:7},(_,i)=>[i,{pct:100,at:ts,attempt:1}]));
 seed.pastOffline={version:1,results:{},drafts:{}};ck(fresh.validState(seed),'valid day2 fixture');
 let e=boot(seed);ck(e.api.state().done.length===2&&!e.api.status().blocked,'preserve completion');e.api.open('pastDay',1);ck(e.tab()==='past'&&e.pastDay()===1,'open exact practice');ck(e.api.state().done.length===2,'no reset in practice');e.api.open('assistant');ck(e.tab()==='past'&&e.pastDay()===1,'pending past practice');
-const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/teacher-deep-a-v512.js','cert/teacher-deep-b-v512.js','cert/teacher-deep-c-v512.js','cert/written-v57.js','cert/teacher-practical-v58.js','cert/teacher-safety-v58.js','cert/teacher-fire-v58.js','cert/textbook-view-v58.js','cert/practice-bank-v59.js','cert/practice-calc-v59.js','cert/practice-engine-v59.js'])new Function('window',read(p))(w);
+const w={addEventListener(){}};for(const p of ['cert/electric-catalog.js','cert/roadmap.js','cert/courses.js','cert/knowledge-v54.js','cert/adaptive-v55.js','cert/teacher-v56-a.js','cert/teacher-v56-b.js','cert/teacher-v56-c.js','cert/teacher-v56-d.js','cert/teacher-deep-a-v512.js','cert/teacher-deep-b-v512.js','cert/teacher-deep-c-v512.js','cert/teacher-inquiry-a-v513.js','cert/teacher-inquiry-b-v513.js','cert/written-v57.js','cert/teacher-practical-v58.js','cert/teacher-safety-v58.js','cert/teacher-fire-v58.js','cert/textbook-view-v58.js','cert/practice-bank-v59.js','cert/practice-calc-v59.js','cert/practice-engine-v59.js'])new Function('window',read(p))(w);
 const source=read('cert/app.js');new Function(source);new Function(read('cert/service-worker.js'));
 const cut=source.indexOf("$('theme').addEventListener('click',setTheme);");ck(cut>0,'test hook');
 const ls=storage(),api=new Function('window','localStorage','document','location','navigator','Date',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {assistantAction,assistantEvidence,assistantTrend,todayPage,scheduledUnits,goalPriority,recordsPage,actualStudyBands,getState:()=>state,elecSummary,electricWeaknesses,internalExamEvidence,administrativeTasks,availableOn,studyBands,icsText,target,stateValid,knowledgeRows,knowledgeDiagnosis,knowledgeRecommendation,knowledgePage,knowledgeReferencePage,electricReviewTasks,unifiedReviews,adaptiveLearningPanel,finishUnit,textbookUnits,currentTextbookUnit,textbookPanel,focus:cid=>{knowledgeFocus=cid;knowledgeQuery=String()},query:q=>{knowledgeQuery=q;knowledgeFocus=null},courseRef:id=>{knowledgeCourseRef=id}};')(w,ls,{getElementById:()=>null},{},{},FixedDate);
@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.12')&&read('cert/service-worker.js').includes('cert-studio-v512'),'release cache');
+ck(read('cert/index.html').includes('v5.13')&&read('cert/service-worker.js').includes('cert-studio-v513'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -530,4 +530,39 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(api.textbookUnits().find(u=>u.id===0).summary.includes('전기를 처음 배울 때')&&api.textbookUnits().find(u=>u.id===9).summary.includes('전기장에 에너지를 저장한다는 말'),'parent textbook search includes deep chapters');
  for(const p of ['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'])ck(['a','b','c'].every(x=>read(p).includes('/cert/teacher-deep-'+x+'-v512.js')),'offline/release asset '+p);
  console.log('PASS '+count+' assertions; expanded '+chars+' chars, '+sections+' sections, '+terms+' glossary entries, '+checks+' understanding checks');
+}
+
+// v5.13: deeper teaching and independent transfer exercises; no grade or progress mutation.
+{
+ const r=boot(seed),iq=r.inquiryData;
+ ck(Object.keys(iq).length===16&&Array.from({length:16},(_,id)=>id).every(id=>!!iq[id]),'16 complete circuit inquiry chapters');
+ let chars=0,sections=0,terms=0,questions=0;
+ for(let id=0;id<16;id++){
+  const d=iq[id],u=r.courseAt(id);
+  ck(d.title&&d.sections.length>=6&&d.terms.length>=4&&d.thoughts.length>=4,'substantial inquiry chapter '+id);
+  ck(d.sections.every(([h,p])=>h&&p.length>=2&&p.every(s=>s.length>55)),'original explanatory paragraphs '+id);
+  ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning answer and rubric '+id);
+  const h=r.unitCore(u,{openWords:true});
+  ck(h.includes('원리 탐구 · 지식에서 추론까지')&&h.includes('사고력 훈련')&&h.includes('스스로 검토할 기준')&&h.includes('이제 공식으로 정리'),'guided/reference inquiry rendering '+id);
+  ck(r.unitCore(u,{openWords:false}).includes('<summary>원리 탐구 · 공식 유도와 사고력 훈련</summary>'),'compact quiz help retains inquiry behind disclosure '+id);
+  chars+=d.sections.reduce((n,[h,p])=>n+h.length+p.join('').length,0);sections+=d.sections.length;terms+=d.terms.length;questions+=d.thoughts.length;
+ }
+ ck(chars>=48000&&sections>=100&&terms>=110&&questions>=70,'substantial new material');
+ ck(!r.unitCore(r.courseAt(16),{openWords:true}).includes('원리 탐구 · 지식에서 추론까지'),'unexpanded later unit retains existing course');
+ const raw=JSON.stringify(r.api.state()),saved=r.ls.getItem('electric30-v1');
+ r.api.open('reference',0);
+ ck(r.nodes.get('app').innerHTML.includes('드리프트 속도')&&r.nodes.get('app').innerHTML.includes('전자의 속도와 전기 신호의 속도'),'foundational reading available');
+ r.closeReference();r.api.open('reference',9);
+ const h=r.nodes.get('app').innerHTML;ck(h.includes('스프링의 에너지와 비교하기')&&h.includes('주파수가 코일과 축전기 전류에 미치는 영향')&&h.includes('모범 풀이'),'RLC reasoning and simulator visible');
+ ck(r.glossaryRows('드리프트').includes('표류속도'),'new glossary term indexed');
+ ck(Math.abs(r.inquiryModel(4,0).marker-.5)<1e-9&&Math.abs(r.inquiryModel(4,4).marker-1/3)<1e-9&&r.inquiryModel(4,8).marker===0,'divider model open, loaded and short limit');
+ ck(Math.abs(r.inquiryModel(7,90).cy-21)<1e-9&&Math.abs(r.inquiryModel(7,180).cx-103)<1e-9,'unit-circle quadrants');
+ let f50=r.inquiryModel(9,50),f100=r.inquiryModel(9,100);
+ ck(Math.abs(f50.il/f100.il-2)<1e-9&&Math.abs(f100.ic/f50.ic-2)<1e-9,'frequency changes L/C oppositely');
+ let rc=r.inquiryModel(12,1);ck(Math.abs(rc.v-10*(1-Math.exp(-1)))<1e-9&&Math.abs(rc.v+rc.ma-10)<1e-9,'RC state and current');
+ r.inquiryChange(9,100);ck(r.nodes.get('inq-result-9').textContent.includes('0.159 A')&&r.nodes.get('inq-result-9').textContent.includes('0.628 A'),'interactive readout updated');
+ r.closeReference();ck(JSON.stringify(r.api.state())===raw&&r.ls.getItem('electric30-v1')===saved,'read-only inquiry and simulation preserve storage');
+ ck(api.textbookUnits().find(u=>u.id===0).summary.includes('전자의 속도와 전기 신호의 속도')&&api.textbookUnits().find(u=>u.id===9).summary.includes('스프링의 에너지와 비교하기'),'parent search indexes inquiry');
+ for(const p of ['cert/index.html','elec/index.html','cert/service-worker.js','elec/service-worker.js'])ck(['a','b'].every(x=>read(p).includes('/cert/teacher-inquiry-'+x+'-v513.js')),'inquiry offline asset '+p);
+ console.log('PASS '+count+' assertions; inquiry '+chars+' chars, '+sections+' sections, '+terms+' term explanations, '+questions+' transfer questions');
 }

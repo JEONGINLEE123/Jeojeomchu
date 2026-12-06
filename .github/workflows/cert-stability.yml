@@ -1,7 +1,7 @@
 name: Certificate stability checks
 on:
   push:
-    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','cert/v5.12-deep-textbook','main']
+    branches: ['cert/v5.8-stability','cert/v5.9-practice','cert/v5.10-navigation','cert/v5.11-compact-quiz','cert/v5.12-deep-textbook','cert/v5.13-inquiry-textbook','main']
   pull_request:
     paths:
       - 'cert/**'
@@ -40,7 +40,7 @@ jobs:
         run: node --test cert/sync-regression.test.cjs
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,3 +73,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v511" a727dbe29fed96cbdad5995f718eb239c82ff57a
       - name: Upgrade from deployed v5.11
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v511" CERT_OLD_LABEL=v5.11 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.12 release
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v512" c1cf8fa27426a3d03ecdf9ce81255dbf026bd4aa
+      - name: Upgrade from deployed v5.12
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v512" CERT_OLD_LABEL=v5.12 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs

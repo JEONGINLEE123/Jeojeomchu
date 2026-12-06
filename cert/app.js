@@ -4,6 +4,7 @@ const PRACTICAL_VIEW=window.CERT_PRACTICAL_VIEW||null;
 const P59=window.CERT_PRACTICE_V59||null;
 const TEACHER=Object.assign({},window.CERT_TEACHER_A||{},window.CERT_TEACHER_B||{},window.CERT_TEACHER_C||{},window.CERT_TEACHER_D||{});
 const DEEP=Object.assign({},window.CERT_DEEP_A||{},window.CERT_DEEP_B||{},window.CERT_DEEP_C||{});
+const INQUIRY=Object.assign({},window.CERT_INQUIRY_A||{},window.CERT_INQUIRY_B||{});
 const CERT_KEY='cert-studio-v1',ELEC_KEY='electric30-v1',RESTORE_KEY='cert-studio-v1-restore-journal',DAY_MS=86400000,OFFSETS=[1,3,7,14,21,30],$=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -285,7 +286,7 @@ function knowledgeReferencePage(){
 
 /* Detailed electrical textbook is independent of progress. */
 function textbookUnits(){
- return EC.units.map(u=>{let t=TEACHER[u.id],d=DEEP[u.id];return {...u,terms:d?[...d.terms,...u.terms]:u.terms,summary:[u.summary,...(d?[...d.sections.flatMap(([h,p])=>[h,...p]),...d.checks.flat()]:[]),...(t?[t.title,...t.sections.flatMap(s=>[s.title,...s.paragraphs]),t.warning,...t.checks.flatMap(c=>[c.q,c.a])]:[])].filter(Boolean).join(' ')}})
+ return EC.units.map(u=>{let t=TEACHER[u.id],d=DEEP[u.id],i=INQUIRY[u.id];return {...u,terms:[...(i?.terms||[]),...(d?.terms||[]),...u.terms],summary:[u.summary,...(i?[i.title,...i.sections.flatMap(([h,p])=>[h,...p]),...i.thoughts.flat()]:[]),...(d?[...d.sections.flatMap(([h,p])=>[h,...p]),...d.checks.flat()]:[]),...(t?[t.title,...t.sections.flatMap(s=>[s.title,...s.paragraphs]),t.warning,...t.checks.flatMap(c=>[c.q,c.a])]:[])].filter(Boolean).join(' ')}})
 }
 function currentTextbookUnit(x=readElec()){
  if(!x)return null;
@@ -298,7 +299,7 @@ function currentTextbookUnit(x=readElec()){
 function textbookPanel(x=readElec()){
  let count=Object.keys(TEACHER).length;if(!count)return '';
  let cid=currentTextbookUnit(x),u=ELECTRIC_UNITS.get(cid);
- return '<section class="panel"><div class="section-head"><h3>기초부터 배우는 상세 교재</h3>'+badge(count+'단원')+'</div><p>원자와 전하에서 출발하여 용어의 뜻, 물리적 원인·결과, 공식 유도, 그림과 이해 확인 문제를 읽을 수 있습니다. 다시 읽어도 기존 완료 기록은 유지됩니다.</p>'+(u?btn('현재 학습 관련 개념 · '+u.title,"openElectric('reference',"+cid+")",'secondary wide'):'')+btn('전기 필기 전체 교재 다시 보기',"openElectric('reference')",'wide')+'</section>';
+ return '<section class="panel"><div class="section-head"><h3>기초부터 배우는 상세 교재</h3>'+badge(count+'단원')+'</div><p>원자와 전하에서 출발하여 원리·공식 유도·반례·사고력 문제를 공부합니다. 현재 회로이론 16단원에 원리 탐구 교재가 추가되었습니다. 다시 읽어도 기존 완료 기록은 유지됩니다.</p>'+(u?btn('현재 학습 관련 개념 · '+u.title,"openElectric('reference',"+cid+")",'secondary wide'):'')+btn('전기 필기 전체 교재 다시 보기',"openElectric('reference')",'wide')+'</section>';
 }
 
 /* v5.5 — explain how observed evidence changes the next action. */
@@ -520,7 +521,7 @@ function assistantPlan(prio,date,evidence){
  out+='<p class="footnote">기초 숙달·기억 복습·실전 준비는 별개입니다. 합격 가능성을 임의의 확률로 표시하지 않습니다.</p></section>';
  return out;
 }
-/* v5.12: read-only, qualification-first navigation. No new stored fields. */
+/* v5.13: read-only, qualification-first navigation. No new stored fields. */
 const dashIcons={
  elec:'<path d="M13 2 4 14h7l-1 8 10-12h-7l1-8Z"/>',
  safety:'<path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 3 3 5-6"/>',
@@ -1011,7 +1012,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v512-20261206';
+  f.src='/cert/electric.html?release=v513-20261206';
  });
  return electricLoading
 }
