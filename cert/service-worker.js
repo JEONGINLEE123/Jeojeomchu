@@ -1,7 +1,7 @@
 // v5.8: release-pinned, validated precache. No forced takeover of an active lesson.
 const CACHE='cert-studio-v58-20261206';
 const RELEASE='v58-20261206', PREFIX='cert-studio-', PREVIOUS='cert-studio-v57-20261206';
-const ASSETS=["/cert/","/cert/index.html","/cert/style.css","/cert/roadmap.js","/cert/courses.js","/cert/electric-catalog.js","/cert/electric.html","/cert/math.js","/cert/app.js","/cert/written-v57.js","/cert/knowledge-v54.js","/cert/adaptive-v55.js","/cert/teacher-v56-a.js","/cert/teacher-v56-b.js","/cert/teacher-v56-c.js","/cert/teacher-v56-d.js","/cert/manifest.json","/cert/icon.svg"];
+const ASSETS=["/cert/","/cert/index.html","/cert/style.css","/cert/roadmap.js","/cert/courses.js","/cert/electric-catalog.js","/cert/electric.html","/cert/math.js","/cert/app.js","/cert/written-v57.js","/cert/teacher-practical-v58.js","/cert/teacher-safety-v58.js","/cert/teacher-fire-v58.js","/cert/textbook-view-v58.js","/cert/knowledge-v54.js","/cert/adaptive-v55.js","/cert/teacher-v56-a.js","/cert/teacher-v56-b.js","/cert/teacher-v56-c.js","/cert/teacher-v56-d.js","/cert/manifest.json","/cert/icon.svg"];
 const HTML_MARKER='<meta name="study-release" content="'+RELEASE+'">';
 function expectedType(p){return p.endsWith('.js')?/^(?:application|text)\/(?:javascript|ecmascript)(?:;|$)/i:p.endsWith('.css')?/^text\/css(?:;|$)/i:p.endsWith('.json')?/^application\/(?:manifest\+json|json)(?:;|$)/i:p.endsWith('.svg')?/^image\/svg\+xml(?:;|$)/i:/^text\/html(?:;|$)/i}
 async function valid(p,r){if(!r||!r.ok||r.headers.get('X-Study-Release')!==RELEASE||!expectedType(p).test(r.headers.get('content-type')||''))return false;
