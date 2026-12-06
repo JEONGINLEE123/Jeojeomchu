@@ -1,5 +1,6 @@
 'use strict';
 const RD=window.CERT_ROADMAP,CS=window.CERT_COURSES,EC=window.CERT_ELECTRIC,KNOW=window.CERT_KNOWLEDGE||null,AD=window.CERT_ADAPTIVE||null;
+const TEACHER=Object.assign({},window.CERT_TEACHER_A||{},window.CERT_TEACHER_B||{},window.CERT_TEACHER_C||{},window.CERT_TEACHER_D||{});
 const CERT_KEY='cert-studio-v1',ELEC_KEY='electric30-v1',DAY_MS=86400000,OFFSETS=[1,3,7,14,21,30],$=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -258,7 +259,7 @@ function knowledgePage(){
  let x=readElec(),rows=knowledgeRows(x),r=rows.find(z=>z.id===knowledgeFocus),u=ELECTRIC_UNITS.get(knowledgeFocus),totalOther=CS.reduce((n,c)=>n+c.units.length,0);
  let out='<div class="eyebrow">KNOWLEDGE MAP · OFFLINE</div><h1>지식 지도와 검색</h1><p class="muted">전기 51단원 · 추가 과정 '+totalOther+'단원. 학습 관계와 실제 답안 증거를 구분합니다.</p><section class="panel"><form onsubmit="knowledgeSearchSubmit(event)"><label class="label" for="knowledgeQuery">개념·공식·용어 찾기</label><div class="row"><input id="knowledgeQuery" type="search" maxlength="120" placeholder="예: 옴의 법칙, 임피던스, 역률" value="'+esc(knowledgeQuery)+'"><button class="btn primary">검색</button></div></form>'+(knowledgeQuery?btn('전체 지도 보기','openKnowledgeMap()','mini'):'')+'</section>';
  if(knowledgeQuery){
-  const results=KNOW.search(EC.units,CS,knowledgeQuery);
+  const results=KNOW.search(textbookUnits(),CS,knowledgeQuery);
   return out+'<section class="panel"><h3>검색 결과 · '+results.length+'개'+(results.length===40?' (최대 40개)':'')+'</h3>'+(results.length?results.map(z=>'<div class="list-row"><div class="grow"><b>'+esc(z.title)+'</b><small class="source-sub">'+esc(z.course)+'</small><p class="knowledge-excerpt">'+esc(z.excerpt.slice(0,160))+(z.excerpt.length>160?'…':'')+'</p></div>'+btn('열기',z.kind==='electric'?'knowledgeNode('+z.id+')':"knowledgeCourseOpen('"+z.id+"')",'mini')+'</div>').join(''):'<p class="muted">찾는 용어가 현재 교재에 없거나 표현이 다를 수 있습니다. 다른 단어나 공식으로 검색하세요.</p>')+'</section>';
  }
  if(r&&u){
@@ -273,6 +274,24 @@ function knowledgePage(){
 function knowledgeReferencePage(){
  let u=unitById.get(knowledgeCourseRef),c=u&&courseById.get(u.course);if(!u)return knowledgePage();
  return '<div class="eyebrow">READ-ONLY REFERENCE</div><h1>'+esc(u.title)+'</h1><p class="muted">'+esc(c.title)+' · 참고로 읽어도 진도·숙달 기록은 바뀌지 않습니다.</p><section class="panel"><h3>기본 용어</h3><p>'+mathText(u.terms||'')+'</p><h3 class="section">원리 이해</h3><p>'+mathText(u.concept||'')+'</p><h3 class="section">풀이 예제</h3><div class="example">'+mathText(u.example||'')+'</div>'+((u.shared||[]).length?'<h3 class="section">관련 전기 필기 개념</h3>'+u.shared.map(id=>btn(ELECTRIC_UNITS.get(id)?.title||'전기 개념','openKnowledgeMap('+id+')','wide')).join(''):'')+'</section>'+btn('지식 지도와 검색으로 돌아가기','openKnowledgeMap()','wide');
+}
+
+/* Detailed electrical textbook is independent of progress. */
+function textbookUnits(){
+ return EC.units.map(u=>{let t=TEACHER[u.id];return t?{...u,summary:[u.summary,t.title,...t.sections.flatMap(s=>[s.title,...s.paragraphs]),t.warning,...t.checks.flatMap(c=>[c.q,c.a])].filter(Boolean).join(' ')}:u})
+}
+function currentTextbookUnit(x=readElec()){
+ if(!x)return null;
+ let cid=x.session?.memoryTask?.cid??x.session?.guide?.cid??x.session?.coachUnit??x.skillLab?.active?.cid??x.guides?.[x.day]?.steps?.[x.guides?.[x.day]?.index]?.cid;
+ if(Number.isInteger(cid)&&ELECTRIC_UNITS.has(cid))return cid;
+ let day=x.day;
+ if(x.done?.includes(day))day=Array.from({length:30},(_,i)=>i+1).find(d=>!x.done.includes(d))||day;
+ return EC.units.find(u=>u.day===day)?.id??null
+}
+function textbookPanel(x=readElec()){
+ let count=Object.keys(TEACHER).length;if(!count)return '';
+ let cid=currentTextbookUnit(x),u=ELECTRIC_UNITS.get(cid);
+ return '<section class="panel"><div class="section-head"><h3>기초부터 배우는 상세 교재</h3>'+badge(count+'단원')+'</div><p>정의·용어·원리·공식 유도·예제를 읽고 스스로 이해를 확인할 수 있습니다. 다시 읽어도 기존 완료 기록은 유지됩니다.</p>'+(u?btn('현재 학습 관련 개념 · '+u.title,"openElectric('reference',"+cid+")",'secondary wide'):'')+btn('전기 필기 전체 교재 다시 보기',"openElectric('reference')",'wide')+'</section>';
 }
 
 /* v5.5 — explain how observed evidence changes the next action. */
@@ -493,7 +512,7 @@ function todayPage(){
  let out='<section class="hero assistant-hero"><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습 브리핑</h1><p>'+esc(date)+' · '+esc(brief)+'</p><div class="assistant-next"><div class="eyebrow">지금 할 일</div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':'지금 공부 시작하기','launchAssistant()','primary wide')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일로 반영되어 있습니다. 원할 때만 공부하세요.</p>':'')+'</div><div class="grid3 section">'+metric('오늘 답안',ev.answers+'개')+metric('기출 채점',ev.past+'개')+metric('지금 복습',reviews.length+'개')+'</div><p class="muted">실제 학습 활동을 자동 집계합니다. 공부시간을 따로 입력하지 않아도 됩니다.</p></section>';
  if(x&&e)out+='<section class="panel"><div class="row spread"><h3>전기 학습 진행</h3><small>'+e.done+'/30일차 완료</small></div>'+bar(pct(e.mastered,EC.units.length))+'<small>'+e.mastered+'/'+EC.units.length+'단원 숙달 · 보완 필요 '+e.unresolved+'유형</small>'+(e.unresolved?'<p class="muted">보완 수업과 독립 재확인을 통해 해결할 때까지 남겨 둡니다.</p>':'')+'</section>';
  if(reviews.length)out+='<details class="panel"><summary>복습 대기 '+reviews.length+'개 · 자동 배치</summary>'+unifiedReviewRows(reviews.slice(0,6))+btn('전체 기억 관리',"openView('records')",'wide')+'</details>';
- out+=adminPanel(date)+weaknessPanel(x)+knowledgeSummary(x)+adaptiveLearningPanel(x)+internalEvidencePanel()+assistantPlan(prio,date,ev);
+ out+=textbookPanel(x)+adminPanel(date)+weaknessPanel(x)+knowledgeSummary(x)+adaptiveLearningPanel(x)+internalEvidencePanel()+assistantPlan(prio,date,ev);
  const upcoming=nextEvents(date).slice(0,3);out+='<section class="panel"><div class="section-head"><h3>다가오는 시험 일정</h3>'+btn('달력','openCal(nowDay())','mini')+'</div>'+eventRows(upcoming)+'</section>';
  const warn=conflicts();if(warn.length)out+='<section class="panel"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>';
  out+='<details class="panel"><summary>일정 조정</summary><p class="muted">공부할 수 없는 날만 알려주세요. 나머지는 자동으로 계산하며 쉬는 날에도 원하면 공부할 수 있습니다.</p>'+btn(availableOn(date)?'오늘은 공부하기 어려워요':'오늘 학습 가능으로 변경',"toggleUnavailable('"+date+"')",'wide')+btn('다른 날짜 조정','openCal(nowDay())','wide')+'</details>';out+='<details class="panel"><summary>다른 취득 목표와 중단 수업</summary>'+RD.goals.slice(0,3).map(goalCard).join('')+Object.keys(state.pausedSessions||{}).map(id=>'<div class="list-row"><div class="grow">'+esc(unitById.get(id)?.title||id)+'</div>'+btn('이어하기',"startUnit('"+id+"')",'mini')+'</div>').join('')+btn('전체 로드맵',"openView('roadmap')",'wide')+'</details>';
@@ -570,7 +589,7 @@ function transferPanel(){
  (items.length?items.slice(0,10).map(({u,c,e})=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(c.title)+'</small><small class="source-sub">연결된 숙달: '+esc(e.sources.slice(0,2).map(x=>x.label).join(' / '))+'</small></div>'+btn('확인',"startUnit('"+u.id+"')",'mini secondary')+'</div>').join(''):'<p class="muted">전기·다른 과정의 숙달 기록이 쌓이면 관련 단원이 여기에 표시됩니다.</p>')+'</section>'
 }
 function courseCards(){return CS.map(c=>{let p=courseProgress(c);return '<section class="panel"><div class="eyebrow">CORE STUDY PACK · 기초 과정</div><h3>'+esc(c.title)+'</h3><p class="muted">'+esc(c.desc)+'</p>'+bar(pct(p.done,p.total))+'<small>숙달 '+p.done+'/'+p.total+' · 시작 '+p.attempted+'개</small>'+btn('수업 목록 보기',"openCourse('"+c.id+"')",'primary wide')+'</section>'}).join('')}
-function studyPage(){return '<div class="eyebrow">LEARNING LIBRARY</div><h1>자격증 학습</h1><p class="muted">한곳에서 전기 필기·실기·산업안전·소방전기를 학습하고 진도와 기억을 함께 관리합니다.</p>'+integratedElecCard()+knowledgeSummary()+transferPanel()+courseCards()+'<section class="section">'+sectionHead('장기 목표')+'<div class="goal-grid">'+goals().filter(g=>!['elec','safety','fire'].includes(g.id)).map(goalCard).join('')+'</div>'+btn('자격증 목표 추가','addGoalPage()','wide')+'</section>'}
+function studyPage(){return '<div class="eyebrow">LEARNING LIBRARY</div><h1>자격증 학습</h1><p class="muted">한곳에서 전기 필기·실기·산업안전·소방전기를 학습하고 진도와 기억을 함께 관리합니다.</p>'+integratedElecCard()+textbookPanel()+knowledgeSummary()+transferPanel()+courseCards()+'<section class="section">'+sectionHead('장기 목표')+'<div class="goal-grid">'+goals().filter(g=>!['elec','safety','fire'].includes(g.id)).map(goalCard).join('')+'</div>'+btn('자격증 목표 추가','addGoalPage()','wide')+'</section>'}
 function goalPage(){
  let g=goal(activeGoal);if(!g)return studyPage();let t=target(g.id),id=g.id,r=t.year===2027&&t.round?RD.rounds.find(x=>x.r===t.round):null;
  let stateOpts=v=>Object.entries(examStatus).map(([k,l])=>'<option value="'+k+'" '+(k===v?'selected':'')+'>'+l+'</option>').join('');
