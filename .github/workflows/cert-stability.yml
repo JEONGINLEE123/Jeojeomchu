@@ -1,0 +1,34 @@
+name: Certificate stability checks
+on:
+  push:
+    branches: ['cert/v5.8-stability']
+  pull_request:
+    paths:
+      - 'cert/**'
+      - 'elec/**'
+      - '.cert-sync.js'
+      - 'server.js'
+      - '.github/workflows/cert-stability.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax checks
+        run: |
+          node --check cert/app.js
+          node --check cert/service-worker.js
+          node --check elec/service-worker.js
+          node --check .cert-sync.js
+          node --check server.js
+      - name: Existing regression suite
+        run: node cert/assistant.test.cjs
+      - name: Independent fault-injection suite
+        if: always()
+        run: node --test cert/independent-regression.test.cjs
