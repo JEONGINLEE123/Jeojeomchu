@@ -9,7 +9,7 @@ const units={
  'kW':{W:.001,kW:1,MW:1000},'kVA':{VA:.001,kVA:1,MVA:1000},'VA':{VA:1,kVA:1000,MVA:1000000},
  '%':{'%':1},'mm²':{mm2:1,cm2:100,m2:1000000},'개':{'개':1,'대':1,'등':1},
  'lm':{lm:1,klm:1000},'kWh':{Wh:.001,kWh:1,MWh:1000},'Wh':{Wh:1,kWh:1000,mWh:.001},
- 'Ah':{Ah:1,mAh:.001,kAh:1000,'A·h':1,'A*h':1},'h':{h:1,'시간':1,min:1/60,'분':1,s:1/3600,'초':1},
+ 'Ah':{Ah:1,mAh:.001,kAh:1000,'A·h':1,'A*h':1},'h':{h:1,'시간':1,min:1/60,'분':1/60,s:1/3600,'초':1},
  '':{'':1},'prob':{'':1,'%':.01}
 };
 const field=(key,label,value,unit,explain,tol=.0050001)=>({key,label,value,unit,explain,tol});
