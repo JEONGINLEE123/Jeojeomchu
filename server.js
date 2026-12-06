@@ -215,6 +215,15 @@ app.get('/api/local', async (req, res) => {
   }
 });
 
+// Study release boundary: no old worker may fetch assets from a different release.
+const STUDY_RELEASE='v58-20261206';
+app.use(['/cert','/elec'],(req,res,next)=>{
+ if(req.path.startsWith('/api/'))return next();
+ if(req.query.release!==undefined&&req.query.release!==STUDY_RELEASE)return res.status(409).type('text/plain').send('Study release unavailable');
+ res.setHeader('X-Study-Release',STUDY_RELEASE);
+ res.setHeader('Cache-Control','no-cache');
+ next();
+});
 // A single canonical electric lesson engine is also mounted inside /cert/.
 // The embedded document retains the legacy electric30-v1 storage and sync route.
 app.get('/cert/electric.html', (_req,res) => {
@@ -233,6 +242,9 @@ app.use(express.static(__dirname, {
     }
   },
 }));
+
+// Missing study resources must never be returned as successful restaurant HTML.
+app.use(['/cert','/elec'],(_req,res)=>res.status(404).type('text/plain').send('Study resource not found'));
 
 // SPA fallback
 app.get('*', (_req, res) => {
