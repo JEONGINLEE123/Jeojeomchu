@@ -922,7 +922,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v58-20261206';
+  f.src='/cert/electric.html?release=v59-20261206';
  });
  return electricLoading
 }
@@ -980,7 +980,7 @@ function practiceHubPage(){
  if(hints.length)out+='<section class="panel"><h3>답안 근거 기반 보완 후보</h3><p class="muted">선택지·단위·수치와 직접 분류한 오류를 근거로 합니다. 실제 사고 원인을 확정하지 않습니다.</p>'+hints.slice(0,6).map(h=>'<div class="list-row"><div class="grow"><b>'+esc(h.title)+'</b><small class="source-sub">'+esc(h.signals[0].category)+'</small></div>'+btn('보완',"openPracticeRepair('"+h.uid+"')",'mini')+'</div>').join('')+'</section>';
  if(practiceCourse)out+=btn('전체 종목 보기','openPracticeHub()','wide');
  else out+='<section class="panel"><h3>전기산업기사 필기</h3><p>기존 전기 전용 문제은행 '+EC.bankCount+'문항 · 기출 유형 '+EC.pastCount+'문항 · 36개 개념의 수치 변형. 원래 엔진과 진도 그대로 이용합니다.</p>'+btn('기존 필기 학습·문제은행',"openElectric('assistant')",'wide')+btn('기존 100문항·150분 자체 모의시험',"openElectric('mock')",'secondary wide')+btn('수치 변형·취약 개념',"openKnowledgeMap()",'wide')+'</section>';
- const scope={'elec-practical':'Q-Net 출제기준 게시: 2027~2029년 · 실기 필답형.','safety-core':'Q-Net 출제기준 게시: 2027~2029년 · 실기 복합형(필답형+작업형). 이 앱은 영상 대신 텍스트 상황을 연습합니다.','fire-core':'Q-Net 출제기준 게시: 2026~2027년 · 실기 필답형.'};
+ const scope={'elec-practical':'Q-Net 출제기준 게시: 2027~2029년 · 전기설비설계 및 관리, 실기 필답형 2시간.','safety-core':'Q-Net 출제기준 게시: 2027~2029년 · 안전보건교육, 위험성 평가·인간공학, 기계 안전, 전기·화학설비 안전, 건설 안전. 실기는 필답형+작업형이며 앱은 영상 대신 텍스트 상황을 연습합니다.','fire-core':'Q-Net 출제기준 게시: 2026~2027년 · 소방원론, 소방전기일반, 소방관계법규, 소방전기시설 구조·원리. 실기 필답형 2시간 30분.'};
  for(let c of list)for(let stage of ['필기','실기']){
   let us=c.units.filter(u=>u.stage===stage);if(!us.length)continue;
   let available=us.filter(u=>!avoid.includes(u.id)),calc=available.filter(u=>P59.numericUnits.includes(u.id)),call=mode=>"practiceStart('"+c.id+"','"+stage+"','"+mode+"',null)";
