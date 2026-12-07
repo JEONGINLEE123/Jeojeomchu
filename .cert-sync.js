@@ -29,7 +29,7 @@ router.use((req,res,next)=>{
 router.use(express.json({limit:'3mb',strict:true}));
 function read(file){try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch(e){if(e.code==='ENOENT')return null;throw e}}
 const b64=/^[A-Za-z0-9+/]+={0,2}$/;
-function valid(b){return b&&Number.isInteger(b.revision)&&b.revision>=0&&b.revision<Number.MAX_SAFE_INTEGER-1&&typeof b.iv==='string'&&b64.test(b.iv)&&Buffer.from(b.iv,'base64').length===12&&typeof b.body==='string'&&b.body.length<=MAX_BODY&&b64.test(b.body)&&Buffer.from(b.body,'base64').length>=16&&Object.keys(b).every(k=>['revision','iv','body'].includes(k))}
+function valid(b){return b&&Number.isInteger(b.revision)&&b.revision>=0&&b.revision<Number.MAX_SAFE_INTEGER-1&&typeof b.iv==='string'&&b64.test(b.iv)&&Buffer.from(b.iv,'base64').length===12&&typeof b.body==='string'&&b.body.length<=MAX_BODY&&b64.test(b.body)&&Buffer.from(b.body,'base64').length>=16&&(b.formatVersion===undefined||b.formatVersion===3)&&Object.keys(b).every(k=>['revision','iv','body','formatVersion'].includes(k))}
 router.get('/',(req,res)=>{
  try{const record=read(req.certFile);if(!record)return res.status(404).json({error:'not found'});res.json(record)}catch{return res.status(503).json({error:'storage unavailable'})}
 });
@@ -39,7 +39,9 @@ router.put('/',(req,res)=>{
  try{
    const cur=read(req.certFile),rev=cur?.revision||0;
    if(req.body.revision!==rev)return res.status(409).json({revision:rev});
-   const data=JSON.stringify({revision:rev+1,iv:req.body.iv,body:req.body.body});
+   if(cur?.formatVersion===3&&req.body.formatVersion!==3)return res.status(409).json({revision:rev,error:'backup format upgrade required'});
+   const version=req.body.formatVersion===3?{formatVersion:3}:{};
+   const data=JSON.stringify({revision:rev+1,iv:req.body.iv,body:req.body.body,...version});
    const files=fs.readdirSync(DIR).filter(f=>/^[a-f0-9]{64}\.json$/.test(f));
    if(!cur&&files.length>=MAX_PROFILES)return res.status(507).json({error:'profile quota'});
    const total=files.reduce((sum,f)=>sum+(path.join(DIR,f)===req.certFile?0:fs.statSync(path.join(DIR,f)).size),0);
@@ -47,7 +49,7 @@ router.put('/',(req,res)=>{
    temp=req.certFile+'.'+crypto.randomBytes(8).toString('hex')+'.tmp';
    fs.writeFileSync(temp,data,{mode:0o600,flag:'wx'});
    fs.renameSync(temp,req.certFile);temp=null;
-   res.json({revision:rev+1});
+   res.json({revision:rev+1,...version});
  }catch(e){if(temp)try{fs.unlinkSync(temp)}catch{}return res.status(503).json({error:'storage unavailable'})}
 });
 router.delete('/',(req,res)=>{try{fs.unlinkSync(req.certFile)}catch(e){if(e.code!=='ENOENT')return res.status(503).json({error:'storage unavailable'})}res.json({deleted:true})});
