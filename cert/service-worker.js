@@ -1,6 +1,6 @@
 // v5.8: release-pinned, validated precache. No forced takeover of an active lesson.
-const CACHE='cert-studio-v523-20261207';
-const RELEASE='v523-20261207', PREFIX='cert-studio-', PREVIOUS='cert-studio-v522-20261207';
+const CACHE='cert-studio-v524-20261207';
+const RELEASE='v524-20261207', PREFIX='cert-studio-', PREVIOUS='cert-studio-v523-20261207';
 const ASSETS=["/cert/","/cert/index.html","/cert/style.css","/cert/roadmap.js","/cert/courses.js","/cert/electric-catalog.js","/cert/electric.html","/cert/math.js","/cert/app.js","/cert/written-v57.js","/cert/practice-bank-v59.js","/cert/practice-calc-v59.js","/cert/practice-engine-v59.js","/cert/teacher-practical-v58.js","/cert/teacher-safety-v58.js","/cert/teacher-fire-v58.js","/cert/textbook-view-v58.js","/cert/knowledge-v54.js","/cert/adaptive-v55.js","/cert/teacher-v56-a.js","/cert/teacher-v56-b.js","/cert/teacher-v56-c.js","/cert/teacher-v56-d.js","/cert/teacher-deep-a-v512.js","/cert/teacher-deep-b-v512.js","/cert/teacher-deep-c-v512.js","/cert/teacher-inquiry-a-v513.js","/cert/teacher-inquiry-b-v513.js","/cert/teacher-inquiry-c-v514.js","/cert/teacher-inquiry-d-v514.js","/cert/teacher-inquiry-e-v515.js","/cert/teacher-inquiry-f-v515.js","/cert/teacher-inquiry-g-v516.js","/cert/teacher-inquiry-h-v516.js","/cert/teacher-inquiry-i-v517.js","/cert/teacher-inquiry-j-v517.js","/cert/teacher-extra-v518.js","/cert/manifest.json","/cert/icon.svg"];
 const HTML_MARKER='<meta name="study-release" content="'+RELEASE+'">';
 function expectedType(p){return p.endsWith('.js')?/^(?:application|text)\/(?:javascript|ecmascript)(?:;|$)/i:p.endsWith('.css')?/^text\/css(?:;|$)/i:p.endsWith('.json')?/^application\/(?:manifest\+json|json)(?:;|$)/i:p.endsWith('.svg')?/^image\/svg\+xml(?:;|$)/i:/^text\/html(?:;|$)/i}
