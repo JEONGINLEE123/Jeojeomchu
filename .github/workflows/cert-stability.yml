@@ -22,14 +22,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Inspect production dependencies and proposed lock-only remediation
+      - name: Enforce production dependency security audit
         run: |
-          npm audit --omit=dev --json > /tmp/cert-audit-before.json || true
-          node -e 'const x=require("/tmp/cert-audit-before.json");if(!x.metadata)throw Error("Audit unavailable");console.log("CERT_AUDIT_BEFORE "+JSON.stringify({counts:x.metadata.vulnerabilities,packages:Object.entries(x.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,via:v.via.map(y=>typeof y==="string"?y:{title:y.title,url:y.url,range:y.range}),fixAvailable:v.fixAvailable}))}))'
-          cp package-lock.json /tmp/cert-lock-before.json
-          npm audit fix --package-lock-only --ignore-scripts --omit=dev --no-fund --json > /tmp/cert-audit-fix.json || true
-          npm audit --omit=dev --json > /tmp/cert-audit-after.json || true
-          node -e 'const a=require("/tmp/cert-lock-before.json"),b=require("./package-lock.json"),x=require("/tmp/cert-audit-after.json");if(!x.metadata)throw Error("Audit unavailable");console.log("CERT_AUDIT_AFTER "+JSON.stringify(x.metadata.vulnerabilities));console.log("CERT_LOCK_DELTA "+JSON.stringify({changed:Object.fromEntries(Object.entries(b.packages).filter(([k,v])=>JSON.stringify(a.packages[k])!==JSON.stringify(v))),removed:Object.keys(a.packages).filter(k=>!(k in b.packages))}))'
+          npm ci --ignore-scripts
+          npm audit --omit=dev --audit-level=moderate
   regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -191,3 +187,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v532" cb44c8e6d555949f6d4a754a92b4e13d8fd4605b
       - name: Upgrade from deployed v5.32
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v532" CERT_OLD_LABEL=v5.32 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.33
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v533" 7d481e60a8191054f99c67e4eadc958a30bafb63
+      - name: Upgrade from deployed v5.33
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v533" CERT_OLD_LABEL=v5.33 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
