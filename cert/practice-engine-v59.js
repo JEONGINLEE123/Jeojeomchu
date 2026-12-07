@@ -161,5 +161,473 @@ function recommend(v,course,stage,records,logs,now){
  if(list.length&&list.every(u=>records?.[u.id]?.mastered)&&!recent.some(s=>s.mode==='mock'&&now-s.completed<7*86400000))return {mode:'mock',uid:null,reason:'기초 단원을 마쳤으므로 시간제한 자체 종합시험으로 취약 영역을 확인합니다. 공식 합격판정과는 별개입니다.'};
  return null
 }
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+
+/* v5.24 conservative, read-only tutoring heuristics. Not a psychometric diagnosis.
+ * Edges are authored teaching relations, not verified causal dependencies. */
+const COACH_LINKS={
+ "ep01": [],
+ "ep02": [],
+ "ep03": [
+  [
+   "ep01",
+   "유효전력·피상전력과 역률"
+  ]
+ ],
+ "ep04": [
+  [
+   "ep01",
+   "3상 전압·전류·용량"
+  ]
+ ],
+ "ep05": [
+  [
+   "ep04",
+   "변압기 정격과 부하율"
+  ],
+  [
+   "ep01",
+   "유효전력과 효율"
+  ]
+ ],
+ "ep06": [
+  [
+   "ep04",
+   "권수비와 전압·전류 환산"
+  ]
+ ],
+ "ep07": [
+  [
+   "ep04",
+   "정격전류·변압기 임피던스"
+  ]
+ ],
+ "ep08": [
+  [
+   "ep07",
+   "고장전류와 차단용량"
+  ],
+  [
+   "ep06",
+   "계측 신호와 변성비"
+  ],
+  [
+   "ep02",
+   "전력·정보 경로"
+  ]
+ ],
+ "ep09": [
+  [
+   "ep01",
+   "정상 부하전류와 전력"
+  ]
+ ],
+ "ep10": [
+  [
+   "ep01",
+   "3상 전류와 역률"
+  ],
+  [
+   "ep09",
+   "선로 저항과 부하 조건"
+  ]
+ ],
+ "ep11": [
+  [
+   "ep01",
+   "유효·무효·피상전력"
+  ],
+  [
+   "ep10",
+   "전류와 선로 손실"
+  ]
+ ],
+ "ep12": [
+  [
+   "ep09",
+   "도체의 열적 부담"
+  ],
+  [
+   "ep07",
+   "고장전류의 의미"
+  ]
+ ],
+ "ep13": [],
+ "ep14": [],
+ "ep15": [
+  [
+   "ep01",
+   "입력·출력·효율"
+  ]
+ ],
+ "ep16": [
+  [
+   "ep03",
+   "최대수요와 평균부하"
+  ],
+  [
+   "ep05",
+   "시간에 따른 손실"
+  ]
+ ],
+ "sa01": [],
+ "sa02": [
+  [
+   "sa01",
+   "위험원·노출·재해의 인과 경로"
+  ]
+ ],
+ "sa03": [
+  [
+   "sa01",
+   "재해 사건과 관측 기록"
+  ]
+ ],
+ "sa04": [
+  [
+   "sa01",
+   "예방 활동과 효과 검증"
+  ]
+ ],
+ "sa05": [
+  [
+   "sa02",
+   "노출 및 통제계층"
+  ]
+ ],
+ "sa06": [
+  [
+   "sa02",
+   "방호층과 실패 조건"
+  ]
+ ],
+ "sa07": [
+  [
+   "sa05",
+   "신체 부담과 기계적 힘"
+  ],
+  [
+   "sa02",
+   "물리적 통제"
+  ]
+ ],
+ "sa08": [
+  [
+   "sa07",
+   "운동과 접촉 위험"
+  ],
+  [
+   "sa05",
+   "힘과 모멘트"
+  ]
+ ],
+ "sa09": [
+  [
+   "sa02",
+   "위험 경로와 보호층"
+  ]
+ ],
+ "sa10": [
+  [
+   "sa09",
+   "전기적 위험과 보호"
+  ]
+ ],
+ "sa11": [
+  [
+   "sa02",
+   "유해성과 노출의 구별"
+  ]
+ ],
+ "sa12": [
+  [
+   "sa11",
+   "물질 위험과 노출"
+  ],
+  [
+   "sa02",
+   "예방 기능"
+  ]
+ ],
+ "sa13": [
+  [
+   "sa11",
+   "공간·시간별 노출"
+  ],
+  [
+   "sa02",
+   "추가 위험 경로"
+  ]
+ ],
+ "sa14": [
+  [
+   "sa08",
+   "하중·안정성·동선"
+  ],
+  [
+   "sa07",
+   "운동·에너지와 방호"
+  ]
+ ],
+ "sa15": [
+  [
+   "sa11",
+   "노출량과 시간 가중"
+  ],
+  [
+   "sa05",
+   "작업자 부담"
+  ]
+ ],
+ "sa16": [],
+ "sa17": [
+  [
+   "sa01",
+   "관찰·원인·재해의 구별"
+  ],
+  [
+   "sa02",
+   "통제의 작용 지점"
+  ]
+ ],
+ "sa18": [
+  [
+   "sa07",
+   "기계적 위험점과 에너지"
+  ],
+  [
+   "sa17",
+   "관찰·위험·대책의 답안 구성"
+  ]
+ ],
+ "sa19": [
+  [
+   "sa09",
+   "감전 및 전기 경로"
+  ],
+  [
+   "sa11",
+   "화학물질 노출"
+  ],
+  [
+   "sa13",
+   "밀폐공간과 추가 노출"
+  ],
+  [
+   "sa17",
+   "관찰과 원인 추론"
+  ]
+ ],
+ "sa20": [
+  [
+   "sa08",
+   "하중·운반 및 이동 경로"
+  ],
+  [
+   "sa14",
+   "추락·낙하·가시설"
+  ],
+  [
+   "sa17",
+   "위험과 대책의 대응"
+  ]
+ ],
+ "fi01": [],
+ "fi02": [
+  [
+   "fi01",
+   "열 발생과 저장·유출"
+  ]
+ ],
+ "fi03": [
+  [
+   "fi01",
+   "연소 및 소화의 원리"
+  ]
+ ],
+ "fi04": [],
+ "fi05": [
+  [
+   "fi04",
+   "전압·전류·회로 장부"
+  ]
+ ],
+ "fi06": [
+  [
+   "fi04",
+   "회로 연결과 상태"
+  ]
+ ],
+ "fi07": [
+  [
+   "fi04",
+   "저항과 전압·전류 보존"
+  ],
+  [
+   "fi05",
+   "선로 손실과 전력"
+  ]
+ ],
+ "fi08": [],
+ "fi09": [
+  [
+   "fi01",
+   "화재 관련 물리 현상"
+  ],
+  [
+   "fi06",
+   "입력·판정·출력 논리"
+  ]
+ ],
+ "fi10": [
+  [
+   "fi02",
+   "열의 이동과 상태량"
+  ],
+  [
+   "fi09",
+   "감지와 실제 사건의 구별"
+  ]
+ ],
+ "fi11": [
+  [
+   "fi09",
+   "감지·수신·출력의 정보 경로"
+  ]
+ ],
+ "fi12": [
+  [
+   "fi09",
+   "경보 출력의 안전 목적"
+  ]
+ ],
+ "fi13": [
+  [
+   "fi05",
+   "전력·에너지·효율"
+  ],
+  [
+   "fi04",
+   "전류와 전압"
+  ]
+ ],
+ "fi14": [
+  [
+   "fi06",
+   "논리 상태와 접점"
+  ],
+  [
+   "fi09",
+   "입력에서 출력까지의 기능 구조"
+  ]
+ ],
+ "fi15": [
+  [
+   "fi04",
+   "직병렬 회로와 전류 보존"
+  ],
+  [
+   "fi07",
+   "왕복저항과 전압강하"
+  ]
+ ],
+ "fi16": [
+  [
+   "fi13",
+   "전하량·에너지·용량"
+  ],
+  [
+   "fi05",
+   "효율 및 시간 단위"
+  ]
+ ],
+ "fi17": [
+  [
+   "fi11",
+   "구역과 회선의 구별"
+  ],
+  [
+   "fi14",
+   "명령과 상태 확인"
+  ]
+ ],
+ "fi18": [
+  [
+   "fi09",
+   "감지·수신·경보의 기능"
+  ],
+  [
+   "fi14",
+   "연동과 피드백"
+  ],
+  [
+   "fi17",
+   "도면 정보와 실제 상태"
+  ]
+ ]
+};
+const COACH_WINDOW=30*86400000;
+const coachSafeAt=(at,now)=>Number.isFinite(at)&&at>=0&&at<=now&&now-at<=COACH_WINDOW;
+function coachLinks(uid){return (COACH_LINKS[uid]||[]).map(([id,relation])=>({id,relation}))}
+function coachEvidence(v,logs=[],records={},now=Date.now()){
+ const observed=new Map([...units.keys()].map(id=>[id,new Map()]));
+ function add(uid,key,kind,at,focus,source){
+  const m=observed.get(uid);if(!m||!coachSafeAt(at,now))return;
+  const old=m.get(key);if(!old||old.at<=at)m.set(key,{key,kind,at,focus,source});
+ }
+ // Only completed sessions contribute. A repeated question/template is one observation family.
+ for(const s of (v?.history||[])){if(!coachSafeAt(s?.completed,now)||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
+  for(let i=0;i<s.tasks.length;i++){const t=s.tasks[i],q=task(t),a=s.answers[i];if(!q||!a)continue;const g=grade(q,a);let kind;
+   if(q.kind==='text')kind=!answered(q,a)?'missing':a.self===false?'manualFail':a.self===true?'manualPass':'manualUnchecked';
+   else if(!answered(q,a))kind='missing';
+   else if(q.kind==='calc'&&g.rows.some(r=>['unit','unit-or-format','format'].includes(r.status)))kind='format';
+   else if(['불확실','추측'].includes(a.confidence))kind='uncertain';
+   else kind=g.correct?'correct':'wrong';
+   add(q.uid,t.id,kind,s.completed,q.focus,'practice');
+  }
+ }
+ const latestLogs=new Map();
+ for(const l of (logs||[])){if(!units.has(l?.uid)||!coachSafeAt(l.at,now))continue;const p=latestLogs.get(l.uid);if(!p||p.at<=l.at)latestLogs.set(l.uid,l)}
+ for(const l of latestLogs.values()){const u=CS.find(c=>c.id===units.get(l.uid)?.course)?.units.find(x=>x.id===l.uid);if(!u)continue;
+  for(const q of u.quiz||[]){const a=l.answers?.[q.id];if(!a)continue;const k=a.choice<0?'missing':a.helped?'uncertain':a.choice===q.a?'correct':'wrong';add(l.uid,'regular:'+q.id,k,l.at,'정규 확인문제','lesson')}
+  if(l.writtenAssessment?.mode==='auto'&&WR){try{const g=WR.grade(l.uid,l.writtenAssessment.inputs),rows=g?.rows||[];if(rows.length){const kind=rows.some(r=>r.status==='missing')?'missing':rows.some(r=>['unit','unit-or-format','format','invalid'].includes(r.status))?'format':g.pass?'correct':'wrong';add(l.uid,'regular:written',kind,l.at,'정규 필답형 계산','lesson')}}catch{}}
+  else if(l.gradeMethod==='rubric-self'&&typeof l.selfPass==='boolean')add(l.uid,'regular:written-self',l.selfPass?'manualPass':'manualFail',l.at,'정규 필답형 자기 확인','lesson');
+ }
+ const out={};
+ for(const [uid,m] of observed){const all=[...m.values()].sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key)),objective=all.filter(x=>['correct','wrong','format','uncertain','missing'].includes(x.kind)).slice(0,8),manual=all.filter(x=>x.kind.startsWith('manual')).slice(0,4),counts={correct:0,wrong:0,format:0,uncertain:0,missing:0,manualFail:0,manualPass:0,manualUnchecked:0};
+  for(const x of [...objective,...manual])counts[x.kind]++;
+  const decisive=objective.filter(x=>x.kind==='correct'||x.kind==='wrong'),latestWrong=decisive.find(x=>x.kind==='wrong'),recentCorrect=latestWrong?decisive.filter(x=>x.kind==='correct'&&x.at>latestWrong.at).length:0;
+  // Two newer different correct families are improvement evidence, not mastery.
+  const status=counts.wrong&&recentCorrect>=2?'improving':counts.wrong>=2?'repeated-error':counts.wrong?'one-error':counts.format?'format':counts.uncertain?'uncertain':counts.missing?'missing':counts.manualFail?'manual-review':counts.correct>=2?'observed-correct':counts.correct?'limited-correct':counts.manualPass||counts.manualUnchecked?'manual-only':records?.[uid]?'record-only':'no-evidence';
+  const latest=[...objective,...manual].sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key));
+  out[uid]={uid,status,...counts,at:latest[0]?.at??0,issueAt:Math.max(-1,...latest.filter(x=>['wrong','format','uncertain','missing','manualFail'].includes(x.kind)).map(x=>x.at)),focus:latest.filter(x=>['wrong','format','uncertain','missing','manualFail'].includes(x.kind)).map(x=>x.focus).filter((s,i,a)=>a.indexOf(s)===i).slice(0,3),observations:latest.length};
+ }
+ return out
+}
+const COACH_RANK={'repeated-error':6,'one-error':5,format:4,uncertain:3,missing:2,'manual-review':1};
+function coachRoute(uid,evidence,records={},avoid=[],v=null,now=Date.now()){
+ const target=units.get(uid),e=evidence?.[uid],links=coachLinks(uid).map(x=>({...x,status:evidence?.[x.id]?.status||'no-evidence',wrong:evidence?.[x.id]?.wrong||0,correct:evidence?.[x.id]?.correct||0,observations:evidence?.[x.id]?.observations||0}));
+ if(!target||!e||avoid.includes(uid)||!COACH_RANK[e.status])return null;
+ const sameDay=at=>new Date(at).toDateString()===new Date(now).toDateString();
+ const recentlyChecked=id=>(v?.history||[]).some(s=>s.completed>=e.issueAt&&coachSafeAt(s.completed,now)&&sameDay(s.completed)&&['repair','drill','calc'].includes(s.mode)&&s.uid===id);
+ const available=id=>!avoid.includes(id)&&!recentlyChecked(id);
+ if(!available(uid))return null;
+ let next=uid,action=e.status==='repeated-error'?'repair':e.status==='manual-review'?'manual':'check',relation=null;
+ // A single wrong answer, missing answer, unit error or self-report cannot trigger a prerequisite detour.
+ if(e.status==='repeated-error'){
+  const candidates=links.filter(x=>available(x.id)&&units.get(x.id)?.course===target.course&&(x.status==='repeated-error'||x.status==='one-error'||(records?.[x.id]&&['record-only','limited-correct','uncertain','missing','format'].includes(x.status))));
+  const rank=x=>x.status==='repeated-error'?3:x.status==='one-error'?2:1;
+  const p=candidates.sort((a,b)=>rank(b)-rank(a)||b.wrong-a.wrong)[0];
+  if(p){next=p.id;relation=p.relation;action=p.status==='repeated-error'?'repair':'check'}
+ }
+ const ne=evidence[next],why=next!==uid?(action==='repair'?'선수 단원에서도 서로 다른 문항의 오답이 반복됐습니다.':'선수 단원에 추가 확인이 필요한 기록이 있습니다.'):'';
+ let reason=e.status==='repeated-error'?'최근 서로 다른 '+e.wrong+'개 문항군의 오답이 확인됐습니다.':e.status==='one-error'?'최근 문항군 1개에서 오답이 확인됐습니다. 원인을 확정하지 않고 별도 문제로 확인합니다.':e.status==='format'?'단위·입력 형식 문제를 먼저 확인합니다. 개념 부족으로 단정하지 않습니다.':e.status==='uncertain'?'확신 부족 또는 도움 사용 기록입니다. 독립적으로 다시 풀어 확인합니다.':e.status==='missing'?'미응답은 오답 원인이나 개념 부족의 증거가 아닙니다. 새 확인 기회를 제안합니다.':'서술형 자기 확인 결과를 다시 검토합니다. 자동 의미 채점은 아닙니다.';
+ if(why)reason+=' '+why+' 연결: '+relation+'. 원인 관계는 아직 입증되지 않았습니다.';
+ return {target:uid,next,action,relation,reason,issue:e.status,rank:COACH_RANK[e.status],at:e.issueAt,evidence:e,nextEvidence:ne,links}
+}
+function coachPlans(v,logs,records,now=Date.now(),course=null,stage=null,avoid=[],targetIds=null){
+ const evidence=coachEvidence(v,logs,records,now),targets=targetIds?new Set(targetIds):null;
+ return [...units.values()].filter(u=>(!course||u.course===course)&&(!stage||u.stage===stage)&&(!targets||targets.has(u.id))).map(u=>coachRoute(u.id,evidence,records,avoid,v,now)).filter(Boolean).sort((a,b)=>b.rank-a.rank||b.at-a.at||a.target.localeCompare(b.target))
+}
+
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
