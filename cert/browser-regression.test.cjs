@@ -57,13 +57,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.ok((await page.locator('header').innerText()).includes(OLD_LABEL));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
-  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.28/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.29/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.28/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.29/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v528-20261207');assert.equal(res.headers.get('x-study-release'),'v528-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release=v529-20261207');assert.equal(res.headers.get('x-study-release'),'v529-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v528-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v529-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -113,6 +113,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  await page.locator('#practiceText').fill(await page.evaluate(()=>practiceCurrent().q.answer));await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();await page.getByText('원리 연결도',{exact:true}).waitFor();await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();
  const irid=await page.evaluate(()=>state.practiceV59.history.at(-1).id);await page.evaluate(id=>{practiceCriterion(id,0,0,true);practiceCriterion(id,0,1,false);practiceCriterion(id,0,2,true)},irid);
  await page.reload();await page.evaluate(id=>openPracticeResult(id),irid);assert.deepEqual(await page.evaluate(()=>state.practiceV59.history.at(-1).answers[0].reasoningChecks),[true,false,true]);assert.match(await page.locator('#app').innerText(),/통합 사고 결과 해석/);assert.equal(await page.evaluate(()=>state.units.ep01.mastered),true);
+ await page.evaluate(()=>practiceStart('fire-core','필기','hypothesis',null));assert.equal(await page.locator('#practiceText').count(),0);await page.locator('#hypothesisInitial').fill('오프라인 초기 가설');
+ const hid=await page.evaluate(()=>practiceCurrent().q.id);await page.reload();await page.evaluate(()=>openPracticeActive());assert.equal(await page.locator('#hypothesisInitial').inputValue(),'오프라인 초기 가설');assert.equal(await page.evaluate(()=>practiceCurrent().q.id),hid);
+ await page.getByRole('button',{name:'초기 가설 제출 · 추가 관측 보기',exact:true}).click();assert.equal(await page.locator('#hypothesisInitial').count(),0);await page.locator('#practiceText').fill('오프라인 수정 초안');await page.reload();await page.evaluate(()=>openPracticeActive());assert.equal(await page.locator('#practiceText').inputValue(),'오프라인 수정 초안');assert.equal(await page.evaluate(()=>practiceCurrent().a.initial),'오프라인 초기 가설');
+ await page.locator('#practiceText').fill(await page.evaluate(()=>practiceCurrent().q.answer));await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();
+ const hrid=await page.evaluate(()=>state.practiceV59.history.at(-1).id);await page.evaluate(id=>{practiceCriterion(id,0,0,true);practiceCriterion(id,0,1,false);practiceCriterion(id,0,2,true)},hrid);await page.reload();await page.evaluate(id=>openPracticeResult(id),hrid);assert.deepEqual(await page.evaluate(()=>state.practiceV59.history.at(-1).answers[0].reasoningChecks),[true,false,true]);assert.match(await page.locator('#app').innerText(),/가설 검증 결과 해석/);assert.equal(await page.evaluate(()=>state.units.ep01.mastered),true);
+
 
 
  await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
@@ -183,12 +189,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v528-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v529-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
   page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
-  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.28/);
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.29/);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
   await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
