@@ -297,3 +297,17 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
 
  }finally{await context?.close();await browser?.close();await stop(server)}
 });
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' v5.38 targeted practice: offline schematic and numeric resume',{timeout:90000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{
+  server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
+  await page.evaluate(()=>openPracticeHub('fire-core','drill'));await page.getByRole('button',{name:'복합 상황 1문제',exact:true}).last().click();
+  await page.locator('.exam-diagram').waitFor();await page.locator('#practiceText').fill('오프라인에서 이어 쓸 답안');const initial=await page.evaluate(()=>JSON.stringify(practiceData().active.tasks));
+  assert.equal(await page.getByText('모형 답안:',{exact:false}).count(),0);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  assert.equal(await page.locator('#practiceText').inputValue(),'오프라인에서 이어 쓸 답안');assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),initial);
+  await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();await page.locator('.exam-diagram').waitFor();
+  await page.evaluate(()=>practiceExamStart('fire-core','실기','calc'));const x=await page.evaluate(()=>{const {q}=practiceCurrent();return {id:q.id,key:q.fields[0].key,value:q.fields[0].value,unit:q.fields[0].unit}});
+  assert.match(x.id,/^nx-/);await page.locator('#pr-'+x.key).fill(x.value.toFixed(2)+' '+x.unit);await page.reload();await page.evaluate(()=>openPracticeActive());assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value.toFixed(2)+' '+x.unit);assert.equal(await page.evaluate(()=>practiceCurrent().q.id),x.id);
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
