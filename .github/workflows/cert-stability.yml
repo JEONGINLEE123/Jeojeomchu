@@ -168,3 +168,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v531" 5fb3176d84d4f0d6ea564322a07dc11da25ad479
       - name: Upgrade from v5.31 release candidate
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v531" CERT_OLD_LABEL=v5.31 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.32
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v532" cb44c8e6d555949f6d4a754a92b4e13d8fd4605b
+      - name: Upgrade from deployed v5.32
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v532" CERT_OLD_LABEL=v5.32 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
