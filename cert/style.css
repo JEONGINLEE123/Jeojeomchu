@@ -158,3 +158,11 @@ input[id^=pr-]{font-size:16px}
 @media(max-width:480px){main{padding-top:15px}.dash-welcome{margin-bottom:14px}.dash-welcome h1{font-size:25px}.dash-section-heading h2{font-size:17px}.dash-qual-title strong{font-size:14px}}
 @media(max-width:340px){.dash-qual-title{gap:6px}.dash-qual-icon{width:32px;height:32px;flex-basis:32px}.dash-track{padding-inline:6px}.dash-qual-title strong{font-size:13px}.dash-schedule{gap:3px}.dash-tool-grid{gap:2px}.dash-tool strong{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* v5.32: simpler mobile practice entry and safer answer editing. */
+.advanced-practice{border-top:1px solid var(--line);padding-top:12px}
+.advanced-practice>summary{min-height:44px;padding:9px 0;color:var(--accent);overflow-wrap:anywhere}
+.advanced-practice .coach-path{margin-top:10px}
+.resume-practice{margin-top:14px}
+#practiceText,#hypothesisInitial,input[id^="pr-"]{font-size:16px}
+@media(max-width:480px){.written-criterion .btn,.advanced-practice .btn{min-height:44px}.question,.written-criterion,.resume-practice{overflow-wrap:anywhere}}

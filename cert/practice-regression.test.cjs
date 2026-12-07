@@ -512,3 +512,12 @@ test('v5.31: optional route respects deadlines, daily budget, course evidence an
  const v=P.fresh(),ps=P.makeSession(v,'fire-core','필기','transfer',null,125,now-1000);v.seq=ps.id;v.active=ps;ps.tasks.forEach((t,i)=>{ps.answers[i].value=P.task(t).correct;ps.answers[i].locked=true});assert.ok(P.finish(v,now-500));
  assert.equal(boot({...s,practiceV59:v}).assistantExtra(date,p),null);
 });
+
+
+test('v5.32: practice hub prioritizes exactly one resume action and no misleading new-session buttons',()=>{
+ let b=boot();b.openPracticeHub('fire-core','drill');assert.match(b.practiceHubPage(),/<details class="advanced-practice section"><summary>사고력 훈련/);b.practiceStart('fire-core','필기','hypothesis',null);b.practiceInput('initial','저장된 가설');b.openPracticeHub();const raw=b.local.getItem('cert-studio-v1'),html=b.practiceHubPage();assert.match(html,/<h1>진행 중인 연습<\/h1>/);assert.doesNotMatch(html,/practiceStart\(|혼합 적용 문제|시간제한 자체 소형 모의시험/);assert.equal((html.match(/openPracticeActive\(\)/g)||[]).length,1);assert.equal(b.local.getItem('cert-studio-v1'),raw);assert.match(b.todayPage(),/이어서 공부하기/);assert.ok(b.todayPage().indexOf('dash-next')<b.todayPage().indexOf('dash-overview'));
+ b=boot(clone(b.state()),false);assert.equal(b.assistantAction().kind,'records');
+});
+test('v5.32: paused regular draft wins over new tasks and resumes without loss',()=>{
+ let b=boot();b.startUnit('ep01');b.beginQuiz();for(const q of w.CERT_COURSES[0].units[0].quiz){b.selectAnswer(q.a);b.submitAnswer();b.nextQuestion()}b.setWrittenField('current','10 A');b.startUnit('ep02');const s=clone(b.state());s.session=null;b=boot(s);assert.equal(b.assistantAction().kind,'paused-lesson');assert.equal(b.assistantAction().id,'ep01');b.launchAssistant();assert.equal(b.state().session.uid,'ep01');assert.equal(b.state().session.writtenFields.current,'10 A');assert.equal(b.state().pausedSessions.ep01,undefined);
+});
