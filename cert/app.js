@@ -1106,10 +1106,9 @@ function todayPage(){
  const date=nowDay(),prio=goalPriority(date),p=prio[0],reviews=unifiedReviews(date),x=readElec(),e=elecSummary(),ev=assistantEvidence(date,x),a=assistantAction(date,prio);
  let brief=p?'우선 목표 · '+p.g.name+' '+p.phase:'활성 목표와 유지 복습 확인';
  let out='<div class="dash-welcome"><div><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습</h1><p class="muted">'+esc(date)+' · '+esc(brief)+'</p></div></div>';
- const urgent=['records','lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&(a.mode==='backup'||!!x?.session);
- if(!urgent)out+=qualificationOverview(e);
+ // v5.40: keep the recommended action before the overview.
  out+='<section class="dash-next"><div class="dash-next-head"><span class="dash-next-icon">'+dashIcon(a.kind==='records'?'chart':'target')+'</span><span>비서가 추천하는 지금 할 일</span></div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+(a.kind==='assistant-extra'?'<p class="footnote">정규 진도 확인 후의 선택형 사고 훈련 · 오늘 1회 이내</p>':'')+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':a.kind==='exam-evidence'?'실전 확인 및 기록':(['lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&x?.session?'이어서 공부하기':'지금 공부 시작하기'),'launchAssistant()','primary wide')+(a.kind==='assistant-extra'?btn('오늘은 정규 학습만','deferAssistantExtra()','secondary wide'):'')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일입니다. 원할 때만 공부하세요.</p>':'')+'</section>';
- if(urgent)out+=qualificationOverview(e);
+ out+=qualificationOverview(e);
  if(!x||!x.done.length&&!x.history?.length&&!x.session)out+='<div class="notice">이전 기록이 있다면 앱을 삭제하지 말고 JSON 백업을 가져오세요. Safari와 홈 화면 앱의 저장 공간이 다를 수 있습니다. '+btn('이전 기록 가져오기',"$('importFile').click()",'mini')+'</div>';
  out+='<div class="dash-activity" aria-label="오늘 학습 활동"><span><small>오늘 답안</small><b>'+ev.answers+'<small>개</small></b></span><span><small>기출 채점</small><b>'+ev.past+'<small>개</small></b></span><span><small>지금 복습</small><b>'+reviews.length+'<small>개</small></b></span></div>'+workspaceTools(reviews);
  let reviewContent=(reviews.length?unifiedReviewRows(reviews.slice(0,6))+btn('전체 복습 일정',"openView('reviews')",'wide'):'')+rootReviewPanel(null,null,true)+coachPanel()+weaknessPanel(x)+adaptiveLearningPanel(x);
@@ -1426,6 +1425,8 @@ function finishUnit(selfPass){
 }
 function lessonPage(){
  let s=state.session,u=unitById.get(s?.uid);if(!s||!u)return studyPage();let c=courseById.get(u.course),e=sharedEvidence(u),path=personalPath(u.id),head='<div class="eyebrow">'+esc(c.title)+' · '+esc(u.stage)+'</div><h1>'+esc(u.title)+'</h1><p class="muted">'+(s.review?'기억 복습':s.diagnostic?'확인 먼저 · 정규 시험':'개념부터 학습')+' · '+(s.phase==='read'?'1. 개념':s.phase==='quiz'?'2. 객관식 '+(s.index+1)+'/2':'3. 필답형')+'</p>';
+ // Keep the action accessible before the long textbook.
+ head+='<div class="lesson-flow-actions" role="group" aria-label="현재 수업 이동">'+(s.phase==='read'?'<p class="muted">개념과 예제를 읽은 뒤 확인 문제로 이동하세요. 읽기만으로 숙달 처리하지 않습니다.</p>'+btn('확인 문제 단계로 이동','beginQuiz()','primary wide'):'')+btn('오늘의 학습으로 돌아가기', "openView('today')",'secondary wide')+'</div>';
  if(s.phase==='read')return head+pathReadingPanel(path)+'<section class="panel lesson-body">'+(e?'<div class="notice">공통개념 '+e.mastered+'/'+e.total+'개 숙달 기록이 있습니다. 해당 자격증 문제로 다시 확인한 뒤 숙달을 판정합니다.</div>':'')+'<h3>먼저 알아둘 단어</h3>'+u.terms.split(' · ').map(t=>'<div class="term">'+mathText(t)+'</div>').join('')+'<div class="section"><h3>핵심 원리</h3><p>'+mathText(u.concept)+'</p></div><div class="example"><b>풀이 예제</b><p>'+mathText(u.example)+'</p></div>'+(PRACTICAL_VIEW?.lesson(u,'read',path)||'')+btn('이제 혼자 풀어보기','beginQuiz()','primary wide')+'</section>'+btn('나중에 이어서',"openView('study')",'wide');
  if(s.phase==='quiz'){let q=u.quiz[s.index];if(!q)return head+btn('필답형으로','nextQuestion()');let a=s.answers[q.id],feedback=!!a,choice=feedback?a.choice:s.choice;
  return head+(s.diagnostic?'<div class="notice">설명보다 확인시험을 먼저 보는 학습 경로입니다. 이 단원의 객관식·필답형을 모두 통과해야 정규 숙달로 기록됩니다.</div>':'')+((s.diagnostic||s.review)&&canReadBeforeQuiz(s)?btn('기초 설명부터 다시 읽기','readBeforeQuiz()','secondary wide'):'')+'<section class="panel">'+bar(pct(s.index,2))+'<div class="question">'+mathText(q.q)+'</div>'+q.o.map((o,i)=>'<button class="option '+(feedback?(i===q.a?'right':i===choice?'wrong':''):i===choice?'selected':'')+'" '+(feedback?'disabled':'')+' onclick="selectAnswer('+i+')"><span class="num">'+(i+1)+'</span><span>'+mathText(o)+'</span></button>').join('')+
@@ -1759,7 +1760,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v539-20261207';
+  f.src='/cert/electric.html?release=v540-20261207';
  });
  return electricLoading
 }

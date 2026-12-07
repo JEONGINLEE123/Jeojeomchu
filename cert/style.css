@@ -175,3 +175,6 @@ input[id^=pr-]{font-size:16px}
 
 /* v5.39: compact evidence and targeted relearning, aligned with the existing study UI. */
 .root-review{border-left:3px solid var(--accent)}.root-review-item{border-top:1px solid var(--line);padding-top:12px}.root-review-item h3{margin:0 0 8px}.root-compare{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px;overflow-wrap:anywhere}.root-compare p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0 10px}.root-review .btn{min-height:44px}.root-review-item details{margin:10px 0}
+
+/* v5.40: current stage actions before the long reading. */
+.lesson-flow-actions{margin:12px 0 18px;padding:12px;border:1px solid currentColor;border-radius:12px}.lesson-flow-actions .btn{margin-top:8px;min-height:44px}.lesson-flow-actions p{margin:0 0 4px}
