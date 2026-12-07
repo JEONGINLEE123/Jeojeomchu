@@ -1397,6 +1397,7 @@ function validateSyncPayload(x){
 }
 async function mergeArchiveForUpload(local,remote){
  validateSyncPayload(local);validateSyncPayload(remote);
+ if(remote.elec&&!local.elec)throw Error('서버에 보존된 전기 필기 기록이 이 기기에 없습니다. 최신 서버 백업을 먼저 복원하세요.');
  const current=await validateArchiveBundle(local.archive),previous=remote.format===PORTABLE_FORMAT?await validateArchiveBundle(remote.archive):[];
  const identity=s=>JSON.stringify([s.id,s.started,s.course,s.stage,s.mode,s.tasks]);
  const retained=new Set((local.cert.practiceV59?.history||[]).map(identity));

@@ -284,6 +284,10 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   assert.equal(await dest.evaluate(x=>restoreBackup(x),snapshot),true);
   let d=await dest.evaluate(async()=>({id:state.practiceV59.history.at(-1).id,rows:await archiveReadAll()}));assert.equal(d.id,81);assert.equal(d.rows.length,2);assert.ok(d.rows.some(x=>x.key===local.key));assert.ok(d.rows.some(x=>x.raw===snapshot.archive.entries[0].raw));
   const merged=await dest.evaluate(async x=>{const now=await portableSnapshot();return mergeArchiveForUpload({...now,archive:{format:ARCHIVE_FORMAT,entries:[]}},x)},snapshot);assert.ok(merged.archive.entries.some(e=>e.raw===snapshot.archive.entries[0].raw));
+  const guarded=await dest.evaluate(async x=>{try{await mergeArchiveForUpload({...x,elec:null},{...x,elec:{done:[1,2]}});return false}catch(e){return e.message.includes('서버에 보존된 전기 필기 기록')}},snapshot);assert.equal(guarded,true);
+  // Verify the actual restore entry point uses encrypted v3 and records the revision.
+  const restored=await dest.evaluate(async x=>{const code='b'.repeat(64),box=await csSeal(code,x),request=certSyncRequest;certSyncRequest=async()=>({revision:5,...box});try{return await loadCertSync(code)}finally{certSyncRequest=request}},snapshot);assert.equal(restored,true);
+  assert.equal(await dest.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1-sync')).rev),5);
   await dest.reload();assert.equal(await dest.evaluate(async()=> (await archiveReadAll()).length),2);
   const fresh=await otherContext.newPage();await fresh.goto(base+'/cert/');await electricFixture(fresh);const electric=await fresh.evaluate(()=>readElec());assert.deepEqual(electric.done,[1,2]);await fresh.close();
   const clean=await browser.newContext();
