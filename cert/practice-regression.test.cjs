@@ -328,3 +328,30 @@ test('v5.25: focused order keeps the full textbook and never exposes answers via
  const now=Date.parse('2026-12-06T12:00:00'),v=P.fresh();coachFixture(v,'ep01',now-1000,[['n-ep01-a','calc','format']]);const seed={...clone(boot().state()),practiceV59:v};let b=boot(seed);assert.equal(b.personalPath('ep01').priority,'units');b.startUnit('ep01');let h=b.lessonPage();assert.match(h,/먼저 계산 단계·단위 확인/);assert.match(h,/전체 원리와 심층 설명/);
  const view=w.CERT_PRACTICAL_VIEW,full=view.lesson({id:'ep01'},'read'),focus=view.lesson({id:'ep01'},'read',b.personalPath('ep01')),help=view.lesson({id:'ep01'},'help',b.personalPath('ep01'));const headings=x=>[...x.matchAll(/<h3>(.*?)<\/h3>/g)].map(m=>m[1]);for(const title of headings(full))assert.ok(headings(focus).includes(title),title);assert.doesNotMatch(help,/practical-inquiry|path-examples/);assert.deepEqual(b.state().units,{});
 });
+
+/* v5.26: transfer IDs, isolation, novel-first ordering and persistence. */
+test('v5.26: all 54 units have separate situation IDs, four distinct options and stable answers',()=>{
+ assert.equal(P.transferCount,54);assert.deepEqual(P.counts,{fixed:270,templates:47,written:48});
+ for(const u of P.units){const id='x-'+u.id+'-1',q=P.task({id,seed:125,kind:'choice'});assert.equal(q.uid,u.id);assert.equal(q.transfer,true);assert.equal(q.options[q.correct],q.answer);assert.equal(new Set(q.options).size,4);assert.ok(q.focus.includes(' → '));assert.equal(P.task({id,seed:125,kind:'text'}),null)}
+});
+test('v5.26: mixed course-stage sessions prioritize unseen IDs, keep regular evidence isolated',()=>{
+ for(const key of new Set(P.units.map(u=>u.course+'|'+u.stage))){const [course,stage]=key.split('|'),ids=P.units.filter(u=>u.course===course&&u.stage===stage).map(u=>u.id),v=P.fresh(),seen=new Set();let now=10000;
+  while(seen.size<ids.length){const s=start(v,course,stage,'transfer',null,now,123);assert.ok(s.tasks.length<=3);assert.ok(s.tasks.every(t=>t.id.startsWith('x-')));const remaining=ids.length-seen.size;assert.equal(s.tasks.filter(t=>!seen.has(t.id)).length,Math.min(remaining,s.tasks.length));
+   const tamper=clone(s);tamper.mode='drill';assert.equal(P.validSession(tamper,false),false);
+   const wrong=clone(s);wrong.tasks[0].id='q-'+P.task(s.tasks[0]).uid+'-1';assert.equal(P.validSession(wrong,false),false);
+   s.tasks.forEach(t=>seen.add(t.id));fill(s);s.answers[0].confidence='확실';assert.ok(P.finish(v,now+1000));assert.ok(P.valid(v));now+=2000;
+  }
+  const stats=P.transferStats(v,course,stage);assert.equal(stats.observed,ids.length);assert.equal(stats.total,ids.length);assert.equal(stats.correct+stats.unreported,ids.length);
+  assert.equal(P.makeSession(v,course,stage,'transfer',null,125,now,ids),null);
+  assert.equal(P.makeSession(v,course,stage,'transfer',ids[0],125,now),null);
+  const ordinary=P.makeSession(v,course,stage,'drill',null,125,now);assert.ok(ordinary.tasks.every(t=>!t.id.startsWith('x-')));
+  assert.ok(ids.every(uid=>P.pathProfile(uid,v,[],{},now).correctFamilies===0));assert.deepEqual(P.diagnosis(v,course,stage),[]);
+ }
+});
+test('v5.26: real UI hides the lesson title and answer until submission, saves draft and leaves regular units untouched',()=>{
+ let b=boot();b.openPracticeHub('fire-core','drill');assert.match(b.practiceHubPage(),/지식 전이 훈련/);
+ b.practiceStart('fire-core','필기','transfer',null);let p=b.practiceCurrent();assert.equal(p.q.transfer,true);let html=b.practicePage();assert.match(html,/상황에서 원리를 찾아보세요/);assert.doesNotMatch(html,/연결된 단원:|모형 답안:|보완 초점:/);b.practiceChoose(p.q.correct);
+ const saved=clone(b.state());b=boot(saved);assert.deepEqual(b.practiceCurrent().q,p.q);assert.equal(b.practiceCurrent().a.value,p.q.correct);b.openPracticeActive();
+ for(let i=0;i<saved.practiceV59.active.tasks.length;i++){p=b.practiceCurrent();b.practiceChoose(p.q.correct);b.practiceLock();assert.match(b.practicePage(),/연결된 단원:/);b.practiceMove(1)}
+ assert.match(b.practiceResultPage(),/전이 결과 해석/);assert.ok(b.stateValid(b.state()));assert.deepEqual(b.state().units,{});
+});
