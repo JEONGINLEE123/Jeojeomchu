@@ -538,3 +538,20 @@ test('v5.34: archive finalization rejects changed pending state and never mutate
  const original=clone(b.state()),app=boot({...original,practiceV59:v}),raw=app.local.getItem('cert-studio-v1'),snap=JSON.stringify(v),candidate=clone(v);assert.ok(P.finish(candidate,Date.parse('2026-12-06T12:00:00')));
  assert.equal(app.archiveFinalize(candidate,snap+' ',raw,true,1),false);assert.equal(app.local.getItem('cert-studio-v1'),raw);assert.deepEqual(app.state().practiceV59,v);assert.match(app.archivePage(),/별도 JSON 파일/);
 });
+
+
+test('v5.36: all 54 regular textbooks preserve original headings, examples and optional inquiry behind a disclosure',()=>{
+ const view=w.CERT_PRACTICAL_VIEW,groups=[w.CERT_PRACTICAL_TEACHER,w.CERT_SAFETY_TEACHER,w.CERT_FIRE_TEACHER];
+ for(const d of groups)for(const [id,u] of Object.entries(d.units)){const raw=JSON.stringify(u),h=view.lesson({id},'read'),ref=view.lesson({id},'reference'),help=view.lesson({id},'help');
+ assert.match(h,/<details class="section lesson-deeper"><summary>원리·심층 탐구 및 출제범위 보강/);assert.doesNotMatch(ref,/class="section lesson-deeper"/);assert.doesNotMatch(help,/practical-inquiry/);
+ assert.ok(h.indexOf(u.sections[0].title)<h.indexOf('class="section lesson-deeper"'));assert.ok(h.indexOf(u.examples[0].title)<h.indexOf('class="section lesson-deeper"'));
+ for(const s of u.sections)assert.ok(h.includes(s.title)&&ref.includes(s.title),id+' '+s.title);for(const e of u.examples)assert.ok(h.includes(e.title),id+' '+e.title);
+ assert.equal(JSON.stringify(u),raw);
+ }
+});
+test('v5.36: independent exam evidence precedes optional advanced training',()=>{
+ const now=Date.parse('2026-12-06T12:00:00'),date='2026-12-06',base=clone(boot().state()),p={g:{id:'fire',name:'소방'},phase:'필기',t:{year:2027,written:'planned',practical:'planned',writtenDate:'2027-02-15',elig:'confirmed'},work:{total:14,remaining:0,extra:3}};
+ for(const u of P.units.filter(u=>u.course==='fire-core'&&u.stage==='필기'))base.units[u.id]={mastered:true,attempts:1,firstDate:date,lastDate:date,due:'2026-12-07',correct:2,reviews:[],maintenanceCount:0};
+ const v=P.fresh(),s=P.makeSession(v,'fire-core','필기','mock',null,1,now-86400000);v.seq=s.id;v.active=s;for(let i=0;i<s.tasks.length;i++){const q=P.task(s.tasks[i]);s.answers[i].value=q.correct}assert.ok(P.finish(v,now-86400000+1000));
+ base.practiceV59=v;const b=boot(base),before=JSON.stringify(b.state());assert.equal(b.assistantExtra(date,p),null);assert.equal(b.assistantAction(date,[p]).kind,'exam-evidence');assert.match(b.assistantAction(date,[p]).reason,/공식 출제기준/);assert.equal(JSON.stringify(b.state()),before)
+});
