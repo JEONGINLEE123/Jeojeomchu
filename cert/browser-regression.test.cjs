@@ -59,13 +59,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.ok((await page.locator('header').innerText()).includes(OLD_LABEL));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
-  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.34/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.35/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.34/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.35/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v534-20261207');assert.equal(res.headers.get('x-study-release'),'v534-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release=v535-20261207');assert.equal(res.headers.get('x-study-release'),'v535-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v534-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v535-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -198,12 +198,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v534-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v535-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
   page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
-  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.34/);
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.35/);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
   await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
@@ -273,5 +273,22 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  let actual=await page.evaluate(async()=>({rows:await archiveReadAll(),archived:state.practiceV59.archived,retained:state.practiceV59.history.length,seq:state.practiceV59.seq}));assert.equal(actual.rows.length,1);assert.equal(actual.rows[0].raw,seeded.first);assert.deepEqual([actual.archived,actual.retained,actual.seq],[1,80,81]);
  const count=await page.evaluate(async()=>{const rows=await archiveReadAll();return importPracticeArchive({format:ARCHIVE_FORMAT,entries:rows.map(r=>({key:r.key,raw:r.raw}))})});assert.equal(count,0);
  await page.reload();await page.evaluate(()=>openPracticeArchive());await page.getByText('기기 장기 보관 원문 1개',{exact:true}).waitFor();assert.equal(await page.evaluate(async()=> (await archiveReadAll())[0].raw),seeded.first);assert.equal(await page.evaluate(()=>state.practiceV59.history.at(-1).id),81);
+ // Actual cross-device restore with a clean browser context, not the source storage.
+ const snapshot=await page.evaluate(async()=>{const x=await portableSnapshot(),code='b'.repeat(64);return csOpen(code,{revision:1,...await csSeal(code,x)})});assert.equal(snapshot.format,'cert-studio-backup-v3');assert.equal(snapshot.archive.entries.length,1);assert.equal(snapshot.archive.entries[0].raw,seeded.first);
+ server=await launch(ROOT,port);const otherContext=await browser.newContext();
+ try{
+  let dest=await otherContext.newPage();dest=await controlled(dest,base);dest.on('dialog',d=>d.accept());
+  const local=await dest.evaluate(async()=>{const v=P59.fresh(),now=Date.now()-5000,s=P59.makeSession(v,'fire-core','필기','hypothesis',null,19,now);v.seq=s.id;v.active=s;let q=P59.task(s.tasks[0]),a=s.answers[0];a.initial='기존 기기 가설';P59.sealHypothesis(q,a);a.value='기존 기기 결론';a.locked=true;P59.finish(v,now+1);const entry=(await archiveEntries(v.history))[0];await archiveWrite([entry]);return entry});
+  const rejected=await dest.evaluate(async x=>{const raw=localStorage.getItem('cert-studio-v1'),write=archiveWrite;archiveWrite=async()=>{throw Error('injected archive import failure')};const result=await restoreBackup(x);archiveWrite=write;return {result,unchanged:localStorage.getItem('cert-studio-v1')===raw}},snapshot);assert.deepEqual(rejected,{result:false,unchanged:true});
+  const bad=JSON.parse(JSON.stringify(snapshot));bad.archive.entries[0].raw+=' ';assert.equal(await dest.evaluate(x=>restoreBackup(x),bad),false);
+  assert.equal(await dest.evaluate(x=>restoreBackup(x),snapshot),true);
+  let d=await dest.evaluate(async()=>({id:state.practiceV59.history.at(-1).id,rows:await archiveReadAll()}));assert.equal(d.id,81);assert.equal(d.rows.length,2);assert.ok(d.rows.some(x=>x.key===local.key));assert.ok(d.rows.some(x=>x.raw===snapshot.archive.entries[0].raw));
+  const merged=await dest.evaluate(async x=>{const now=await portableSnapshot();return mergeArchiveForUpload({...now,archive:{format:ARCHIVE_FORMAT,entries:[]}},x)},snapshot);assert.ok(merged.archive.entries.some(e=>e.raw===snapshot.archive.entries[0].raw));
+  await dest.reload();assert.equal(await dest.evaluate(async()=> (await archiveReadAll()).length),2);
+  const fresh=await otherContext.newPage();await fresh.goto(base+'/cert/');await electricFixture(fresh);const electric=await fresh.evaluate(()=>readElec());assert.deepEqual(electric.done,[1,2]);await fresh.close();
+  const clean=await browser.newContext();
+  try{let p=await clean.newPage();p=await controlled(p,base);p.on('dialog',d=>d.accept());assert.equal(await p.evaluate(()=>localStorage.getItem('electric30-v1')),null);assert.equal(await p.evaluate(x=>restoreBackup(x),{...snapshot,elec:electric}),true);assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('electric30-v1')).done),[1,2]);assert.equal(await p.evaluate(async()=> (await archiveReadAll()).length),1)}finally{await clean.close()}
+ }finally{await otherContext.close()}
+
  }finally{await context?.close();await browser?.close();await stop(server)}
 });

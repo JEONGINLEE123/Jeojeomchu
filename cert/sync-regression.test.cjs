@@ -36,3 +36,15 @@ test('v5.33: compressed encrypted five-year-scale snapshot roundtrip, legacy rea
  const bad=Buffer.from(box.body,'base64');bad[bad.length-1]^=1;await assert.rejects(a.csOpen(code,{revision:3,iv:box.iv,body:bad.toString('base64')}));await assert.rejects(a.csSeal(code,{text:'x'.repeat(8000001)}),/원문 용량 한도/);
  console.log('v5.33 compressed encrypted fixture',JSON.stringify({originalBytes:bytes,ciphertextBase64Chars:box.body.length}));
 });
+
+
+test('v5.35: authenticated backup v3, HTTP migration, and old-client downgrade rejection',async()=>{
+ const mount=fs.mkdtempSync(path.join(os.tmpdir(),'cert-v535-sync-')),app=express();app.use(createRouter(mount));const server=app.listen(0,'127.0.0.1');
+ try{await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port,a=cryptoAPI(),token=await a.csAuth(code),req=(method,body)=>fetch(base,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const legacy={format:'cert-studio-backup-v2',cert:{current:'old'},elec:null},v3={format:'cert-studio-backup-v3',cert:{current:'new'},elec:null,archive:{format:'cert-practice-archive-v1',entries:[{key:'x',raw:'private old answer'}]}};
+  const old=await a.csSeal(code,legacy),box=await a.csSeal(code,v3);assert.equal(old.formatVersion,undefined);assert.equal(box.formatVersion,3);assert.deepEqual(await a.csOpen(code,{revision:1,...box}),v3);await assert.rejects(a.csOpen(code,{revision:1,iv:box.iv,body:box.body}));await assert.rejects(a.csOpen(code,{revision:1,...old,formatVersion:3}));
+  assert.equal((await req('PUT',{revision:0,...old})).status,200);let r=await req('PUT',{revision:1,...box});assert.equal(r.status,200);assert.deepEqual(await r.json(),{revision:2,formatVersion:3});
+  assert.equal((await req('PUT',{revision:2,...old})).status,409);assert.equal((await req('PUT',{revision:1,...box})).status,409);r=await req('GET');const saved=await r.json();assert.equal(saved.revision,2);assert.deepEqual(await a.csOpen(code,saved),v3);assert.doesNotMatch(JSON.stringify(saved),/private old answer/);
+  r=await req('PUT',{revision:2,...await a.csSeal(code,v3)});assert.equal(r.status,200);assert.equal((await r.json()).revision,3);
+ }finally{await new Promise(r=>server.close(r));fs.rmSync(mount,{recursive:true,force:true})}
+});

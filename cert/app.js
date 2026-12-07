@@ -1281,7 +1281,7 @@ async function archiveLoad(offset=0){
 function openPracticeArchive(){openView('practice-archive');archiveLoad()}
 function archivePage(){
  const list=archiveRows||[];
- let out='<div class="eyebrow">ARCHIVE · DEVICE</div><h1>장기 답안 보관소</h1><p class="muted">'+esc(archiveStatus||'기기 보관 기록을 확인하세요.')+'</p><section class="panel"><p>최근 연습에서 제외되기 전에 원문을 이 기기의 별도 보관소에 저장합니다. 기존 v5.33 이전에 사라진 원문은 자동 복구할 수 없습니다. 복원한 과거 기록과 충돌한 버전이 함께 있을 수 있습니다. 정규 진도·복습·점수에는 반영하지 않습니다.</p><p class="footnote">이 보관소는 기존 통합 JSON 및 암호화 백업에 자동 포함되지 않습니다. 기기 초기화·브라우저 저장소 삭제에 대비하여 별도 JSON 파일을 보관하세요. 파일은 암호화되지 않습니다.</p>'+btn('장기 보관 원문 JSON 저장','exportPracticeArchive()','primary wide')+btn('보관 JSON 가져오기',"$('importFile').click()",'wide')+btn('목록 새로 읽기','archiveLoad('+archiveOffset+')','wide')+'</section>';
+ let out='<div class="eyebrow">ARCHIVE · DEVICE</div><h1>장기 답안 보관소</h1><p class="muted">'+esc(archiveStatus||'기기 보관 기록을 확인하세요.')+'</p><section class="panel"><p>최근 연습에서 제외되기 전에 원문을 이 기기의 별도 보관소에 저장합니다. 기존 v5.33 이전에 사라진 원문은 자동 복구할 수 없습니다. 복원한 과거 기록과 충돌한 버전이 함께 있을 수 있습니다. 정규 진도·복습·점수에는 반영하지 않습니다.</p><p class="footnote">v5.35 통합 이전 파일과 통합 암호화 백업에 장기 원문을 포함합니다. 기존 복구용 JSON은 장기 보관소와 별개이며, 별도 JSON 파일도 안전하게 보관하세요. JSON 파일은 암호화되지 않습니다.</p>'+btn('장기 보관 원문 JSON 저장','exportPracticeArchive()','primary wide')+btn('보관 JSON 가져오기',"$('importFile').click()",'wide')+btn('목록 새로 읽기','archiveLoad('+archiveOffset+')','wide')+'</section>';
  for(const row of list.slice(archiveOffset,archiveOffset+20)){
   try{const s=archiveParse(row.raw);out+='<details class="panel"><summary>'+esc(fmt(new Date(s.completed)))+' · '+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+' · '+esc(practiceModes[s.mode])+' · #'+s.id+'</summary>';
    for(let i=0;i<s.tasks.length;i++){const q=P59.task(s.tasks[i]),a=s.answers[i];out+='<div class="written-criterion"><b>'+esc(q.prompt)+'</b>'+(q.hypothesis?'<p><b>초기 가설:</b> '+mathText(a.initial||'미응답')+'</p><p><b>추가 관측:</b> '+mathText(q.evidence)+'</p>':'')+'<p><b>저장된 답안:</b> '+mathText(practiceAnswerText(q,a))+'</p><p><b>저장된 자기 점검:</b> '+esc(a.self===null?'미확인':a.self?'충족':'부족')+(a.reasoningChecks?' · '+a.reasoningChecks.map(v=>v===null?'미확인':v?'충족':'부족').join(' / '):'')+'</p>'+(a.judgment?'<p>판단 변화: '+esc(a.judgment)+'</p>':'')+'</div>'}
@@ -1296,13 +1296,17 @@ function archivePage(){
 async function exportPracticeArchive(){
  try{const rows=await archiveReadAll();download(JSON.stringify({format:ARCHIVE_FORMAT,savedAt:new Date().toISOString(),entries:rows.map(r=>({key:r.key,raw:r.raw}))}), 'cert-practice-archive-'+nowDay()+'.json','application/json');archiveStatus='장기 보관 JSON 생성 · '+rows.length+'개'}catch(e){archiveStatus='보관 내보내기 실패 · '+e.message}if(view==='practice-archive')render()
 }
-async function importPracticeArchive(payload){
+async function validateArchiveBundle(payload){
  if(payload?.format!==ARCHIVE_FORMAT||!Array.isArray(payload.entries)||payload.entries.length>50000)throw Error('장기 보관 파일 형식 오류');
  let chars=0;const raw=[];
  for(const row of payload.entries){if(typeof row?.raw!=='string'||!/^([a-f0-9]{64})$/.test(row.key))throw Error('장기 보관 원문 형식 오류');chars+=row.raw.length;if(chars>32000000)throw Error('한 번에 가져올 보관 파일 한도 초과');raw.push(row.raw)}
  const entries=await archiveEntries(raw);
  if(entries.some((x,i)=>x.key!==payload.entries[i].key))throw Error('장기 보관 원문 체크섬 불일치');
- const count=await archiveWrite(entries);await archiveLoad();archiveStatus='장기 보관 가져오기 완료 · 신규 '+count+'개 (동일 원문 중복 제외)';if(view==='practice-archive')render();return count
+ return entries;
+}
+async function importPracticeArchive(payload){
+ if(pendingRestore||archiveBusy)throw Error('다른 보관 또는 복원이 진행 중입니다.');
+ const entries=await validateArchiveBundle(payload),count=await archiveWrite(entries);scheduleCertSync();await archiveLoad();archiveStatus='장기 보관 가져오기 완료 · 신규 '+count+'개 (동일 원문 중복 제외)';if(view==='practice-archive')render();return count
 }
 function storageHealth(){
  const enc=new TextEncoder(),measure=raw=>typeof raw==='string'?{chars:raw.length,bytes:enc.encode(raw).length}: {chars:0,bytes:0};
@@ -1319,11 +1323,11 @@ function storageHealth(){
 function storagePanel(){
  const r=storageHealth();if(!r)return '<section class="panel"><h3>저장 공간 확인</h3><p>현재 기록 크기를 읽지 못했습니다. 기기 원본을 보호하고 백업을 확인하세요.</p></section>';
  const mb=n=>(n/1000000).toFixed(2)+' MB',x=r.retention;
- return '<section class="panel"><h3>장기 기록 · 저장 공간</h3><div class="grid2 section">'+metric('통합 학습 기록',mb(r.cert.bytes))+metric('전기 필기 기록',mb(r.elec.bytes))+metric('복구용 기록',mb(r.recovery))+metric('암호화 전 원문',r.snapshot===null?'확인 필요':mb(r.snapshot))+'</div>'+
+ return '<section class="panel"><h3>장기 기록 · 저장 공간</h3><div class="grid2 section">'+metric('통합 학습 기록',mb(r.cert.bytes))+metric('전기 필기 기록',mb(r.elec.bytes))+metric('복구용 기록',mb(r.recovery))+metric('암호화 전 최근 기록',r.snapshot===null?'확인 필요':mb(r.snapshot))+'</div>'+
  (r.nearSync?'<div class="notice warn">기존 1.4 MB 암호화 원문 기준에 가까웠거나 초과했습니다. '+(r.compression?'큰 백업은 기기에서 압축한 후 암호화합니다. 압축 후에도 한도를 초과하면 업로드하지 않습니다.':'이 브라우저에서 압축 복원이 지원되지 않으면 JSON 파일을 사용하세요.')+'</div>':'')+
  (r.large?'<div class="notice warn">학습·복구 기록의 크기가 커졌습니다. 브라우저의 실제 저장 한도는 기기마다 다릅니다. 복원 전에 여유 공간과 전체 JSON 백업을 확인하세요.</div>':'')+
  (x?'<p>최근 보충 연습 원문 '+x.retained+'/'+x.maxSessions+'회 · 이전 '+x.archived+'회는 최근 목록에서 제외</p><p class="footnote">v5.34부터 제외 전 원문을 기기 장기 보관소에 복사합니다. 이전 버전에서 이미 제외된 원문은 과거 JSON이 필요하며, 제외 건수와 실제 보관 원문 개수는 일치하지 않을 수 있습니다.</p>':'')+btn('장기 답안 보관소','openPracticeArchive()','secondary wide')+
- '<p class="footnote">표시는 학습 관련 저장값의 UTF-8 크기입니다. 실제 localStorage 사용량이나 남은 할당량을 뜻하지 않습니다. 자동 백업은 최신 스냅샷이며 여러 시점의 원문 보관소가 아닙니다. 데이터는 임의로 축소하지 않습니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+'</section>'
+ '<p class="footnote">표시는 학습 관련 저장값의 UTF-8 크기입니다. 실제 localStorage 사용량이나 남은 할당량을 뜻하지 않습니다. 암호화 전 크기 표시는 장기 보관소를 제외한 최근 기록의 추정값입니다. 서버는 최신 진도와 누적 장기 원문을 저장합니다. 데이터는 임의로 축소하지 않습니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+'</section>'
 }
 function retentionWarning(v=practiceData()){
  if(!practiceReady())return '';
@@ -1338,7 +1342,7 @@ function recordsPage(){
  (r.length?unifiedReviewRows(r):'<p class="muted">오늘 예정된 복습이 없습니다.</p>')+
  '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+storagePanel()+metaPanel(null,true)+writtenRecordPanel()+practicePanel()+weaknessPanel()+knowledgeSummary()+adaptiveLearningPanel()+internalEvidencePanel()+transferPanel()+mockPanel()+
  '<section class="panel"><h3>계획용 학습 가능 시간 (선택)</h3><form onsubmit="setPrefs(event)"><div class="form-grid"><div><label class="label">근무일 (분)</label><input type="number" min="15" max="480" name="work" value="'+state.prefs.work+'"></div><div><label class="label">휴무일 (분)</label><input type="number" min="15" max="480" name="rest" value="'+state.prefs.rest+'"></div></div><button class="btn primary wide">저장</button></form><p class="muted">주5일·휴무2일 가정: '+((state.prefs.work*5+state.prefs.rest*2)/60).toFixed(1)+'시간/주. 시간은 달력 배치의 참고값일 뿐입니다. '+btn('오늘 '+(state.off[nowDay()]?'근무일로 변경':'휴무일로 변경'),'toggleOff()','mini')+'</p></section>'+
- '<section class="panel"><h3>모든 과정 저장 및 복원</h3><p class="footnote">전기 필기, 신규 과정, 학습 목표·달력·기억 복습·진행 중 답안까지 하나의 JSON 파일로 백업하고 복원합니다. 기존 전기 전용 JSON도 가져올 수 있습니다. 기기 내 자동 저장과 파일 백업은 별개입니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+(blocked?btn('중단된 복원 취소·원본 복구','recoverInterruptedRestore()','wide'):'')+btn('전체 또는 기존 백업 복원',"$('importFile').click()", 'wide')+btn('2027 시험일정 .ics 저장','exportCalendar()','wide')+btn('전기 기존 복구본·암호화 동기화',"openElectric('backup')",'wide')+'<p class="footnote">기존 전기 암호화 동기화는 전기 기록에만 적용됩니다. 아래 통합 암호화 백업과는 별도입니다.</p></section>'+certSyncPanel()
+ '<section class="panel"><h3>모든 과정 저장 및 복원</h3><p class="footnote">통합 이전 파일은 전기 필기·신규 과정·현재 진도와 장기 답안 원문을 함께 담습니다. 새 기기에 가져올 수 있습니다. JSON은 평문이며 복구용 백업은 손상된 원본과 복구 사본을 별도 저장합니다.</p>'+btn('통합 이전 파일 저장 (장기 원문 포함)','exportPortableBackup()','primary wide')+btn('전체 복구용 JSON 백업 저장','exportBackup()','wide')+(blocked?btn('중단된 복원 취소·원본 복구','recoverInterruptedRestore()','wide'):'')+btn('전체 또는 기존 백업 복원',"$('importFile').click()", 'wide')+btn('2027 시험일정 .ics 저장','exportCalendar()','wide')+btn('전기 기존 복구본·암호화 동기화',"openElectric('backup')",'wide')+'<p class="footnote">기존 전기 암호화 동기화는 전기 기록에만 적용됩니다. 아래 통합 암호화 백업과는 별도입니다.</p></section>'+certSyncPanel()
 }
 function download(text,name,mime){let a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:mime}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function backupPayload(){
@@ -1356,11 +1360,11 @@ const CERT_SYNC_KEY='cert-studio-v1-sync',CERT_SYNC_LIMIT=1400000;
 let certSyncMeta=null,certSyncRaw=null,certSyncBusy=false,certSyncConflict=false,certSyncTimer=null,certSyncSerial=0,certSyncNotice='';
 try{certSyncRaw=localStorage.getItem(CERT_SYNC_KEY);const x=JSON.parse(certSyncRaw||'null');if(x&&/^[a-f0-9]{64}$/.test(x.code)&&Number.isSafeInteger(x.rev)&&x.rev>0)certSyncMeta=x}catch{}
 function certSyncPanel(){
- const m=certSyncMeta;return '<section class="panel"><h3>통합 암호화 백업 · 선택</h3><p class="footnote">전기 필기·실기·산업안전·소방 등 전체 기록을 암호화하여 별도 서버에 저장합니다. 새 기기에서 연결 코드로 명시적으로 복원합니다. 서버 기록은 버전 충돌을 확인하며, JSON 파일도 별도로 보관하세요. 1.4 MB 초과 원문은 지원 브라우저에서 압축한 뒤 암호화합니다. 압축 후 1.4 MB, 원문 8 MB 한도가 있으며 이전 앱은 압축 백업을 읽지 못할 수 있습니다.</p><p class="muted">'+esc(certSyncNotice||(m?'연결됨 · 서버 버전 '+m.rev:'미연결'))+'</p>'+(m?btn('지금 암호화 백업','pushCertSync()','primary wide')+btn('서버 백업 확인·복원','pullCertSync()','wide')+btn('연결 코드 확인','showCertSyncCode()','wide')+btn(m.auto?'자동 백업 끄기':'자동 백업 켜기','toggleCertAuto()','wide')+btn('이 기기 연결 해제','disconnectCertSync()','wide'):btn('새 암호화 백업 만들기','createCertSync()','primary wide')+btn('기존 연결 코드로 복원','connectCertSync()','wide'))+'</section>'
+ const m=certSyncMeta;return '<section class="panel"><h3>통합 암호화 백업 · 선택</h3><p class="footnote">전기 필기·실기·산업안전·소방 등 현재 진도와 장기 원문을 기기에서 암호화해 서버에 저장합니다. 새 기기에서 연결 코드로 명시적으로 복원합니다. 업로드 시 직전 서버 원문도 합쳐 보존하며 다른 기기의 새 버전은 덮어쓰지 않습니다. 압축 후 1.4 MB, 원문 8 MB 한도가 있어 초과하면 통합 이전 JSON을 사용하세요. v5.35 이전 앱에서 새 백업을 읽거나 덮어쓸 수 없습니다.</p><p class="muted">'+esc(certSyncNotice||(m?'연결됨 · 서버 버전 '+m.rev:'미연결'))+'</p>'+(m?btn('지금 암호화 백업','pushCertSync()','primary wide')+btn('서버 백업 확인·복원','pullCertSync()','wide')+btn('연결 코드 확인','showCertSyncCode()','wide')+btn(m.auto?'자동 백업 끄기':'자동 백업 켜기','toggleCertAuto()','wide')+btn('이 기기 연결 해제','disconnectCertSync()','wide'):btn('새 암호화 백업 만들기','createCertSync()','primary wide')+btn('기존 연결 코드로 복원','connectCertSync()','wide'))+'</section>'
 }
 function certSyncStatus(s){certSyncNotice=s;if(view==='records'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))render()}
 function certSyncPersist(m){const raw=JSON.stringify(m);if(localStorage.getItem(CERT_SYNC_KEY)!==certSyncRaw)throw Error('다른 화면에서 백업 연결을 변경했습니다. 다시 열어주세요.');localStorage.setItem(CERT_SYNC_KEY,raw);certSyncRaw=raw;certSyncMeta=m}
-function certSyncCheck(){if(localStorage.getItem(CERT_KEY)!==observedCertRaw)throw Error('다른 화면에서 학습 기록이 변경되었습니다. 최신 기록을 확인하세요.');if(blocked||pendingRestore||localStorage.getItem(RESTORE_KEY))throw Error('학습 기록 복구가 필요합니다.');if(!globalThis.crypto?.subtle)throw Error('HTTPS 암호화 환경이 필요합니다.');if(localStorage.getItem(CERT_SYNC_KEY)!==certSyncRaw)throw Error('다른 화면에서 백업 연결을 변경했습니다.')}
+function certSyncCheck(){if(localStorage.getItem(CERT_KEY)!==observedCertRaw)throw Error('다른 화면에서 학습 기록이 변경되었습니다. 최신 기록을 확인하세요.');if(blocked||pendingRestore||archiveBusy||localStorage.getItem(RESTORE_KEY))throw Error('학습 기록 복구 또는 장기 보관 완료 후 다시 백업하세요.');if(!globalThis.crypto?.subtle)throw Error('HTTPS 암호화 환경이 필요합니다.');if(localStorage.getItem(CERT_SYNC_KEY)!==certSyncRaw)throw Error('다른 화면에서 백업 연결을 변경했습니다.')}
 const CERT_SYNC_EXPANDED_LIMIT=8000000;
 const csHex=x=>Array.from(new Uint8Array(x),b=>b.toString(16).padStart(2,'0')).join('');
 const csBytes=s=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
@@ -1368,9 +1372,44 @@ function csB64(x){let bytes=new Uint8Array(x),s='';for(let i=0;i<bytes.length;i+
 const csUnB64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 async function csKey(code){return crypto.subtle.importKey('raw',csBytes(code),'AES-GCM',false,['encrypt','decrypt'])}
 async function csAuth(code){return csHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('cert-sync-auth-v1:'+code)))}
-const csAAD=()=>new TextEncoder().encode('cert-studio-backup-v2');
+const csAAD=(version=2)=>new TextEncoder().encode('cert-studio-backup-v'+version);
 async function certSyncRequest(code,method='GET',payload=null){const headers={Authorization:'Bearer '+await csAuth(code)};if(payload)headers['Content-Type']='application/json';const r=await fetch('/cert/api/sync',{method,headers,cache:'no-store',credentials:'omit',...(payload?{body:JSON.stringify(payload)}:{})});if(r.status===404&&method==='GET')return null;if(r.status===409){certSyncConflict=true;throw Error('서버에 다른 기기의 새 백업이 있습니다. 자동 업로드를 중단했습니다. 서버 백업을 확인하세요.')}if(!r.ok)throw Error('서버 응답 '+r.status);return r.json()}
-function certSyncSnapshot(){const x=backupPayload();if(x.certRaw!==undefined||x.elecRaw!==undefined||!x.cert)throw Error('손상된 기록을 먼저 복구하세요.');if(certSyncMeta?.hasCert&&!localStorage.getItem(CERT_KEY)||certSyncMeta?.hasElec&&!localStorage.getItem(ELEC_KEY))throw Error('이전 백업에 있던 저장 영역을 찾지 못했습니다. 서버 원본을 보호하기 위해 중단합니다.');return {format:x.format,savedAt:x.savedAt,cert:x.cert,elec:x.elec}}
+const PORTABLE_FORMAT='cert-studio-backup-v3';
+function captureTransferStores(){return {cert:localStorage.getItem(CERT_KEY),elec:localStorage.getItem(ELEC_KEY)}}
+function assertTransferStores(source){
+ if(archiveBusy||pendingRestore||localStorage.getItem(RESTORE_KEY)||localStorage.getItem(CERT_KEY)!==source.cert||localStorage.getItem(ELEC_KEY)!==source.elec)throw Error('백업 준비 중 기록이 변경되었습니다. 최신 기록으로 다시 백업하세요.')
+}
+function archiveBundle(entries){return {format:ARCHIVE_FORMAT,entries:entries.map(({key,raw})=>({key,raw}))}}
+async function portableSnapshot(source=captureTransferStores()){
+ if(blocked||pendingRestore||archiveBusy||!practiceReady())throw Error('기록 또는 학습 모듈을 확인한 뒤 이전 파일을 만드세요.');
+ assertTransferStores(source);
+ const x=backupPayload();if(x.certRaw!==undefined||x.elecRaw!==undefined||!x.cert)throw Error('손상된 기록은 복구용 JSON으로 먼저 보관하세요.');
+ const rows=await archiveReadAll(),entries=await validateArchiveBundle(archiveBundle(rows));assertTransferStores(source);
+ return {format:PORTABLE_FORMAT,savedAt:x.savedAt,cert:JSON.parse(JSON.stringify(x.cert)),elec:x.elec,archive:archiveBundle(entries)}
+}
+async function exportPortableBackup(){
+ try{const x=await portableSnapshot();download(JSON.stringify(x),'cert-studio-transfer-'+nowDay()+'.json','application/json');notice='통합 이전 파일 생성 완료 · 장기 원문 '+x.archive.entries.length+'개. 파일은 암호화되지 않았습니다.'}catch(e){notice='통합 이전 파일 생성 실패 · '+e.message+' 복구용 JSON과 장기 보관 JSON을 각각 저장할 수 있습니다.'}render()
+}
+function validateSyncPayload(x){
+ if(!['cert-studio-backup-v2',PORTABLE_FORMAT].includes(x?.format)||!x.cert||!stateValid(x.cert)||x.certRaw!==undefined||x.elecRaw!==undefined||!practiceReady())throw Error('지원되지 않는 통합 백업');
+ if(x.format===PORTABLE_FORMAT&&(!x.archive||x.archive.format!==ARCHIVE_FORMAT||!Array.isArray(x.archive.entries)))throw Error('장기 원문 목록이 없는 통합 백업');
+ return x
+}
+async function mergeArchiveForUpload(local,remote){
+ validateSyncPayload(local);validateSyncPayload(remote);
+ const current=await validateArchiveBundle(local.archive),previous=remote.format===PORTABLE_FORMAT?await validateArchiveBundle(remote.archive):[];
+ const identity=s=>JSON.stringify([s.id,s.started,s.course,s.stage,s.mode,s.tasks]);
+ const retained=new Set((local.cert.practiceV59?.history||[]).map(identity));
+ const lost=(remote.cert.practiceV59?.history||[]).filter(s=>!retained.has(identity(s)));
+ const extra=await archiveEntries(lost);
+ const merged=new Map();for(const entry of [...previous,...extra,...current]){const old=merged.get(entry.key);if(old&&old.raw!==entry.raw)throw Error('장기 원문 식별자 충돌');merged.set(entry.key,entry)}
+ const archive=archiveBundle([...merged.values()]);if(archive.entries.length>50000)throw Error('보관 목록 용량 한도 초과');
+ return {...local,archive}
+}
+async function certSyncSnapshot(source=captureTransferStores()){
+ if(certSyncMeta?.hasCert&&!source.cert||certSyncMeta?.hasElec&&!source.elec)throw Error('이전 백업에 있던 저장 영역을 찾지 못했습니다. 서버 원본을 보호하기 위해 중단합니다.');
+ return portableSnapshot(source)
+}
 /* Compress only large snapshots. The encrypted server envelope and small legacy JSON are unchanged.
  * Streaming output is bounded to prevent excessive allocation on compressed input. */
 async function csTransform(bytes,kind,limit){
@@ -1384,20 +1423,48 @@ async function csSeal(code,x){
  let data=new TextEncoder().encode(JSON.stringify(x));if(data.length>CERT_SYNC_EXPANDED_LIMIT)throw Error('백업 원문 용량 한도 초과. 전체 JSON 파일을 사용하세요.');
  if(data.length>CERT_SYNC_LIMIT)data=await csTransform(data,'compress',CERT_SYNC_LIMIT);
  if(data.length>CERT_SYNC_LIMIT)throw Error('백업 용량 한도 초과. 전체 JSON 파일을 사용하세요.');
- const iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:csAAD()},await csKey(code),data);return {iv:csB64(iv),body:csB64(body)}
+ const version=x?.format==='cert-studio-backup-v3'?3:2,iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:csAAD(version)},await csKey(code),data);return {iv:csB64(iv),body:csB64(body),...(version===3?{formatVersion:3}:{})}
 }
 async function csOpen(code,r){
  if(!r||!Number.isSafeInteger(r.revision)||r.revision<1||typeof r.body!=='string'||r.body.length>2000000||typeof r.iv!=='string')throw Error('잘못된 서버 백업');
- const iv=csUnB64(r.iv);if(iv.length!==12)throw Error('잘못된 암호화 데이터');
- let data=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:csAAD()},await csKey(code),csUnB64(r.body)));
+ if(r.formatVersion!==undefined&&r.formatVersion!==3)throw Error('지원되지 않는 백업 버전');
+ const version=r.formatVersion===3?3:2,iv=csUnB64(r.iv);if(iv.length!==12)throw Error('잘못된 암호화 데이터');
+ let data=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:csAAD(version)},await csKey(code),csUnB64(r.body)));
  if(data.length>CERT_SYNC_LIMIT)throw Error('암호화 데이터 용량 한도 초과');
  if(data[0]===0x1f&&data[1]===0x8b)data=await csTransform(data,'decompress',CERT_SYNC_EXPANDED_LIMIT);
- return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
+ const x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));if((version===3)!==(x?.format==='cert-studio-backup-v3'))throw Error('백업 형식과 암호화 버전 불일치');return x
 }
 function scheduleCertSync(){if(!certSyncMeta?.auto||certSyncConflict)return;certSyncSerial++;clearTimeout(certSyncTimer);certSyncTimer=setTimeout(()=>pushCertSync(true),1800)}
-async function pushCertSync(auto=false){if(certSyncBusy||!certSyncMeta||certSyncConflict)return false;if(auto&&navigator.onLine===false)return false;certSyncBusy=true;const m=certSyncMeta,serial=certSyncSerial;try{certSyncCheck();const x=certSyncSnapshot(),box=await csSeal(m.code,x);certSyncCheck();const r=await certSyncRequest(m.code,'PUT',{revision:m.rev,...box});if(!Number.isSafeInteger(r.revision)||r.revision!==m.rev+1)throw Error('서버 버전 확인 실패');certSyncPersist({...m,rev:r.revision,hasCert:!!localStorage.getItem(CERT_KEY),hasElec:!!x.elec});certSyncStatus('암호화 백업 완료 · '+new Date().toLocaleTimeString('ko-KR'));return true}catch(e){certSyncStatus('기기 원본 유지 · '+e.message);return false}finally{certSyncBusy=false;if(!certSyncConflict&&certSyncMeta?.auto&&serial!==certSyncSerial)scheduleCertSync()}}
-async function createCertSync(){if(certSyncBusy||certSyncMeta||!confirm('전체 기록의 암호화 백업을 만들까요? 연결 코드를 잃어버리면 서버 백업을 복호화할 수 없습니다.'))return;certSyncBusy=true;try{certSyncCheck();const code=csHex(crypto.getRandomValues(new Uint8Array(32))),x=certSyncSnapshot(),box=await csSeal(code,x);const r=await certSyncRequest(code,'PUT',{revision:0,...box});if(r.revision!==1)throw Error('서버 버전 확인 실패');try{certSyncPersist({code,rev:r.revision,auto:false,hasCert:!!localStorage.getItem(CERT_KEY),hasElec:!!x.elec})}catch(e){window.prompt('연결 정보 저장 실패. 서버 백업 복구용 코드를 반드시 보관하세요.',code);throw e}window.prompt('다른 기기에서 사용할 비밀 연결 코드입니다. 안전한 곳에 보관하세요.',code);certSyncStatus('통합 암호화 백업 생성 완료')}catch(e){certSyncStatus(e.message)}finally{certSyncBusy=false}}
-async function loadCertSync(code){const r=await certSyncRequest(code);if(!r)throw Error('연결된 백업이 없습니다.');const x=await csOpen(code,r);if(x?.format!=='cert-studio-backup-v2'||!x.cert||!stateValid(x.cert))throw Error('지원되지 않는 통합 백업');if(x.elec){const api=await ensureElectric();if(api.status().syncLinked)throw Error('기존 전기 전용 동기화를 먼저 연결 해제하세요.');if(!api.validate(x.elec))throw Error('전기 기록 검증 실패')}if(!await restoreBackup(x))return false;certSyncPersist({code,rev:r.revision,auto:!!certSyncMeta?.auto,hasCert:!!localStorage.getItem(CERT_KEY),hasElec:!!localStorage.getItem(ELEC_KEY)});certSyncConflict=false;certSyncStatus('서버 백업 복원 완료');return true}
+async function pushCertSync(auto=false){
+ if(certSyncBusy||!certSyncMeta||certSyncConflict)return false;if(auto&&navigator.onLine===false)return false;
+ certSyncBusy=true;const m=certSyncMeta,serial=certSyncSerial;
+ try{
+  certSyncCheck();const source=captureTransferStores(),local=await certSyncSnapshot(source);
+  const remote=await certSyncRequest(m.code);
+  if(!remote||remote.revision!==m.rev){certSyncConflict=true;throw Error('서버 백업이 변경되었거나 없습니다. 원본 보호를 위해 업로드를 중단합니다.')}
+  const x=await mergeArchiveForUpload(local,await csOpen(m.code,remote)),box=await csSeal(m.code,x);
+  certSyncCheck();assertTransferStores(source);const r=await certSyncRequest(m.code,'PUT',{revision:m.rev,...box});
+  if(r.revision!==m.rev+1||r.formatVersion!==3)throw Error('서버 버전 확인 실패');
+  certSyncPersist({...m,rev:r.revision,hasCert:!!source.cert,hasElec:!!x.elec});certSyncStatus('암호화 백업 완료 · 장기 원문 '+x.archive.entries.length+'개 · '+new Date().toLocaleTimeString('ko-KR'));return true
+ }catch(e){certSyncStatus('기기 원본 유지 · '+e.message);return false}
+ finally{certSyncBusy=false;if(!certSyncConflict&&certSyncMeta?.auto&&serial!==certSyncSerial)scheduleCertSync()}
+}
+async function createCertSync(){
+ if(certSyncBusy||certSyncMeta||!confirm('현재 진도와 장기 원문을 포함한 암호화 백업을 만들까요? 연결 코드를 잃으면 서버 백업을 복호화할 수 없습니다.'))return;
+ certSyncBusy=true;
+ try{
+  certSyncCheck();const source=captureTransferStores(),code=csHex(crypto.getRandomValues(new Uint8Array(32))),x=await certSyncSnapshot(source),box=await csSeal(code,x);
+  certSyncCheck();assertTransferStores(source);const r=await certSyncRequest(code,'PUT',{revision:0,...box});if(r.revision!==1||r.formatVersion!==3)throw Error('서버 버전 확인 실패');
+  try{certSyncPersist({code,rev:r.revision,auto:false,hasCert:!!source.cert,hasElec:!!x.elec})}catch(e){window.prompt('연결 정보 저장 실패. 서버 백업 복구용 코드를 반드시 보관하세요.',code);throw e}
+  window.prompt('다른 기기에서 사용할 비밀 연결 코드입니다. 안전한 곳에 보관하세요.',code);certSyncStatus('통합 암호화 백업 생성 완료 · 장기 원문 '+x.archive.entries.length+'개')
+ }catch(e){certSyncStatus(e.message)}finally{certSyncBusy=false}
+}
+async function loadCertSync(code){
+ const r=await certSyncRequest(code);if(!r)throw Error('연결된 백업이 없습니다.');const x=validateSyncPayload(await csOpen(code,r));
+ if(!await restoreBackup(x,true))return false;
+ certSyncPersist({code,rev:r.revision,auto:!!certSyncMeta?.auto,hasCert:!!localStorage.getItem(CERT_KEY),hasElec:!!localStorage.getItem(ELEC_KEY)});
+ certSyncConflict=false;certSyncStatus('서버 백업 복원 완료'+(x.format===PORTABLE_FORMAT?' · 장기 원문 '+x.archive.entries.length+'개 포함':' · 이전 백업 형식(기기 보관소 유지)'));return true
+}
 async function connectCertSync(){if(certSyncBusy||certSyncMeta)return;const code=String(window.prompt('기존 통합 암호화 백업 연결 코드 64자리를 입력하세요.')||'').trim().toLowerCase();if(!/^[a-f0-9]{64}$/.test(code))return;certSyncBusy=true;try{if(!globalThis.crypto?.subtle)throw Error('HTTPS 암호화 환경이 필요합니다.');await loadCertSync(code)}catch(e){certSyncStatus(e.message)}finally{certSyncBusy=false}}
 async function pullCertSync(){if(certSyncBusy||!certSyncMeta)return;certSyncBusy=true;try{await loadCertSync(certSyncMeta.code)}catch(e){certSyncStatus(e.message)}finally{certSyncBusy=false}}
 function showCertSyncCode(){if(certSyncMeta)window.prompt('비밀 연결 코드. 다른 사람에게 공개하지 마세요.',certSyncMeta.code)}
@@ -1411,19 +1478,26 @@ function rollbackJournal(){
  for(const [k,v] of Object.entries(j.changes))putRaw(k,v.before);localStorage.removeItem(RESTORE_KEY);return true
 }
 function recoverInterruptedRestore(){if(!confirm('중단된 복원을 취소하고 복원 직전 기록으로 돌아갈까요? 먼저 전체 JSON을 저장하세요.'))return;try{rollbackJournal();location.reload()}catch(e){blocked=true;storageOK=false;notice=e.message;render()}}
-async function restoreBackup(x){
+async function restoreBackup(x,fromServer=false){
  if(pendingRestore||archiveBusy){notice='장기 보관 또는 복원이 진행 중입니다.';render();return false}
  try{if(localStorage.getItem(RESTORE_KEY)){notice='중단된 복원을 먼저 복구하세요.';render();return false}}catch{return false}
- let combined=['cert-studio-backup-v1','cert-studio-backup-v2'].includes(x?.format),electricOnly=x?.v===1&&Array.isArray(x.done)&&Array.isArray(x.history)&&x.records;
+ let portable=x?.format===PORTABLE_FORMAT,combined=['cert-studio-backup-v1','cert-studio-backup-v2',PORTABLE_FORMAT].includes(x?.format),electricOnly=x?.v===1&&Array.isArray(x.done)&&Array.isArray(x.history)&&x.records;
  let incoming=electricOnly?null:combined?x.cert:x,electric=electricOnly?x:combined?x.elec:null;
  if(combined&&(x.certRaw!=null||x.elecRaw!=null)||incoming&&!stateValid(incoming)||!incoming&&!electric||combined&&!incoming){notice='올바른 통합 앱 백업 파일이 아닙니다.';render();return false}
- if(incoming?.practiceV59&&!practiceReady()){notice='보충 연습 모듈을 온라인에서 갱신한 뒤 복원하세요. 원본은 변경하지 않습니다.';render();return false}
- if(!confirm(electricOnly?'전기 필기 기록만 이 백업으로 복원할까요? 다른 자격증의 기록은 유지됩니다.':electric?'모든 자격증 기록을 이 백업으로 복원할까요? 기존 상태도 복구본으로 남깁니다.':'통합 학습 기록을 복원할까요? 전기 필기는 유지됩니다.'))return false;
- pendingRestore=true;let beforeCert,beforeElec,wrote=false,api=null,journal=null;const priorBlocked=blocked,priorStorageOK=storageOK;
+ if(portable&&(!x.archive||x.archive.format!==ARCHIVE_FORMAT||!Array.isArray(x.archive.entries))){notice='장기 원문이 누락된 이전 파일입니다.';render();return false}
+ if((portable||incoming?.practiceV59)&&!practiceReady()){notice='보충 연습 모듈을 온라인에서 갱신한 뒤 복원하세요. 원본은 변경하지 않습니다.';render();return false}
+ if(!confirm(portable?'현재 진도를 이전 파일의 진도로 교체하고 장기 원문을 추가할까요? 기존 장기 원문과 이전 완료 답안을 보존합니다.':electricOnly?'전기 필기 기록만 이 백업으로 복원할까요? 다른 자격증의 기록은 유지됩니다.':electric?'모든 자격증 기록을 이 백업으로 복원할까요? 기존 상태도 복구본으로 남깁니다.':'통합 학습 기록을 복원할까요? 전기 필기는 유지됩니다.'))return false;
+ pendingRestore=true;let beforeCert,beforeElec,wrote=false,api=null,journal=null,archiveAdded=0;const priorBlocked=blocked,priorStorageOK=storageOK;
  try{
   // Capture before the asynchronous validation step; abort if another tab changes either store.
   beforeCert=localStorage.getItem(CERT_KEY);beforeElec=localStorage.getItem(ELEC_KEY);
-  if(electric){api=await ensureElectric();if(!api.validate(electric))throw Error('전기 백업 형식을 검증하지 못했습니다.');if(api.status().syncBusy)throw Error('전기 동기화가 진행 중입니다. 완료 후 다시 복원하세요.')}
+  if(electric){api=await ensureElectric();if(!api.validate(electric))throw Error('전기 백업 형식을 검증하지 못했습니다.');if(api.status().syncBusy)throw Error('전기 동기화가 진행 중입니다. 완료 후 다시 복원하세요.');if(fromServer&&api.status().syncLinked)throw Error('기존 전기 전용 동기화를 먼저 연결 해제하세요.')}
+  if(portable){
+   const entries=await validateArchiveBundle(x.archive),retained=new Set((incoming.practiceV59?.history||[]).map(s=>JSON.stringify(s)));let localRecent=[];
+   if(beforeCert){try{const old=JSON.parse(beforeCert);if(stateValid(old))localRecent=(old.practiceV59?.history||[]).filter(s=>!retained.has(JSON.stringify(s)))}catch{}}
+   if(localStorage.getItem(CERT_KEY)!==beforeCert||localStorage.getItem(ELEC_KEY)!==beforeElec||localStorage.getItem(RESTORE_KEY))throw Error('복원 준비 중 기록이 변경되었습니다.');
+   archiveAdded=await archiveWrite([...entries,...await archiveEntries(localRecent)]);archiveRows=null;
+  }
   if(localStorage.getItem(CERT_KEY)!==beforeCert||localStorage.getItem(ELEC_KEY)!==beforeElec||localStorage.getItem(RESTORE_KEY))throw Error('복원 준비 중 다른 화면에서 기록이 변경되었습니다. 최신 기록을 먼저 확인하세요.');
   if(incoming&&beforeCert)localStorage.setItem(CERT_KEY+'-before-restore',beforeCert);
   if(electric&&beforeElec)localStorage.setItem('electric30-recovery-before',JSON.stringify({capturedAt:Date.now(),date:nowDay(),raw:beforeElec}));
@@ -1436,10 +1510,10 @@ async function restoreBackup(x){
   if(electric){journal.changes[ELEC_KEY].after=localStorage.getItem(ELEC_KEY);localStorage.setItem(RESTORE_KEY,JSON.stringify(journal))}
   localStorage.removeItem(RESTORE_KEY);
   if(incoming){state=incoming;observedCertRaw=localStorage.getItem(CERT_KEY);blocked=false;storageOK=true}else{blocked=priorBlocked;storageOK=priorStorageOK}
-  notice=blocked?'전기 필기 복원 완료. 통합 학습 기록의 복구는 별도로 필요합니다.':'선택한 기록을 복원했습니다. 학습 위치에서 이어서 공부할 수 있습니다.';view='records';applyTheme();electricTheme();return true
+  notice=blocked?'전기 필기 복원 완료. 통합 학습 기록의 복구는 별도로 필요합니다.':portable?'현재 진도 복원 및 장기 원문 병합 완료 · 신규 원문 '+archiveAdded+'개':'선택한 기록을 복원했습니다. 학습 위치에서 이어서 공부할 수 있습니다.';view='records';applyTheme();electricTheme();return true
  }catch(e){
   if(wrote){try{rollbackJournal();if(electric&&beforeElec)api?.reloadCommitted();observedCertRaw=localStorage.getItem(CERT_KEY)}catch{storageOK=false;blocked=true}}
-  notice='복원 실패: '+e.message+' 기존 복구본을 확인하세요.';return false
+  notice='복원 실패: '+e.message+(archiveAdded?' 장기 원문 '+archiveAdded+'개는 안전하게 추가되었으나 진도 복원은 완료되지 않았습니다.':' 기존 복구본을 확인하세요.');return false
  }finally{pendingRestore=false;render()}
 }
 function icsText(){let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Cert Studio//Qualification Calendar//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH'];let safe=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');let stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
@@ -1449,6 +1523,7 @@ function exportCalendar(){download(icsText(),'cert-2027-exams.ics','text/calenda
 
 /* v5.1 — one workspace, same-origin electric engine and original storage. */
 let pendingElectric=null,electricLoading=null,electricReady=false,frameError='',pendingRestore=false;
+function certRestoreValidationActive(){return pendingRestore===true}
 function electricAPI(){try{return $('electricFrame')?.contentWindow?.CertElectric||null}catch{return null}}
 function fitElectric(){
  if(view!=='electric')return;
@@ -1471,7 +1546,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v534-20261207';
+  f.src='/cert/electric.html?release=v535-20261207';
  });
  return electricLoading
 }
@@ -1620,7 +1695,7 @@ function practiceHubPage(){
    (practiceHubKind!=='mock'?'<details class="advanced-practice section"><summary>사고력 훈련 · 적용·설명·연결·가설</summary>'+transferCard(c.id,stage,avoid,active)+reasoningCard(c.id,stage,avoid,active)+integratedCard(c.id,stage,avoid,active)+hypothesisCard(c.id,stage,avoid,active)+'</details>':'')+
    '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 복합 계산과 전용 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(paths[u.id]?.track==='confirm'&&!active?btn('압축 확인 3문항',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"',true)",'mini secondary'):'')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
  }
- if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 최근 목록에서 제외':'')+'. 최근 기록은 전체 JSON에 포함되며 장기 보관 원문은 별도 파일입니다.</p></section>';
+ if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 최근 목록에서 제외':'')+'. 최근 기록과 장기 원문은 통합 이전 파일 및 새 암호화 백업에 포함됩니다.</p></section>';
  return out+btn('학습으로',"openView('study')",'wide')
 }
 function openPracticeActive(){
