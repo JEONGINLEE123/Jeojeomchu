@@ -107,7 +107,16 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
   for(let u of order){let ns=variants(u),qs=rows(u),ts=textRows(u);if(stage==='실기'&&ns.length)addCalc(ns[0]);else if(stage==='실기')addFixed(ts[0]||qs[0],'text');else addFixed(qs[0],'choice')}
   // New practical mocks use authored open questions; old fixed-as-text IDs remain valid for saved sessions.
   let second=order.flatMap(u=>stage==='실기'?textRows(u):rows(u)).filter(id=>!selected.some(t=>t.id===id));for(let id of shuffle(second,r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)))){if(selected.length>=20)break;addFixed(id,stage==='실기'?'text':'choice')}
- }else if(uid!==null){let u=allowed[0],ns=variants(u),qs=rows(u);if(ns.length){addCalc(ns[0]);for(let id of qs.slice(0,3))addFixed(id,'choice');addCalc(ns[1]||ns[0])}else for(let id of qs.slice(0,5))addFixed(id,'choice')}
+ }else if(uid!==null){let u=allowed[0],ns=variants(u),qs=rows(u);
+  if(mode==='repair'){
+   const trouble=new Map(),focusSet=new Set();
+   for(const h of (v.history||[]).slice().reverse()){if(!coachSafeAt(h.completed,now))continue;for(let i=0;i<h.tasks.length;i++){const t=h.tasks[i],q=task(t),a=h.answers[i];if(!q||q.uid!==uid||q.kind==='text'||trouble.has(t.id))continue;const g=grade(q,a),bad=answered(q,a)&&!g.correct;trouble.set(t.id,bad);if(bad)focusSet.add(q.focus)}}
+   // One relevant retry plus unused alternatives; generated retries always receive a fresh seed.
+   ns.sort((a,b)=>Number(!!trouble.get(b))-Number(!!trouble.get(a)));
+   const retry=qs.find(id=>trouble.get(id)),alternatives=qs.filter(id=>id!==retry).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b))||Number(focusSet.has(fixed.get(b)?.focus))-Number(focusSet.has(fixed.get(a)?.focus)));
+   qs=retry?[retry,...alternatives]:alternatives;
+  }
+  if(ns.length){addCalc(ns[0]);for(let id of qs.slice(0,3))addFixed(id,'choice');addCalc(ns[1]||ns[0])}else for(let id of qs.slice(0,5))addFixed(id,'choice')}
  else for(let u of order.slice(0,5)){let ns=variants(u);if(ns.length&&r(2)===0)addCalc(ns[0]);else addFixed(rows(u)[0],'choice')}
  if(!selected.length)return null;
  let tasks=shuffle(selected,r),minutes=stage==='필기'?Math.max(5,Math.ceil(tasks.length*1.5)):Math.max(10,tasks.length*3);
@@ -608,7 +617,7 @@ function coachRoute(uid,evidence,records={},avoid=[],v=null,now=Date.now()){
  const target=units.get(uid),e=evidence?.[uid],links=coachLinks(uid).map(x=>({...x,status:evidence?.[x.id]?.status||'no-evidence',wrong:evidence?.[x.id]?.wrong||0,correct:evidence?.[x.id]?.correct||0,observations:evidence?.[x.id]?.observations||0}));
  if(!target||!e||avoid.includes(uid)||!COACH_RANK[e.status])return null;
  const sameDay=at=>new Date(at).toDateString()===new Date(now).toDateString();
- const recentlyChecked=id=>(v?.history||[]).some(s=>s.completed>=e.issueAt&&coachSafeAt(s.completed,now)&&sameDay(s.completed)&&['repair','drill','calc'].includes(s.mode)&&s.uid===id);
+ const recentlyChecked=id=>(v?.history||[]).some(s=>(s.completed>e.issueAt||id===uid&&s.mode==='repair'&&s.completed===e.issueAt)&&coachSafeAt(s.completed,now)&&sameDay(s.completed)&&['repair','drill','calc'].includes(s.mode)&&s.uid===id);
  const available=id=>!avoid.includes(id)&&!recentlyChecked(id);
  if(!available(uid))return null;
  let next=uid,action=e.status==='repeated-error'?'repair':e.status==='manual-review'?'manual':'check',relation=null;
