@@ -617,13 +617,18 @@ function coachRoute(uid,evidence,records={},avoid=[],v=null,now=Date.now()){
  const target=units.get(uid),e=evidence?.[uid],links=coachLinks(uid).map(x=>({...x,status:evidence?.[x.id]?.status||'no-evidence',wrong:evidence?.[x.id]?.wrong||0,correct:evidence?.[x.id]?.correct||0,observations:evidence?.[x.id]?.observations||0}));
  if(!target||!e||avoid.includes(uid)||!Object.hasOwn(COACH_RANK,e.status))return null;
  const sameDay=at=>new Date(at).toDateString()===new Date(now).toDateString();
- const recentlyChecked=id=>(v?.history||[]).some(s=>(s.completed>e.issueAt||id===uid&&s.mode==='repair'&&s.completed===e.issueAt)&&coachSafeAt(s.completed,now)&&sameDay(s.completed)&&['repair','drill','calc'].includes(s.mode)&&s.uid===id);
- const available=id=>!avoid.includes(id)&&!recentlyChecked(id);
- if(!available(uid))return null;
+ const todaySessions=id=>(v?.history||[]).filter(s=>coachSafeAt(s.completed,now)&&sameDay(s.completed)&&['repair','drill','calc'].includes(s.mode)&&s.uid===id);
+ // A failed diagnostic check may justify a first repair that day; it is not itself a repair.
+ const available=(id,mode)=>{if(avoid.includes(id))return false;const list=todaySessions(id);
+  if(mode==='repair')return !list.some(s=>s.mode==='repair');
+  if(mode==='manual')return true;
+  return !list.some(s=>s.mode==='repair'||id!==uid&&s.completed>e.issueAt)&&list.filter(s=>s.mode==='drill'||s.mode==='calc').length<2
+ };
  let next=uid,action=e.status==='repeated-error'?'repair':e.status==='manual-review'?'manual':'check',relation=null;
+ if(!available(uid,action))return null;
  // A single wrong answer, missing answer, unit error or self-report cannot trigger a prerequisite detour.
  if(e.status==='repeated-error'){
-  const candidates=links.filter(x=>available(x.id)&&units.get(x.id)?.course===target.course&&(x.status==='repeated-error'||x.status==='one-error'||(records?.[x.id]&&['record-only','limited-correct','uncertain','missing','format'].includes(x.status))));
+  const candidates=links.filter(x=>available(x.id,x.status==='repeated-error'?'repair':'check')&&units.get(x.id)?.course===target.course&&(x.status==='repeated-error'||x.status==='one-error'||(records?.[x.id]&&['record-only','limited-correct','uncertain','missing','format'].includes(x.status))));
   const rank=x=>x.status==='repeated-error'?3:x.status==='one-error'?2:1;
   const p=candidates.sort((a,b)=>rank(b)-rank(a)||b.wrong-a.wrong)[0];
   if(p){next=p.id;relation=p.relation;action=p.status==='repeated-error'?'repair':'check'}
