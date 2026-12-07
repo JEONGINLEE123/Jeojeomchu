@@ -643,5 +643,51 @@ function coachPlans(v,logs,records,now=Date.now(),course=null,stage=null,avoid=[
  return [...units.values()].filter(u=>(!course||u.course===course)&&(!stage||u.stage===stage)&&(!targets||targets.has(u.id))).map(u=>coachRoute(u.id,evidence,records,avoid,v,now)).filter(Boolean).sort((a,b)=>b.rank-a.rank||b.at-a.at||a.target.localeCompare(b.target))
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+
+/* v5.25 — learning density is advice derived from retained answer evidence.
+ * No change to mastery, official scores, review due dates, or saved session format.
+ * A conservative short route needs evidence in this very unit, not a transferred score. */
+const PATH_RECENT=7*86400000,PATH_SPACING=86400000;
+function pathProfiles(v,logs=[],records={},now=Date.now()){
+ const evidence=coachEvidence(v,logs,records,now),by=new Map([...units.keys()].map(id=>[id,new Map()]));
+ // Only actual completed, objectively graded practice answers count for the short route.
+ // Distinct IDs are question families, not claims of statistical independence.
+ for(const s of (Array.isArray(v?.history)?v.history:[])){
+  if(!coachSafeAt(s?.completed,now)||now-s.completed>PATH_RECENT||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
+  for(let i=0;i<s.tasks.length;i++){
+   const t=s.tasks[i],q=task(t),a=s.answers[i];if(!q||!a||q.kind==='text')continue;
+   const m=by.get(q.uid),old=m?.get(t.id);if(!m||old&&old.at>s.completed)continue;
+   const good=answered(q,a)&&grade(q,a).correct===true&&!['불확실','추측'].includes(a.confidence);
+   m.set(t.id,{id:t.id,at:s.completed,session:s.id,kind:q.kind,good});
+  }
+ }
+ const out={};
+ for(const u of units.values()){
+  const e=evidence[u.id],rows=[...by.get(u.id).values()],good=rows.filter(r=>r.good),times=good.map(r=>r.at),span=times.length?Math.max(...times)-Math.min(...times):0;
+  const sessions=new Set(good.map(r=>r.session)).size,calcs=good.filter(r=>r.kind==='calc').length,numeric=(CALC?.ids||[]).some(id=>CALC.uid(id)===u.id);
+  const linkedWeak=coachLinks(u.id).filter(l=>['repeated-error','one-error'].includes(evidence[l.id]?.status));
+  const dirty=e.wrong+e.format+e.uncertain+e.missing+e.manualFail>0;
+  const failed=records?.[u.id]?.mastered===false;
+  const strong=!dirty&&!failed&&!linkedWeak.length&&rows.length===good.length&&good.length>=4&&sessions>=2&&span>=PATH_SPACING&&(!numeric||calcs>=1);
+  let track='foundation',reason='이 단원의 직접 확인 근거가 충분하지 않아 전체 원리부터 학습합니다.';
+  if(strong){track='confirm';reason='최근 7일에 서로 다른 '+good.length+'개 문항군 정답, 24시간 이상 간격의 '+sessions+'회 풀이가 관측됐습니다.'+(numeric?' 계산 정답도 포함합니다.':'')+' 설명을 단축할 수 있지만 정규 확인시험은 그대로 봅니다.'}
+  else if(dirty||failed||linkedWeak.length){track='focus';reason=e.format?'단위·입력 형식 신호를 먼저 살피고 풀이 단계와 전체 원리를 함께 확인합니다.':e.wrong?'관측된 오답의 관련 원리와 다른 조건의 예제를 먼저 확인합니다.':e.uncertain||e.missing?'추측·도움·미응답의 근거를 확인하고 전체 개념을 열어 둡니다.':e.manualFail?'서술형 자기 점검이 부족하므로 모형 답안과 근거를 다시 확인합니다.':failed?'기존 정규 확인에서 통과하지 못한 기록이 있으므로 보완 설명부터 학습합니다.':'연결된 선수 단원에 오답 신호가 있어 설명을 단축하지 않습니다.'}
+  else if(good.length>0){reason='최근 직접 정답 '+good.length+'개 문항군이 있으나 서로 다른 유형·시간 간격'+(numeric?'·계산 근거':'')+' 조건이 충분하지 않습니다. 전체 설명을 유지합니다.'}
+  out[u.id]={uid:u.id,track,reason,correctFamilies:good.length,sessions,spanHours:Math.floor(span/3600000),calcs,numeric,linkedWeak:linkedWeak.map(l=>l.id),evidence:e,priority:e.format?'units':e.manualFail?'written':'concept'};
+ }
+ return out
+}
+function pathProfile(uid,v,logs=[],records={},now=Date.now()){return pathProfiles(v,logs,records,now)[uid]||null}
+function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}){
+ // Normal drill is the safe fallback; direct callers cannot force the short route.
+ const p=pathProfile(uid,v,logs,records,now),s=makeSession(v,course,stage,'drill',uid,seed,now,avoid);
+ if(!s||p?.track!=='confirm'||s.tasks.length<3)return s;
+ const seen=new Set((v.history||[]).flatMap(h=>h.tasks.filter(t=>t.kind!=='calc').map(t=>t.id))),calc=s.tasks.filter(t=>t.kind==='calc'),choices=s.tasks.filter(t=>t.kind==='choice').sort((a,b)=>Number(seen.has(a.id))-Number(seen.has(b.id)));
+ const chosen=p.numeric?[calc[0],...choices.slice(0,2)].filter(Boolean):choices.slice(0,3);
+ if(chosen.length!==3||new Set(chosen.map(t=>t.id)).size!==3)return s;
+ s.tasks=s.tasks.filter(t=>chosen.includes(t));s.answers=s.tasks.map(t=>emptyAnswer(task(t)));s.cursor=0;
+ return validSession(s,false)?s:null
+}
+
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
