@@ -8,10 +8,28 @@ on:
       - 'elec/**'
       - '.cert-sync.js'
       - 'server.js'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/cert-stability.yml'
 permissions:
   contents: read
 jobs:
+  dependency-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect production dependencies and proposed lock-only remediation
+        run: |
+          npm audit --omit=dev --json > /tmp/cert-audit-before.json || true
+          node -e 'const x=require("/tmp/cert-audit-before.json");if(!x.metadata)throw Error("Audit unavailable");console.log("CERT_AUDIT_BEFORE "+JSON.stringify({counts:x.metadata.vulnerabilities,packages:Object.entries(x.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,via:v.via.map(y=>typeof y==="string"?y:{title:y.title,url:y.url,range:y.range}),fixAvailable:v.fixAvailable}))}))'
+          cp package-lock.json /tmp/cert-lock-before.json
+          npm audit fix --package-lock-only --ignore-scripts --omit=dev --no-fund --json > /tmp/cert-audit-fix.json || true
+          npm audit --omit=dev --json > /tmp/cert-audit-after.json || true
+          node -e 'const a=require("/tmp/cert-lock-before.json"),b=require("./package-lock.json"),x=require("/tmp/cert-audit-after.json");if(!x.metadata)throw Error("Audit unavailable");console.log("CERT_AUDIT_AFTER "+JSON.stringify(x.metadata.vulnerabilities));console.log("CERT_LOCK_DELTA "+JSON.stringify({changed:Object.fromEntries(Object.entries(b.packages).filter(([k,v])=>JSON.stringify(a.packages[k])!==JSON.stringify(v))),removed:Object.keys(a.packages).filter(k=>!(k in b.packages))}))'
   regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
