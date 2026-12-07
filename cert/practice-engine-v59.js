@@ -584,7 +584,7 @@ function coachEvidence(v,logs=[],records={},now=Date.now()){
   const old=m.get(key);if(!old||old.at<=at)m.set(key,{key,kind,at,focus,source});
  }
  // Only completed sessions contribute. A repeated question/template is one observation family.
- for(const s of (v?.history||[])){if(!coachSafeAt(s?.completed,now)||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
+ for(const s of (Array.isArray(v?.history)?v.history:[])){if(!coachSafeAt(s?.completed,now)||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
   for(let i=0;i<s.tasks.length;i++){const t=s.tasks[i],q=task(t),a=s.answers[i];if(!q||!a)continue;const g=grade(q,a);let kind;
    if(q.kind==='text')kind=!answered(q,a)?'missing':a.self===false?'manualFail':a.self===true?'manualPass':'manualUnchecked';
    else if(!answered(q,a))kind='missing';
@@ -595,11 +595,11 @@ function coachEvidence(v,logs=[],records={},now=Date.now()){
   }
  }
  const latestLogs=new Map();
- for(const l of (logs||[])){if(!units.has(l?.uid)||!coachSafeAt(l.at,now))continue;const p=latestLogs.get(l.uid);if(!p||p.at<=l.at)latestLogs.set(l.uid,l)}
+ for(const l of (Array.isArray(logs)?logs:[])){if(!units.has(l?.uid)||!coachSafeAt(l.at,now))continue;const p=latestLogs.get(l.uid);if(!p||p.at<=l.at)latestLogs.set(l.uid,l)}
  for(const l of latestLogs.values()){const u=CS.find(c=>c.id===units.get(l.uid)?.course)?.units.find(x=>x.id===l.uid);if(!u)continue;
   for(const q of u.quiz||[]){const a=l.answers?.[q.id];if(!a)continue;const k=a.choice<0?'missing':a.helped?'uncertain':a.choice===q.a?'correct':'wrong';add(l.uid,'regular:'+q.id,k,l.at,'정규 확인문제','lesson')}
   if(l.writtenAssessment?.mode==='auto'&&WR){try{const g=WR.grade(l.uid,l.writtenAssessment.inputs),rows=g?.rows||[];if(rows.length){const kind=rows.some(r=>r.status==='missing')?'missing':rows.some(r=>['unit','unit-or-format','format','invalid'].includes(r.status))?'format':g.pass?'correct':'wrong';add(l.uid,'regular:written',kind,l.at,'정규 필답형 계산','lesson')}}catch{}}
-  else if(l.gradeMethod==='rubric-self'&&typeof l.selfPass==='boolean')add(l.uid,'regular:written-self',l.selfPass?'manualPass':'manualFail',l.at,'정규 필답형 자기 확인','lesson');
+  else if(l.gradeMethod==='rubric-self'&&typeof l.selfPass==='boolean')add(l.uid,'regular:written-self',!String(l.writtenAssessment?.draft||'').trim()?'missing':l.selfPass?'manualPass':'manualFail',l.at,'정규 필답형 자기 확인','lesson');
  }
  const out={};
  for(const [uid,m] of observed){const all=[...m.values()].sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key)),objective=all.filter(x=>['correct','wrong','format','uncertain','missing'].includes(x.kind)).slice(0,8),manual=all.filter(x=>x.kind.startsWith('manual')).slice(0,4),counts={correct:0,wrong:0,format:0,uncertain:0,missing:0,manualFail:0,manualPass:0,manualUnchecked:0};
@@ -615,7 +615,7 @@ function coachEvidence(v,logs=[],records={},now=Date.now()){
 const COACH_RANK={'repeated-error':6,'one-error':5,format:4,uncertain:3,missing:2,'manual-review':1};
 function coachRoute(uid,evidence,records={},avoid=[],v=null,now=Date.now()){
  const target=units.get(uid),e=evidence?.[uid],links=coachLinks(uid).map(x=>({...x,status:evidence?.[x.id]?.status||'no-evidence',wrong:evidence?.[x.id]?.wrong||0,correct:evidence?.[x.id]?.correct||0,observations:evidence?.[x.id]?.observations||0}));
- if(!target||!e||avoid.includes(uid)||!COACH_RANK[e.status])return null;
+ if(!target||!e||avoid.includes(uid)||!Object.hasOwn(COACH_RANK,e.status))return null;
  const sameDay=at=>new Date(at).toDateString()===new Date(now).toDateString();
  const recentlyChecked=id=>(v?.history||[]).some(s=>(s.completed>e.issueAt||id===uid&&s.mode==='repair'&&s.completed===e.issueAt)&&coachSafeAt(s.completed,now)&&sameDay(s.completed)&&['repair','drill','calc'].includes(s.mode)&&s.uid===id);
  const available=id=>!avoid.includes(id)&&!recentlyChecked(id);
