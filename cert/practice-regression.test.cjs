@@ -100,7 +100,7 @@ function boot(seed=null,withPractice=true){
  const local={getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){if(fail&&k==='cert-studio-v1')throw Error('injected quota');map.set(k,v)},removeItem:k=>map.delete(k)};
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',hidden:false,style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});return nodes.get(id)};
  const win={...w,addEventListener(){},scrollTo(){},matchMedia:()=>({matches:false})};if(!withPractice)delete win.CERT_PRACTICE_V59;
- const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage,coachPlansFor,coachPanel,coachConceptPanel,openPracticeRepair,practiceRepairPage,launchAssistant,personalPath,personalPaths,lessonPage,readBeforeQuiz};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
+ const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceCriterion,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage,coachPlansFor,coachPanel,coachConceptPanel,openPracticeRepair,practiceRepairPage,launchAssistant,personalPath,personalPaths,lessonPage,readBeforeQuiz};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
  return {...api,local,advance:ms=>{clock+=ms},fail:v=>{fail=v}}
 }
 test('real app: pending original written answer remains, practice autosave/restart, no mastery changes, rollback',()=>{
@@ -354,4 +354,34 @@ test('v5.26: real UI hides the lesson title and answer until submission, saves d
  const saved=clone(b.state());b=boot(saved);assert.deepEqual(b.practiceCurrent().q,p.q);assert.equal(b.practiceCurrent().a.value,p.q.correct);b.openPracticeActive();
  for(let i=0;i<saved.practiceV59.active.tasks.length;i++){p=b.practiceCurrent();b.practiceChoose(p.q.correct);b.practiceLock();assert.match(b.practicePage(),/연결된 단원:/);b.practiceMove(1)}
  assert.match(b.practiceResultPage(),/전이 결과 해석/);assert.ok(b.stateValid(b.state()));assert.deepEqual(b.state().units,{});
+});
+
+/* v5.27 reasoning: independent bank, immutable submitted text and granular self-check. */
+test('v5.27: separate 24 reasoning situations, original IDs and every course-stage available',()=>{
+ assert.equal(P.reasoningCount,24);assert.equal(P.transferCount,54);assert.deepEqual(P.counts,{fixed:270,templates:47,written:48});
+ let total=0;
+ for(const key of new Set(P.units.map(u=>u.course+'|'+u.stage))){const [course,stage]=key.split('|'),v=P.fresh(),n=P.reasoningStats(v,course,stage).total;assert.ok(n>=4);total+=n;const seen=new Set();let now=10000;
+  while(seen.size<n){const s=start(v,course,stage,'explain',null,now,125);assert.ok(s.tasks.length<=2);assert.equal(s.tasks.filter(t=>!seen.has(t.id)).length,Math.min(n-seen.size,s.tasks.length));for(const t of s.tasks){const q=P.task(t);assert.ok(q.reasoning&&q.kind==='text'&&q.criteria.length===3&&t.id.startsWith('y-'));assert.equal(P.task({...t,kind:'choice'}),null);seen.add(t.id)}
+   const invalid=clone(s);invalid.mode='mock';assert.equal(P.validSession(invalid,false),false);
+   fill(s);assert.equal(P.setReasoningCheck(P.task(s.tasks[0]),s.answers[0],0,true),true);assert.equal(P.validSession(s,false),false);s.answers[0].reasoningChecks=[null,null,null];
+   assert.ok(P.finish(v,now+1));assert.ok(P.valid(v));const h=v.history.at(-1),q=P.task(h.tasks[0]),a=h.answers[0];assert.equal(P.grade(q,a).correct,null);
+   assert.ok(P.setReasoningCheck(q,a,0,true));assert.equal(a.self,null);assert.ok(P.setReasoningCheck(q,a,1,false));assert.equal(a.self,null);assert.ok(P.setReasoningCheck(q,a,2,true));assert.equal(a.self,false);assert.ok(P.valid(v));assert.ok(P.setReasoningCheck(q,a,1,true));assert.equal(a.self,true);assert.ok(P.valid(v));assert.ok(P.setReasoningCheck(q,a,2,null));assert.equal(a.self,null);assert.ok(P.valid(v));
+   const tampered=clone(v);tampered.history.at(-1).answers[0].self=true;assert.equal(P.valid(tampered),false);now+=100;
+  }
+  assert.equal(P.reasoningStats(v,course,stage).observed,n);assert.equal(P.reasoningStats(v,course,stage).submitted,n);assert.deepEqual(P.diagnosis(v,course,stage),[]);assert.ok(P.units.every(u=>P.pathProfile(u.id,v,[],{},now).correctFamilies===0));
+  assert.equal(P.makeSession(v,course,stage,'explain',null,125,now,P.units.map(u=>u.id)),null);assert.ok(P.makeSession(v,course,stage,'drill',null,125,now).tasks.every(t=>!t.id.startsWith('y-')));
+ }assert.equal(total,24);
+});
+test('v5.27: application draft reload, hidden answer, locked text, three self-check criteria and no mastery changes',()=>{
+ let b=boot();b.openPracticeHub('fire-core','drill');assert.match(b.practiceHubPage(),/스스로 설명하기/);
+ b.practiceStart('fire-core','필기','explain',null);let p=b.practiceCurrent();assert.ok(p.q.reasoning);assert.doesNotMatch(b.practicePage(),/모형 답안:|세 가지 자기 점검 기준|연결된 단원:/);
+ b.practiceInput('text','나의 초안');let saved=clone(b.state());b=boot(saved);b.openPracticeActive();assert.equal(b.practiceCurrent().a.value,'나의 초안');assert.deepEqual(b.practiceCurrent().q,p.q);
+ for(let i=0;i<saved.practiceV59.active.tasks.length;i++){p=b.practiceCurrent();b.practiceInput('text',p.q.answer);b.practiceLock();const locked=b.practiceCurrent().a.value;assert.match(b.practicePage(),/readonly/);assert.match(b.practicePage(),/세 가지 자기 점검 기준/);b.practiceInput('text','변경 시도');assert.equal(b.practiceCurrent().a.value,locked);b.practiceMove(1)}
+ const h=b.state().practiceV59.history.at(-1);assert.equal(h.mode,'explain');assert.match(b.practiceResultPage(),/설명형 결과 해석/);b.practiceSelfCheck(h.id,0,true);assert.equal(h.answers[0].self,null);
+ b.practiceCriterion(h.id,0,0,true);b.practiceCriterion(h.id,0,1,false);assert.equal(b.state().practiceV59.history.at(-1).answers[0].self,null);b.practiceCriterion(h.id,0,2,true);assert.equal(b.state().practiceV59.history.at(-1).answers[0].self,false);
+ b=boot(clone(b.state()));b.openPracticeResult(h.id);assert.deepEqual(b.state().practiceV59.history.at(-1).answers[0].reasoningChecks,[true,false,true]);assert.match(b.practiceResultPage(),/✓ 부족/);b.practiceCriterion(h.id,0,1,true);assert.equal(b.state().practiceV59.history.at(-1).answers[0].self,true);assert.deepEqual(b.state().units,{});assert.ok(b.stateValid(b.state()));
+});
+test('v5.27: prior v5.26 transfer record and its statistics reconstruct unchanged',()=>{
+ const v=P.fresh(),s=start(v,'fire-core','필기','transfer',null);fill(s);s.answers[0].confidence='확실';assert.ok(P.finish(v,20000));assert.ok(P.valid(v));assert.equal(P.transferStats(v,'fire-core','필기').correct,1);
+ assert.ok(v.history[0].answers.every(a=>a.reasoningChecks===undefined));assert.equal(P.reasoningStats(v,'fire-core','필기').observed,0);
 });

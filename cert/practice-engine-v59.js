@@ -3,7 +3,7 @@ window.CERT_PRACTICE_V59=(()=>{
 'use strict';
 const V=1,MAX=80,BUDGET=180000,REVIEW_LIMIT=200000,WR=window.CERT_WRITTEN,CALC=window.CERT_CALC_V59,CS=window.CERT_COURSES||[],BANK=window.CERT_PRACTICE_BANK_V1||[],TEXT_BANK=window.CERT_PRACTICE_TEXT_V1||[];
 const units=new Map(CS.flatMap(c=>c.units.map(u=>[u.id,{id:u.id,title:u.title,stage:u.stage,course:c.id}])));
-const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),written=new Map(),transfer=new Map(),counts=Object.create(null),textCounts=Object.create(null);
+const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),written=new Map(),transfer=new Map(),reasoning=new Map(),counts=Object.create(null),textCounts=Object.create(null);
 // Local study-area classification, not a claim of comprehensive official-subject coverage.
 const areaSets=[
  ['전력·부하·역률','ep01 ep03 ep11 ep16'],
@@ -35,7 +35,7 @@ function coverage(course,stage){
  for(const u of units.values())if(u.course===course&&u.stage===stage){let name=area(u.id);if(!result.has(name))result.set(name,{name,units:0,fixed:0,templates:0,written:0});let x=result.get(name);x.units++;x.fixed+=counts[u.id]||0;x.written+=textCounts[u.id]||0;x.templates+=(CALC?.ids||[]).filter(id=>CALC.uid(id)===u.id).length}
  return [...result.values()]
 }
-const reasons=['개념','공식','계산','단위','독해','찍음','기타'],modes=['drill','calc','repair','mock','transfer'],kinds=['choice','calc','text'];
+const reasons=['개념','공식','계산','단위','독해','찍음','기타'],modes=['drill','calc','repair','mock','transfer','explain'],kinds=['choice','calc','text'];
 const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b,seedOK=s=>int(s,0,1000000000);
 for(const row of BANK){const [uid,prompt,answer,b,c,d,explain,focus]=row;if(row.length!==8||!units.has(uid)||row.some(x=>typeof x!=='string'||!x.trim())||new Set([answer,b,c,d]).size!==4)throw Error('Invalid practice bank '+uid);counts[uid]=(counts[uid]||0)+1;fixed.set('q-'+uid+'-'+counts[uid],{uid,prompt,answer,choices:[answer,b,c,d],explain,focus})}
 // The transfer bank never changes existing q-/t-/n- identifiers or ordinary drills.
@@ -43,6 +43,12 @@ for(const row of window.CERT_TRANSFER_V526||[]){
  const [uid,prompt,answer,b,c,d,explain,focus]=row,id='x-'+uid+'-1';
  if(row.length!==8||!units.has(uid)||transfer.has(id)||row.some(x=>typeof x!=='string'||!x.trim())||new Set([answer,b,c,d]).size!==4)throw Error('Invalid transfer bank '+uid);
  transfer.set(id,{uid,prompt,answer,choices:[answer,b,c,d],explain,focus,transfer:true});
+}
+// v5.27: separate text-only situations; not the answer options of the transfer bank.
+for(const row of window.CERT_REASONING_V527||[]){
+ const [uid,prompt,answer,c1,c2,c3,focus]=row,id='y-'+uid+'-1';
+ if(row.length!==7||!units.has(uid)||reasoning.has(id)||row.some(x=>typeof x!=='string'||!x.trim())||new Set([c1,c2,c3]).size!==3)throw Error('Invalid reasoning bank '+uid);
+ reasoning.set(id,{uid,prompt,answer,focus,explain:'작성한 답안을 아래 세 가지 기준과 직접 비교합니다. 다른 타당한 표현도 인정할 수 있습니다.',rubric:true,criteria:[c1,c2,c3],reasoning:true});
 }
 // New native written IDs are separate; legacy q-* text sessions reconstruct unchanged.
 for(const row of TEXT_BANK){const [uid,prompt,answer,rubric,focus]=row;if(row.length!==5||units.get(uid)?.stage!=='실기'||row.some(x=>typeof x!=='string'||!x.trim()))throw Error('Invalid written practice bank '+uid);textCounts[uid]=(textCounts[uid]||0)+1;written.set('t-'+uid+'-'+textCounts[uid],{uid,prompt,answer,explain:rubric,rubric,focus})}
@@ -52,6 +58,7 @@ const fresh=()=>({version:V,seq:0,active:null,history:[],archived:0});
 function task(t){
  if(!obj(t)||!kinds.includes(t.kind)||typeof t.id!=='string'||!seedOK(t.seed))return null;
  if(t.kind==='calc'){let q=CALC?.make(t.id,t.seed);return q?{...q,kind:t.kind}:null}
+ if(t.kind==='text'&&reasoning.has(t.id))return {...reasoning.get(t.id),id:t.id,kind:'text'};
  if(t.kind==='text'&&written.has(t.id))return {...written.get(t.id),id:t.id,kind:'text'};
  let b=fixed.get(t.id)||(t.kind==='choice'?transfer.get(t.id):null);if(!b)return null;if(t.kind==='text')return {...b,id:t.id,kind:'text'};
  let order=shuffle([0,1,2,3],rng(t.seed));return {...b,id:t.id,kind:'choice',options:order.map(i=>b.choices[i]),correct:order.indexOf(0)}
@@ -67,7 +74,7 @@ function gradeField(f,raw){
  for(let k of Object.keys(group).sort((a,b)=>b.length-a.length)){let n=norm(k);for(let end=1;end<=Math.min(24,s.length);end++)if(norm(s.slice(-end))===n){let v=ar(s.slice(0,-end).trim());if(v!==null)return result(v*group[k])}}
  return {status:ar(s)!==null?'unit':'unit-or-format'}
 }
-const emptyAnswer=q=>({value:q.kind==='choice'?null:q.kind==='text'?'':{},confidence:null,reason:'',locked:false,self:null});
+const emptyAnswer=q=>({value:q.kind==='choice'?null:q.kind==='text'?'':{},confidence:null,reason:'',locked:false,self:null,...(q.reasoning?{reasoningChecks:[null,null,null]}:{})});
 function answered(q,a){return !!a&&(q.kind==='choice'?int(a.value,0,3):q.kind==='text'?typeof a.value==='string'&&!!a.value.trim():q.fields.every(f=>typeof a.value?.[f.key]==='string'&&!!a.value[f.key].trim()))}
 function grade(q,a){
  if(q.kind==='text')return {kind:'text',status:answered(q,a)?'manual':'missing',correct:null,rows:[]};
@@ -76,18 +83,23 @@ function grade(q,a){
 }
 function validAnswer(q,a,done){
  if(!obj(a)||![null,'확실','불확실','추측'].includes(a.confidence)||typeof a.reason!=='string'||a.reason!==''&&!reasons.includes(a.reason)||typeof a.locked!=='boolean'||![null,true,false].includes(a.self)||a.self!==null&&(!done||q.kind!=='text'||!answered(q,a)))return false;
+ if(q.reasoning){
+  const c=a.reasoningChecks;if(!Array.isArray(c)||c.length!==3||c.some(v=>![null,true,false].includes(v)))return false;
+  if((!done||!answered(q,a))&&c.some(v=>v!==null))return false;
+  const self=c.every(v=>v!==null)?c.every(Boolean):null;if(a.self!==self)return false;
+ }else if(a.reasoningChecks!==undefined)return false;
  if(q.kind==='choice')return a.value===null||int(a.value,0,3);
  if(q.kind==='text')return typeof a.value==='string'&&a.value.length<=500;
  return obj(a.value)&&Object.entries(a.value).every(([k,v])=>q.fields.some(f=>f.key===k)&&typeof v==='string'&&v.length<=180)
 }
 function validSession(s,done){
  if(!obj(s)||s.version!==V||!int(s.id,1,1e9)||!courseIds.has(s.course)||!['필기','실기'].includes(s.stage)||!modes.includes(s.mode)||!int(s.started,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(s.tasks)||s.tasks.length<1||s.tasks.length>20||!int(s.cursor,0,s.tasks.length-1)||!Array.isArray(s.answers)||s.answers.length!==s.tasks.length)return false;
- if(s.uid!==null&&(!units.has(s.uid)||units.get(s.uid).course!==s.course||units.get(s.uid).stage!==s.stage)||s.mode==='repair'&&s.uid===null||['mock','transfer'].includes(s.mode)&&s.uid!==null)return false;
+ if(s.uid!==null&&(!units.has(s.uid)||units.get(s.uid).course!==s.course||units.get(s.uid).stage!==s.stage)||s.mode==='repair'&&s.uid===null||['mock','transfer','explain'].includes(s.mode)&&s.uid!==null)return false;
  if(s.mode==='mock'){if(!int(s.deadline,s.started+60000,s.started+120*60000))return false}else if(s.deadline!==null)return false;
  if(done){if(!int(s.completed,s.started,Number.MAX_SAFE_INTEGER)||!['finished','timeout'].includes(s.end)||s.end==='timeout'&&(s.deadline===null||s.completed<s.deadline)||s.end==='finished'&&s.deadline!==null&&s.completed>=s.deadline)return false}
  else if(s.completed!==null||s.end!==null)return false;
  let unique=new Set(),fixedIds=new Set();
- for(let i=0;i<s.tasks.length;i++){let t=s.tasks[i],q=task(t),u=q&&units.get(q.uid);if(!u||u.course!==s.course||u.stage!==s.stage||s.uid!==null&&q.uid!==s.uid||s.mode==='calc'&&q.kind!=='calc'||s.mode!=='mock'&&q.kind==='text'||s.mode==='mock'&&s.stage==='필기'&&q.kind!=='choice'||(s.mode==='transfer')!==!!q.transfer||!validAnswer(q,s.answers[i],done))return false;
+ for(let i=0;i<s.tasks.length;i++){let t=s.tasks[i],q=task(t),u=q&&units.get(q.uid);if(!u||u.course!==s.course||u.stage!==s.stage||s.uid!==null&&q.uid!==s.uid||s.mode==='calc'&&q.kind!=='calc'||!['mock','explain'].includes(s.mode)&&q.kind==='text'||s.mode==='mock'&&s.stage==='필기'&&q.kind!=='choice'||(s.mode==='transfer')!==!!q.transfer||(s.mode==='explain')!==!!q.reasoning||!validAnswer(q,s.answers[i],done))return false;
   let k=t.kind+':'+t.id+':'+t.seed;if(unique.has(k)||q.kind!=='calc'&&fixedIds.has(t.id))return false;unique.add(k);if(q.kind!=='calc')fixedIds.add(t.id);
   if(done&&!s.answers[i].locked||!done&&s.mode==='mock'&&s.answers[i].locked)return false;
  }return true
@@ -98,7 +110,7 @@ function valid(v){
  return v.active===null?last===v.seq:validSession(v.active,false)&&v.active.id===last+1&&v.active.id===v.seq
 }
 function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
- if(!WR||!CALC||!valid(v)||v.active||v.seq>=1e9||!courseIds.has(course)||!['필기','실기'].includes(stage)||!modes.includes(mode)||!seedOK(seed)||!int(now,0,Number.MAX_SAFE_INTEGER)||mode==='repair'&&!uid||['mock','transfer'].includes(mode)&&uid!==null)return null;
+ if(!WR||!CALC||!valid(v)||v.active||v.seq>=1e9||!courseIds.has(course)||!['필기','실기'].includes(stage)||!modes.includes(mode)||!seedOK(seed)||!int(now,0,Number.MAX_SAFE_INTEGER)||mode==='repair'&&!uid||['mock','transfer','explain'].includes(mode)&&uid!==null)return null;
  if(uid!==null&&(!units.has(uid)||units.get(uid).course!==course||units.get(uid).stage!==stage))return null;
  let r=rng((seed+v.seq*7919)>>>0),allowed=[...units.values()].filter(u=>u.course===course&&u.stage===stage&&(uid===null||uid===u.id)&&!avoid.includes(u.id));if(!allowed.length)return null;
  let selected=[],seenFixed=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind!=='calc').map(t=>t.id))),seenCalc=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind==='calc').map(t=>t.id+':'+t.seed)));
@@ -108,7 +120,11 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
  const addFixed=(id,kind)=>{if(id&&!selected.some(t=>t.id===id))selected.push({id,kind,seed:r(1000000001)})};
  const addCalc=id=>{if(!id)return;let seed=r(1000000001);while(seenCalc.has(id+':'+seed)||selected.some(t=>t.id===id&&t.seed===seed))seed=(seed+1)%1000000001;selected.push({id,kind:'calc',seed})};
  let order=shuffle(allowed,r);
- if(mode==='transfer'){
+ if(mode==='explain'){
+  const last=new Map();for(const h of v.history)if(h.mode==='explain')for(const t of h.tasks)last.set(t.id,h.completed);
+  const ids=shuffle([...reasoning].filter(([,q])=>allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
+  for(const id of ids.slice(0,2))addFixed(id,'text');
+ }else if(mode==='transfer'){
   const last=new Map();for(const h of v.history)if(h.mode==='transfer')for(const t of h.tasks)last.set(t.id,h.completed);
   const ids=shuffle([...transfer].filter(([,q])=>allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
   for(const id of ids.slice(0,3))addFixed(id,'choice');
@@ -120,7 +136,7 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
  }else if(uid!==null){let u=allowed[0],ns=variants(u),qs=rows(u);
   if(mode==='repair'){
    const trouble=new Map(),focusSet=new Set();
-   for(const h of (v.history||[]).slice().reverse()){if(h.mode==='transfer'||!coachSafeAt(h.completed,now))continue;for(let i=0;i<h.tasks.length;i++){const t=h.tasks[i],q=task(t),a=h.answers[i];if(!q||q.uid!==uid||q.kind==='text'||trouble.has(t.id))continue;const g=grade(q,a),bad=answered(q,a)&&!g.correct;trouble.set(t.id,bad);if(bad)focusSet.add(q.focus)}}
+   for(const h of (v.history||[]).slice().reverse()){if(['transfer','explain'].includes(h.mode)||!coachSafeAt(h.completed,now))continue;for(let i=0;i<h.tasks.length;i++){const t=h.tasks[i],q=task(t),a=h.answers[i];if(!q||q.uid!==uid||q.kind==='text'||trouble.has(t.id))continue;const g=grade(q,a),bad=answered(q,a)&&!g.correct;trouble.set(t.id,bad);if(bad)focusSet.add(q.focus)}}
    // One relevant retry plus unused alternatives; generated retries always receive a fresh seed.
    ns.sort((a,b)=>Number(!!trouble.get(b))-Number(!!trouble.get(a)));
    const retry=qs.find(id=>trouble.get(id)),alternatives=qs.filter(id=>id!==retry).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b))||Number(focusSet.has(fixed.get(b)?.focus))-Number(focusSet.has(fixed.get(a)?.focus)));
@@ -159,9 +175,21 @@ function transferStats(v,course,stage,avoid=[]){
  for(const {q,a} of latest.values()){if(!answered(q,a))missing++;else if(!grade(q,a).correct)wrong++;else if(a.confidence==='확실')correct++;else if(a.confidence===null)unreported++;else uncertain++}
  return {total:eligible.size,observed:latest.size,correct,wrong,missing,uncertain,unreported};
 }
+/* Separate self-report evidence: the latest completed attempt per stable ID. */
+function reasoningStats(v,course,stage,avoid=[]){
+ const eligible=new Set([...reasoning].filter(([,q])=>{const u=units.get(q.uid);return u.course===course&&u.stage===stage&&!avoid.includes(q.uid)}).map(([id])=>id));
+ const latest=new Map();for(const h of v?.history||[])if(h.mode==='explain')for(let i=0;i<h.tasks.length;i++)if(eligible.has(h.tasks[i].id))latest.set(h.tasks[i].id,{q:task(h.tasks[i]),a:h.answers[i]});
+ let submitted=0,checked=0,met=0,missing=0,partial=0;
+ for(const {q,a} of latest.values()){if(!answered(q,a)){missing++;continue}submitted++;if(a.self!==null){checked++;if(a.self===true)met++}else if(a.reasoningChecks.some(x=>x!==null))partial++}
+ return {total:eligible.size,observed:latest.size,submitted,checked,met,missing,partial};
+}
+function setReasoningCheck(q,a,index,value){
+ if(!q?.reasoning||!a?.locked||!answered(q,a)||!int(index,0,2)||![null,true,false].includes(value)||!Array.isArray(a.reasoningChecks)||a.reasoningChecks.length!==3)return false;
+ a.reasoningChecks[index]=value;a.self=a.reasoningChecks.every(v=>v!==null)?a.reasoningChecks.every(Boolean):null;return true
+}
 function diagnosis(v,course=null,stage=null){
  let by=new Map(),latest=new Set();
- for(let s of (v?.history||[]).filter(s=>s.mode!=='transfer').slice().reverse())for(let {q,a,g} of summary(s).rows){
+ for(let s of (v?.history||[]).filter(s=>!['transfer','explain'].includes(s.mode)).slice().reverse())for(let {q,a,g} of summary(s).rows){
   let u=units.get(q.uid);if(course&&u.course!==course||stage&&u.stage!==stage)continue;
   let key=q.uid+'|'+q.focus;if(latest.has(key))continue;
   let h=signal(q,a,g);if(!h){if(g.correct&&!['불확실','추측'].includes(a.confidence)||a.self===true)latest.add(key);continue}
@@ -180,7 +208,7 @@ function previousSignals(logs,course,stage){
 }
 function recommend(v,course,stage,records,logs,now){
  if(!courseIds.has(course)||!['필기','실기'].includes(stage))return null;
- let d=new Date(now),sameDay=t=>{let a=new Date(t);return a.getFullYear()===d.getFullYear()&&a.getMonth()===d.getMonth()&&a.getDate()===d.getDate()},recent=(v?.history||[]).filter(s=>s.mode!=='transfer'&&s.course===course&&s.stage===stage);
+ let d=new Date(now),sameDay=t=>{let a=new Date(t);return a.getFullYear()===d.getFullYear()&&a.getMonth()===d.getMonth()&&a.getDate()===d.getDate()},recent=(v?.history||[]).filter(s=>!['transfer','explain'].includes(s.mode)&&s.course===course&&s.stage===stage);
  if(recent.some(s=>sameDay(s.completed)&&s.mode==='repair'))return null;
  let hints=diagnosis(v,course,stage),prior=previousSignals(logs,course,stage),candidates=[...hints,...prior.filter(x=>!hints.some(y=>y.uid===x.uid)&&!recent.some(s=>s.completed>=x.at&&s.tasks.some(t=>task(t)?.uid===x.uid)))].sort((a,b)=>b.score-a.score);
  let weak=candidates.find(x=>x.score>=2&&records?.[x.uid]);if(weak)return {mode:'repair',uid:weak.uid,reason:'최근 답안에서 '+weak.signals[0].category+' 신호가 확인되어 관련 개념을 다시 설명하고 별도 문제로 확인합니다.'};
@@ -602,7 +630,7 @@ function coachEvidence(v,logs=[],records={},now=Date.now()){
   const old=m.get(key);if(!old||old.at<=at)m.set(key,{key,kind,at,focus,source});
  }
  // Only completed sessions contribute. A repeated question/template is one observation family.
- for(const s of (Array.isArray(v?.history)?v.history:[])){if(s?.mode==='transfer'||!coachSafeAt(s?.completed,now)||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
+ for(const s of (Array.isArray(v?.history)?v.history:[])){if(['transfer','explain'].includes(s?.mode)||!coachSafeAt(s?.completed,now)||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
   for(let i=0;i<s.tasks.length;i++){const t=s.tasks[i],q=task(t),a=s.answers[i];if(!q||!a)continue;const g=grade(q,a);let kind;
    if(q.kind==='text')kind=!answered(q,a)?'missing':a.self===false?'manualFail':a.self===true?'manualPass':'manualUnchecked';
    else if(!answered(q,a))kind='missing';
@@ -671,7 +699,7 @@ function pathProfiles(v,logs=[],records={},now=Date.now()){
  // Only actual completed, objectively graded practice answers count for the short route.
  // Distinct IDs are question families, not claims of statistical independence.
  for(const s of (Array.isArray(v?.history)?v.history:[])){
-  if(s?.mode==='transfer'||!coachSafeAt(s?.completed,now)||now-s.completed>PATH_RECENT||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
+  if(['transfer','explain'].includes(s?.mode)||!coachSafeAt(s?.completed,now)||now-s.completed>PATH_RECENT||!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
   for(let i=0;i<s.tasks.length;i++){
    const t=s.tasks[i],q=task(t),a=s.answers[i];if(!q||!a||q.kind==='text')continue;
    const m=by.get(q.uid),old=m?.get(t.id);if(!m||old&&old.at>s.completed)continue;
@@ -707,5 +735,5 @@ function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}
  return validSession(s,false)?s:null
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,setReasoningCheck,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();

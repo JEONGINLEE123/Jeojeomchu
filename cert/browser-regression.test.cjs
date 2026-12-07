@@ -54,13 +54,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.ok((await page.locator('header').innerText()).includes(OLD_LABEL));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
-  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.26/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.27/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.26/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.27/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v526-20261207');assert.equal(res.headers.get('x-study-release'),'v526-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release=v527-20261207');assert.equal(res.headers.get('x-study-release'),'v527-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v526-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v527-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -95,6 +95,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  const transferOffline=await page.evaluate(()=>{const P=window.CERT_PRACTICE_V59,raw=localStorage.getItem('cert-studio-v1'),v=P.fresh(),now=Date.now(),s=P.makeSession(v,'fire-core','필기','transfer',null,125,now);v.active=s;v.seq=s.id;const before=P.valid(v);for(let i=0;i<s.tasks.length;i++){const q=P.task(s.tasks[i]);s.answers[i].value=q.correct;s.answers[i].locked=true;s.answers[i].confidence='확실'}const done=P.finish(v,now+1);return {count:P.transferCount,valid:before&&done&&P.valid(v),correct:P.transferStats(v,'fire-core','필기').correct,unchanged:raw===localStorage.getItem('cert-studio-v1')}});
  assert.deepEqual(transferOffline,{count:54,valid:true,correct:3,unchanged:true});
  const draft=await practiceDraft(page);await page.reload();await practiceResume(page,draft);
+ await page.evaluate(()=>practiceStart('fire-core','필기','explain',null));await page.locator('#practiceText').fill('오프라인 설명 초안');
+ const reasoningDraft=await page.evaluate(()=>practiceCurrent().q.id);await page.reload();await page.evaluate(()=>openPracticeActive());
+ assert.equal(await page.locator('#practiceText').inputValue(),'오프라인 설명 초안');assert.equal(await page.evaluate(()=>practiceCurrent().q.id),reasoningDraft);
+ for(let i=0;i<2;i++){const model=await page.evaluate(()=>practiceCurrent().q.answer);await page.locator('#practiceText').fill(model);await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();assert.equal(await page.locator('#practiceText').getAttribute('readonly'),'');await page.getByRole('button',{name:i===1?'완료 · 결과 보기':'다음 문제',exact:true}).click()}
+ const rid=await page.evaluate(()=>state.practiceV59.history.at(-1).id);await page.evaluate(id=>{practiceCriterion(id,0,0,true);practiceCriterion(id,0,1,false);practiceCriterion(id,0,2,true)},rid);
+ await page.reload();await page.evaluate(id=>openPracticeResult(id),rid);assert.deepEqual(await page.evaluate(()=>state.practiceV59.history.at(-1).answers[0].reasoningChecks),[true,false,true]);assert.match(await page.locator('#app').innerText(),/설명형 결과 해석/);assert.equal(await page.evaluate(()=>state.units.ep01.mastered),true);
+
  await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
  // The new chapters must render with the HTTP origin unavailable, not just be listed in cache.
  await frame.evaluate(()=>CertElectric.open('reference',9));await frame.locator('.deep-textbook').waitFor();assert.equal(await frame.locator('.deep-textbook .deep-block').count(),8);assert.match(await frame.locator('.deep-textbook').innerText(),/절연층을 자유전하가/);assert.match(await frame.locator('.deep-textbook').innerText(),/전기장에 에너지를 저장한다는 말/);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
@@ -163,12 +170,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v526-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v527-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
   page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
-  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.26/);
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.27/);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
   await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
