@@ -10,13 +10,17 @@ window.CERT_PRACTICAL_VIEW=(()=>{
  const unit=u=>byId.get(u?.id)?.t||null;
  const link=(url,label)=>typeof url==='string'&&/^https:\/\/(?:www\.q-net\.or\.kr|(?:www\.)?law\.go\.kr)\//.test(url)?'<a class="source" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':'';
  function scope(d){const s=d?.scope;if(!s)return '';if(s.official){const o=s.official;return '<p class="footnote">공식 종목 정보: '+esc(o.subject)+' · '+esc(o.method)+' · '+esc(o.passing)+'. '+link(o.url,'Q-Net 출제기준 확인')+'. '+esc(o.limits)+'</p><p class="footnote">'+esc(s.practice)+'</p>'}return '<p class="footnote">공식 종목 정보: '+esc(s.officialSummary)+' '+link(s.url,'Q-Net 출제기준 확인')+'<br>'+esc(s.limits)+'</p>'+((s.references||[]).map(r=>'<p class="footnote">'+link(r.url,r.label)+'</p>').join(''))}
- function lesson(u,mode='read'){
+ function lesson(u,mode='read',profile=null){
   const rec=byId.get(u?.id),t=rec?.t;if(!t||!['read','reference','help'].includes(mode))return '';
   let html='<section class="section practical-textbook"><div class="eyebrow">'+(t.deepTerms?.length?'심층 교재':'상세 기초 교재')+' · 자체 학습 자료</div><h2>'+esc(t.title)+'</h2><p class="muted">'+esc(t.scope)+'</p>';
   const terms=Array.isArray(t.deepTerms)?t.deepTerms:[],thoughts=Array.isArray(t.deepThoughts)?t.deepThoughts:[];
   if(terms.length)html+='<section class="section practical-glossary"><h3>먼저 알아둘 전공 용어 · '+terms.length+'개</h3><dl>'+terms.map(([term,def])=>'<dt><b>'+esc(term)+'</b></dt><dd style="margin:0 0 10px">'+esc(def)+'</dd>').join('')+'</dl></section>';
+  // A focused reading path changes order, never removes any original explanation.
+  const exampleHTML=t.examples.map(e=>'<div class="example section"><h3>'+esc(e.title)+'</h3>'+p(e.q)+e.steps.map(p).join('')+'</div>').join('');
+  const focused=mode==='read'&&profile?.track==='focus';
+  if(focused)html+='<div class="section path-examples"><h3>'+(profile.priority==='units'?'먼저 계산 단계·단위 확인':'먼저 예제로 원리 확인')+'</h3><p class="muted">최근 답안의 신호에 따라 예제를 앞에 배치했습니다. 아래에는 전체 설명을 그대로 제공합니다.</p>'+exampleHTML+'</div><h3 class="section">전체 원리와 심층 설명</h3>';
   t.sections.forEach((s,i)=>{html+='<div class="section"><h3>'+esc(s.title)+'</h3>'+s.paragraphs.map(p).join('')+t.diagrams.filter(d=>d.afterSection===i).map(d=>'<figure class="example" style="margin:12px 0"><figcaption><b>'+esc(d.title)+'</b></figcaption><pre style="white-space:pre;overflow-x:auto;font-size:0.85rem;line-height:1.45;margin:8px 0 0;max-width:100%;font-family:ui-monospace,monospace">'+esc(d.text)+'</pre></figure>').join('')+'</div>'});
-  html+=t.examples.map(e=>'<div class="example section"><h3>'+esc(e.title)+'</h3>'+p(e.q)+e.steps.map(p).join('')+'</div>').join('');
+  if(!focused)html+=exampleHTML;
   if(mode!=='help')html+='<div class="section"><h3>자체 이해 확인 · 진도 미반영</h3><p class="muted">스스로 먼저 답한 뒤 해설을 펼쳐 보세요. 정규 시험과 별개입니다.</p>'+t.checks.map(c=>'<details class="section"><summary>'+esc(c.q)+'</summary>'+p(c.a)+'</details>').join('')+'</div>';
   if(mode!=='help'&&thoughts.length)html+='<section class="section practical-inquiry"><h3>사고력 훈련 · '+thoughts.length+'문제</h3><p class="muted">먼저 자기 언어로 풀이하세요. 모범 답안과 기준은 스스로 검토할 자료이며 자동 채점이나 진도에 반영하지 않습니다.</p>'+thoughts.map(([kind,q,a,r])=>'<details class="section practical-thought"><summary>'+esc(kind)+' · '+esc(q)+'</summary><div><b>모범 풀이</b>'+p(a)+'<b>스스로 검토할 기준</b>'+p(r)+'</div></details>').join('')+'</section>';
   return html+'<div class="notice">'+esc(t.warning)+'</div>'+(mode==='help'?'':scope(rec.d))+'</section>';
