@@ -46,7 +46,7 @@ function day2(completed=true){let b=electric(),z=b.api.state();z.day=2;z.done=co
 test('E01 completed days 1 and 2 survive restart',()=>{let b=day2(),a=electric(b.ls);assert.deepEqual(a.api.state().done,[1,2]);assert.equal(a.api.status().blocked,false)});
 test('E02 failed day 2 completion',()=>{let b=day2(false),before=b.api.state(),raw=b.ls.getItem(E);b.ls.fail(E);b.markGuide(b.getGuide());let after=b.api.state();assert.deepEqual(after.done,before.done);assert.equal(after.guides[2].index,before.guides[2].index);assert.equal(b.ls.getItem(E),raw)});
 test('E03 failed mock finalization retains session, no phantom score',()=>{let b=stage('external');b.api.open('start');b.startOfflineGuide();let s=b.api.state().session;assert.ok(s);b.choose(b.bank.find(q=>q.id===s.ids[0]).a);b.submit();let before=b.api.state(),raw=b.ls.getItem(E);b.ls.fail(E);b.finish();let after=b.api.state();assert.deepEqual(after.session,before.session);assert.deepEqual(after.internal,before.internal);assert.equal(b.ls.getItem(E),raw)});
-const RELEASE='v522-20261207',CSW='cert/service-worker.js',ESW='elec/service-worker.js';
+const RELEASE='v523-20261207',CSW='cert/service-worker.js',ESW='elec/service-worker.js';
 function worker(file,{offline=false,htmlAt=null,badRelease=null}={}){
  const handlers=new Map(),maps=new Map();let skipped=0,claimed=0;const key=x=>new URL(typeof x==='string'?x:x.url,origin).pathname;
  const response=(body,type='text/plain',release=RELEASE)=>new Response(body,{headers:{'Content-Type':type,'X-Study-Release':release}});
