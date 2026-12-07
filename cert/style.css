@@ -169,3 +169,6 @@ input[id^=pr-]{font-size:16px}
 
 /* v5.36: foundational reading remains visible; optional deep reading is discoverable. */
 .lesson-flow{font-size:13px;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px;margin:12px 0}.lesson-deeper{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px}.lesson-deeper>summary{min-height:44px;line-height:1.55;color:var(--accent);padding:6px 0}.lesson-deeper .section{margin-top:14px}.scope-gap-note{margin:8px 0 14px}#exam-evidence-panel{scroll-margin-top:80px}
+
+/* v5.38: compact, readable case diagrams and clearly separate advanced practice. */
+.exam-challenge{padding:14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;background:var(--soft)}.exam-challenge h3,.exam-case h3{margin:0 0 8px}.exam-diagram{margin:10px 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;max-width:100%;box-sizing:border-box}.exam-challenge .btn{min-height:44px}.exam-challenge .footnote{margin-bottom:10px}

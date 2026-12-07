@@ -100,7 +100,7 @@ function boot(seed=null,withPractice=true){
  const local={getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){if(fail&&k==='cert-studio-v1')throw Error('injected quota');map.set(k,v)},removeItem:k=>map.delete(k)};
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',hidden:false,style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});return nodes.get(id)};
  const win={...w,addEventListener(){},scrollTo(){},matchMedia:()=>({matches:false})};if(!withPractice)delete win.CERT_PRACTICE_V59;
- const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceCriterion,practiceHypothesisCommit,practiceJudgment,practiceReason,metaPanel,electricMeta,storageHealth,storagePanel,archiveFinalize,archivePage,openPracticeActive,openPracticeResult,assistantAction,assistantExtra,launchAssistantExtra,deferAssistantExtra,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage,coachPlansFor,coachPanel,coachConceptPanel,openPracticeRepair,practiceRepairPage,launchAssistant,personalPath,personalPaths,lessonPage,readBeforeQuiz};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
+ const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceExamStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceCriterion,practiceHypothesisCommit,practiceJudgment,practiceReason,metaPanel,electricMeta,storageHealth,storagePanel,archiveFinalize,archivePage,openPracticeActive,openPracticeResult,assistantAction,assistantExtra,launchAssistantExtra,deferAssistantExtra,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage,coachPlansFor,coachPanel,coachConceptPanel,openPracticeRepair,practiceRepairPage,launchAssistant,personalPath,personalPaths,lessonPage,readBeforeQuiz};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
  return {...api,local,advance:ms=>{clock+=ms},fail:v=>{fail=v}}
 }
 test('real app: pending original written answer remains, practice autosave/restart, no mastery changes, rollback',()=>{
@@ -554,4 +554,42 @@ test('v5.36: independent exam evidence precedes optional advanced training',()=>
  for(const u of P.units.filter(u=>u.course==='fire-core'&&u.stage==='필기'))base.units[u.id]={mastered:true,attempts:1,firstDate:date,lastDate:date,due:'2026-12-07',correct:2,reviews:[],maintenanceCount:0};
  const v=P.fresh(),s=P.makeSession(v,'fire-core','필기','mock',null,1,now-86400000);v.seq=s.id;v.active=s;for(let i=0;i<s.tasks.length;i++){const q=P.task(s.tasks[i]);s.answers[i].value=q.correct}assert.ok(P.finish(v,now-86400000+1000));
  base.practiceV59=v;const b=boot(base),before=JSON.stringify(b.state());assert.equal(b.assistantExtra(date,p),null);assert.equal(b.assistantAction(date,[p]).kind,'exam-evidence');assert.match(b.assistantAction(date,[p]).reason,/공식 출제기준/);assert.equal(JSON.stringify(b.state()),before)
+});
+
+test('v5.38: targeted case coverage, stable selection and self-check isolation',()=>{
+ assert.equal(P.examCaseCount,10);assert.equal(P.examCalcCount,6);assert.equal(P.integratedCount,20);assert.deepEqual(P.counts,{fixed:270,templates:47,written:48});
+ let total=0;
+ for(const key of new Set(P.units.map(u=>u.course+'|'+u.stage))){
+  const [course,stage]=key.split('|'),ids=P.examCaseOptions(course,stage),v=P.fresh();assert.equal(ids.length,2);total+=ids.length;
+  const seen=new Set();for(let i=0;i<2;i++){
+   const now=10000+i*100,s=P.makeSession(v,course,stage,'integrate',null,125,now,[],ids);assert.ok(s);assert.equal(s.tasks.length,1);
+   const t=s.tasks[0],q=P.task(t),a=s.answers[0];assert.ok(ids.includes(t.id)&&!seen.has(t.id));seen.add(t.id);assert.ok(q.examCase&&q.integrated&&q.diagram&&q.title&&q.criteria.length===3);
+   assert.equal(P.makeSession(P.fresh(),course,stage,'integrate',null,125,now,[q.links[0].id],[t.id]),null);
+   assert.ok(!P.task({...t,kind:'choice'}));v.seq=s.id;v.active=s;a.value=q.answer;a.locked=true;assert.ok(P.finish(v,now+1));
+   const h=v.history.at(-1);assert.equal(P.summary(h).total,0);assert.equal(P.summary(h).manualTotal,1);
+   for(let j=0;j<3;j++)assert.ok(P.setReasoningCheck(q,h.answers[0],j,true));assert.ok(P.valid(clone(v)));
+  }
+  assert.equal(P.examCaseStats(v,course,stage).met,2);assert.equal(P.integratedStats(v,course,stage).observed,0);
+  const legacy=P.makeSession(P.fresh(),course,stage,'integrate',null,125,10000);assert.ok(legacy.tasks.every(t=>t.id.startsWith('z-')));
+ }assert.equal(total,10);
+});
+test('v5.38: independent formula fixtures and 600 seeded composite variations',()=>{
+ const p=30/.9,output=50*(.5*3+.3*2),iron=.4*5,cu=.8*(.25*3+.09*2),q=.3*4+.9*25/60+1.6*5/60;
+ const expected={'nx-ep15-v538':[p,p-30,p/.8,p/.8*1000/(Math.sqrt(3)*380)],'nx-ep05-v538':[output,iron,cu,output/(output+iron+cu)*100],'nx-sa03-v538':[2e6/300000,3e6/500000,5e6/800000,39e3/800000],'nx-sa11-v538':[51,51/8,13],'nx-fi15-v538':[1.2,1.2,24-1.2-.9*1.5,1.2**2+.9**2*1.5],'nx-fi16-v538':[.9,1.6,q,q/.6]};
+ assert.deepEqual([...C.advancedIds].sort(),Object.keys(expected).sort());
+ for(const id of C.advancedIds){const fixture=C.make(id,125);fixture.fields.forEach((f,i)=>assert.ok(Math.abs(f.value-expected[id][i])<1e-7,id+' '+f.key));assert.equal(fixture.fields.length,expected[id].length);
+  for(let seed=0;seed<100;seed++){const x=C.make(id,seed*7919);assert.deepEqual(x,C.make(id,seed*7919));for(const f of x.fields){assert.ok(Number.isFinite(f.value));assert.equal(P.gradeField(f,answer(f)).status,'correct',id+' '+f.key);assert.notEqual(P.gradeField(f,'').status,'correct')}}
+ }
+ for(const key of new Set(P.units.map(u=>u.course+'|'+u.stage))){const [course,stage]=key.split('|'),ids=P.examCalcOptions(course,stage);if(!ids.length)continue;
+  const s=P.makeSession(P.fresh(),course,stage,'calc',null,125,10000,[],ids);assert.ok(s&&s.tasks.length===5&&s.tasks.every(t=>ids.includes(t.id)));
+  assert.equal(P.makeSession(P.fresh(),course,stage,'calc',null,125,10000,ids.map(id=>C.uid(id)),ids),null);
+  const legacy=P.makeSession(P.fresh(),course,stage,'calc',null,125,10000);assert.ok(legacy.tasks.every(t=>C.ids.includes(t.id)));
+ }
+});
+test('v5.38: application case and calculation routes preserve draft, diagram, checks and regular records',()=>{
+ let b=boot();b.openPracticeHub('fire-core','drill');assert.match(b.practiceHubPage(),/실전 심화 · 복합 조건/);assert.match(b.practiceHubPage(),/복합 상황 1문제/);assert.match(b.practiceHubPage(),/복합 계산 5문제/);
+ const old=clone(b.state().units),scores=clone(b.state().examScores);b.practiceExamStart('fire-core','실기','case');const p=b.practiceCurrent();assert.ok(p.q.examCase);assert.match(b.practicePage(),/exam-diagram/);assert.doesNotMatch(b.practicePage(),/모형 답안:|원리 연결도/);
+ b.practiceInput('text','내 풀이 초안');b=boot(clone(b.state()));b.openPracticeActive();assert.deepEqual(b.practiceCurrent().q,p.q);assert.equal(b.practiceCurrent().a.value,'내 풀이 초안');b.practiceInput('text',p.q.answer);b.practiceLock();b.practiceMove(1);const h=b.state().practiceV59.history.at(-1);assert.match(b.practiceResultPage(),/exam-diagram/);for(let i=0;i<3;i++)b.practiceCriterion(h.id,0,i,true);assert.equal(b.state().practiceV59.history.at(-1).answers[0].self,true);
+ b.practiceExamStart('fire-core','실기','calc');for(let i=0;i<5;i++){const q=b.practiceCurrent().q;assert.ok(C.advancedIds.includes(q.id));for(const f of q.fields)b.practiceInput(f.key,answer(f));b.practiceLock();b.practiceMove(1)}
+ assert.equal(P.summary(b.state().practiceV59.history.at(-1)).correct,5);assert.deepEqual(b.state().units,old);assert.deepEqual(b.state().examScores,scores);assert.ok(b.stateValid(b.state()));assert.ok(boot(clone(b.state())).stateValid(b.state()));
 });

@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.36')&&read('cert/service-worker.js').includes('cert-studio-v536'),'release cache');
+ck(read('cert/index.html').includes('v5.38')&&read('cert/service-worker.js').includes('cert-studio-v538'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -812,3 +812,24 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
 
 // v5.36 — four explicit physical bridges in original deep lessons.
 {const d={};for(const p of ['teacher-deep-a-v512.js','teacher-deep-b-v512.js','teacher-deep-c-v512.js'])new Function('window',read('cert/'+p))(d);const units=Object.assign({},d.CERT_DEEP_A,d.CERT_DEEP_B,d.CERT_DEEP_C);for(const id of [9,18,19,22])ck(units[id].sections[0][1][0].startsWith('입문 연결 — '),'beginner bridge '+id);console.log('PASS '+count+' assertions; v5.36 beginner foundations')}
+
+// v5.37: scope links enumerate the unchanged curriculum, supplemental examples are read-only.
+{
+ const src=read('cert/app.js'), extract=(name,next)=>JSON.parse(src.slice(src.indexOf('const '+name+'=')+('const '+name+'=').length,src.indexOf(next,src.indexOf('const '+name+'='))).trim().replace(/;$/,''));
+ const guide=extract('COVERAGE_GUIDE','// v5.37:'), rows=extract('SCOPE_V537','function scopeV537Panel');
+ const w6={};new Function('window',read('cert/courses.js'))(w6);new Function('window',read('cert/electric-catalog.js'))(w6);
+ const expected={'elec-theory':w6.CERT_ELECTRIC.units.map(u=>u.id),...Object.fromEntries(w6.CERT_COURSES.map(c=>[c.id,c.units.map(u=>u.id)]))};
+ ck(guide.length===4&&rows.length===20,'scope groups and supplements');
+ for(const g of guide){
+  const linked=new Set(g.rows.flatMap(r=>r[1]).filter(id=>g.id==='elec-theory'?typeof id==='number':typeof id==='string'));
+  ck(expected[g.id].length===linked.size&&expected[g.id].every(id=>linked.has(id)),'all existing units linked '+g.id);
+  const supplements=rows.filter(r=>r[0]===g.id);
+  ck(supplements.length===5&&new Set(supplements.map(r=>r[1])).size===5,'five distinct supplement units '+g.id);
+  for(const row of supplements)ck(row.length===7&&linked.has(row[1])&&row.slice(2).every(s=>typeof s==='string'&&s.length>=8),'valid scope lesson '+row[1]);
+ }
+ const render=src.slice(src.indexOf('function scopeV537Panel'),src.indexOf('function coveragePanel'));
+ const panel=new Function('esc','btn','const SCOPE_V537='+JSON.stringify(rows)+';'+render+';return scopeV537Panel;')(s=>String(s),()=>'<button>관련 정규 단원</button>');
+ for(const g of guide){const html=panel(g.id);ck((html.match(/혼자 풀기:/g)||[]).length===5&&(html.match(/풀이와 검산/g)||[]).length===5&&html.includes('진도·점수에 영향을 주지 않습니다.'),'visible read-only supplemental exercise '+g.id);}
+ ck(panel('unknown')===''&&src.includes('+scopeV537Panel(g.id)')&&!/localStorage|saveState|state\./.test(render),'scope renderer isolated from progress');
+ console.log('PASS '+count+' assertions; v5.37 full curriculum link audit and 20 supplementary exercises');
+}

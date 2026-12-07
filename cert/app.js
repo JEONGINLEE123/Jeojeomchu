@@ -640,8 +640,18 @@ const COVERAGE_GUIDE=[
     "회로이론",
     [
      0,
+     1,
+     2,
+     3,
+     4,
+     5,
      6,
+     7,
+     8,
      9,
+     10,
+     11,
+     12,
      13,
      14,
      15
@@ -653,7 +663,9 @@ const COVERAGE_GUIDE=[
     [
      16,
      17,
+     18,
      19,
+     20,
      21,
      22,
      23
@@ -664,8 +676,11 @@ const COVERAGE_GUIDE=[
     "전기기기",
     [
      24,
+     25,
      26,
+     27,
      28,
+     29,
      30,
      31,
      32
@@ -676,7 +691,9 @@ const COVERAGE_GUIDE=[
     "전력공학",
     [
      33,
+     34,
      35,
+     36,
      37,
      38,
      39,
@@ -691,7 +708,9 @@ const COVERAGE_GUIDE=[
      42,
      43,
      44,
+     45,
      46,
+     47,
      48,
      49,
      50
@@ -881,10 +900,198 @@ const COVERAGE_GUIDE=[
   ]
  }
 ];
+// v5.37: original scope reinforcement, read-only; never graded as official exam evidence.
+const SCOPE_V537=[
+ [
+  "elec-theory",
+  17,
+  "전위와 경계조건",
+  "전위는 전하 1 C당 위치에 따른 에너지입니다. 전계는 전위가 공간에서 감소하는 방향과 정도입니다. 전하가 없는 일정 유전율 영역의 전위는 라플라스 방정식 ∇²V=0을 만족하며, 전하밀도 ρ가 있으면 푸아송 방정식 ∇²V=−ρ/ε를 사용합니다. 경계의 전위나 전하 조건을 알아야 해가 결정됩니다.",
+  "평행판 사이 0.02 m, 왼쪽 100 V, 오른쪽 0 V, 가장자리 효과 무시. 전계의 크기와 방향은?",
+  "V(x)=100−5000x (x는 m). E=−dV/dx=5000 V/m, 높은 전위에서 낮은 전위 쪽. 내부 전하가 없어도 전계가 존재할 수 있습니다.",
+  "복잡한 형상·영상법과 실제 기출 난도는 추가 대조 필요."
+ ],
+ [
+  "elec-theory",
+  18,
+  "도체계 전위계수와 전하 결합",
+  "여러 도체의 전위는 자기 도체뿐 아니라 다른 도체의 전하에도 영향을 받습니다. 선형 유전체의 정전계에서 Vᵢ=ΣpᵢⱼQⱼ입니다. pᵢⱼ의 단위는 V/C이고, 전하가 바뀌면 모든 전위를 함께 검토해야 합니다.",
+  "가상 도체계에서 p11=4×10⁶, p12=1×10⁶ V/C, Q1=2 μC, Q2=−1 μC일 때 V1?",
+  "V1=8−1=7 V. Q2를 0으로 두면 8 V가 되어 이웃 도체의 효과를 놓칩니다.",
+  "용량·유도계수의 부호 규약과 공식 세세항목 추가 확인."
+ ],
+ [
+  "elec-theory",
+  20,
+  "전류가 만드는 자계의 거리 의존성",
+  "전류는 주변에 자기장을 형성합니다. 무한히 긴 가는 직선 도체의 진공 자계 세기는 H=I/(2πr), 자속밀도 B=μ₀H입니다. 이는 비오·사바르 법칙을 직선 도체에 적용한 특수한 결과이므로 유한 길이나 코일에 그대로 쓰지 않습니다.",
+  "10 A 직선 도체에서 0.05 m와 0.10 m 떨어진 지점의 B 비와 각각의 B는? (μ₀=4π×10⁻⁷ H/m)",
+  "B=μ₀I/(2πr), 각각 40 μT와 20 μT, 비 2:1. 방향은 오른손 법칙으로 판단합니다.",
+  "유한 도체·원형 코일·여러 전류의 벡터 합 추가 훈련."
+ ],
+ [
+  "elec-theory",
+  15,
+  "4단자 회로의 종속 연결",
+  "전압·전류 두 상태를 행렬로 연결하면 두 회로의 종속 연결을 행렬 곱으로 표현할 수 있습니다. 전류 방향을 처음부터 통일해야 합니다. 전달행렬에서 직렬 임피던스 Z의 행렬은 [1 Z; 0 1], 병렬 어드미턴스 Y는 [1 0; Y 1]입니다.",
+  "직렬 2 Ω 뒤에 병렬 0.25 S가 있는 이상 2단망의 ABCD는?",
+  "곱 [1 2;0 1][1 0;0.25 1]=[1.5 2;0.25 1]. A,D는 무차원, B는 Ω, C는 S입니다. 순서를 바꾸면 일반적으로 다른 행렬이 됩니다.",
+  "부호 규약과 상호성·영상 임피던스 등 별도 확인."
+ ],
+ [
+  "elec-theory",
+  35,
+  "송전선로의 손실과 전압강하 분리",
+  "송전선에서 저항은 열손실을 만들고 리액턴스도 전압 변화에 영향을 줍니다. 평형 3상에서 각 상 저항 R이면 동손은 3I²R입니다. 전압강하는 전류의 역률과 선로 임피던스에도 의존합니다.",
+  "선전류 80 A, 상당 저항 0.25 Ω인 평형 3상 선로의 저항손실? 전류가 두 배가 되면?",
+  "3×80²×0.25=4800 W. 160 A이면 19.2 kW로 4배. 이 값만으로 실제 전압강하 전체를 결정할 수 없습니다.",
+  "장거리 선로·분포정수·전력원선도 난도 확인."
+ ],
+ [
+  "elec-practical",
+  "ep03",
+  "부등률과 수용률을 연결한 용량 계획",
+  "수용률은 개별 설비용량에 대한 최대수요 비율이고, 부등률은 각 부하의 최대수요 합을 전체 동시 최대수요로 나눈 값입니다. 서로 다른 시각의 개별 최대값을 단순 합하면 필요한 용량을 과대 추정할 수 있습니다.",
+  "설치용량 100 kW와 80 kW, 수용률 각각 0.6과 0.5, 부등률 1.25, 동시 최대역률 0.8이면 요구 피상전력은?",
+  "개별 최대수요 60+40=100 kW. 동시 최대 100/1.25=80 kW. S=80/0.8=100 kVA. 실제 정격 선택에는 여유·기동·열 조건 검토가 필요합니다.",
+  "실제 설비 정격과 공식 출제 세부 조건 미검증."
+ ],
+ [
+  "elec-practical",
+  "ep07",
+  "서로 다른 기준의 퍼유닛 환산",
+  "퍼유닛은 실제 값을 기준값으로 나눈 비율입니다. 같은 전압 기준에서 임피던스 퍼유닛은 기준용량에 비례합니다. 서로 다른 용량 기준의 퍼센트 임피던스를 그냥 더하면 계산이 틀립니다.",
+  "10 MVA 기준 5%인 전원과 5 MVA 기준 4%인 변압기가 직렬이다. 전압 기준이 같고 저항 무시, 10 MVA 공통 기준 단락용량은?",
+  "변압기 4%×10/5=8%. 합 13%, Ssc=10/0.13≈76.92 MVA. 실제 단락 계산에는 계통의 기준전압과 임피던스 각도도 확인해야 합니다.",
+  "실제 보호 설계 지침이 아닌 가상 시험 모형."
+ ],
+ [
+  "elec-practical",
+  "ep11",
+  "역률 개선 전후 전류와 손실",
+  "유효전력이 같아도 무효전력이 줄면 피상전력과 전류가 감소합니다. 콘덴서는 지상 무효전력을 일부 상쇄하지만 유효전력을 공급하는 장치가 아닙니다.",
+  "3상 400 V에서 30 kW 부하 역률 0.6을 0.8로 개선. 필요한 보상용 무효전력과 개선 전후 선전류는?",
+  "Q보상=30(1.3333−0.75)=17.5 kvar. I전=30000/(√3×400×0.6)≈72.17 A, I후≈54.13 A. 같은 저항이면 손실비 (0.6/0.8)²=0.5625.",
+  "고조파·과보상·전압변동과 실제 선정 기준은 별도."
+ ],
+ [
+  "elec-practical",
+  "ep14",
+  "시퀀스의 상태와 정지 조건",
+  "자기유지는 순간 시작 신호가 사라져도 보조접점으로 동작 상태를 유지하는 논리입니다. 정지 조건과 보호 조건은 시작보다 우선해야 합니다. 여기서는 전기 조작이 아닌 가상의 논리식만 분석합니다.",
+  "가상 상태 Mnext=(Start OR M) AND StopOK AND ProtectOK. M=1, Start=0, StopOK=1, ProtectOK=0이면 다음 상태? 이후 ProtectOK=1이고 Start=0이면?",
+  "첫 상태는 0. 그 다음에도 M=0, Start=0이므로 0. 보호가 회복되었다고 자동 재시작한다고 가정하면 안 됩니다.",
+  "실제 안전회로·PLC 프로그램·도면·법정 요건 검증 별도."
+ ],
+ [
+  "elec-practical",
+  "ep02",
+  "설계·시공·준공 기록의 불일치 판단",
+  "단선도는 장비 연결의 계획을 나타내지만 실제 설치상태와 다를 수 있습니다. 감리는 설계문서, 현장 확인, 변경 승인, 검사기록을 구분하여 일치 여부를 판단합니다. 계산이 맞아도 문서와 실물이 다르면 검토가 필요합니다.",
+  "설계 도면에는 A 설비, 준공 기록에는 B 설비가 적혀 있고 시험 결과만 적합이다. 확인해야 할 증거 세 가지와 판단은?",
+  "승인된 변경 이력, 실제 설치·명판 확인 기록, B 설비 기준의 시험 및 준공도서 일치 여부. 시험 적합만으로 설계변경 적합을 단정하지 않습니다.",
+  "법정 권한·절차·서식·승인 시점은 공식 원문 확인 필요."
+ ],
+ [
+  "safety-core",
+  "sa01",
+  "재해비용과 예방 투자 판단",
+  "직접비는 치료·보상 등 직접 지출, 간접비는 작업 중단·재작업·조사 등 사건에 수반되는 추가 손실입니다. 분류와 집계 범위가 달라지면 금액도 달라집니다. 금액만으로 생명·법적 의무의 가치를 환산할 수 없습니다.",
+  "가상 사례에서 직접비 300만 원, 중단손실 120만 원, 재작업비 80만 원. 같은 손실이 연 3회 예상될 때 연간 비용은?",
+  "1회 500만 원, 연간 기대비용 1500만 원. 중복 집계 및 추정 불확실성을 확인해야 하며, 법정 예방 의무는 비용 비교만으로 생략할 수 없습니다.",
+  "실제 법정 회계·예산 편성 기준 미검증."
+ ],
+ [
+  "safety-core",
+  "sa05",
+  "작업표본법으로 작업 상태 추정",
+  "작업표본법은 무작위 시점의 관찰로 작업 상태의 비율을 추정합니다. 연속시간 측정과 달라서 표본의 시간대·업무 편향이 중요합니다. 표본이 독립적이고 대표성 있다고 가정해야 단순 비율을 사용할 수 있습니다.",
+  "서로 무작위로 선정된 200번 관찰 중 32번이 불편한 작업 자세로 기록됐다. 비율과 한계는?",
+  "32/200=16%. 이것은 관찰된 비율이지 개별 근로자의 정확한 노출시간이나 법적 적합성 판정이 아닙니다. 교대·업무·관찰 의존성을 확인합니다.",
+  "실제 인간공학 평가기준과 표본설계는 별도."
+ ],
+ [
+  "safety-core",
+  "sa06",
+  "FTA 공통원인과 확률 계산",
+  "FTA는 최상위 사고에서 원인으로 거슬러 올라가는 논리 모형입니다. 독립사건의 AND 확률은 곱이지만 공통 원인이 있다면 독립 가정이 깨질 수 있습니다. 수치는 가상 연습에만 적용됩니다.",
+  "독립적인 A,B의 고장확률이 0.02와 0.03이고 둘 다 발생해야 사고라면? 공통 전원 고장이 있다면 왜 다시 검토해야 하는가?",
+  "독립이라면 0.0006=0.06%. 공통 전원 고장 시 두 사건이 동시에 발생하기 쉬우므로 조건부 확률 또는 공통원인 모형이 필요합니다.",
+  "실제 설비 고장률과 안전성 판정에는 사용하지 않음."
+ ],
+ [
+  "safety-core",
+  "sa10",
+  "과전류 차단과 누설전류 검출의 차이",
+  "과전류 보호는 부하전류가 허용 조건을 벗어나는지를 보고, 누설전류 보호는 회로를 나간 전류와 돌아온 전류의 불균형을 검출하는 방식입니다. 한 종류가 언제나 다른 종류의 보호를 대신하지는 않습니다.",
+  "가상 단상 회로에 들어간 전류 4.000 A, 돌아온 전류 3.980 A. 차이의 크기와 무엇을 의미하는가?",
+  "20 mA의 불균형. 누설 경로 등을 의심하는 정보지만 이 수치만으로 차단 여부·인체 위험·법적 적합성을 판정할 수 없습니다. 기기의 정격 및 상태 확인이 필요합니다.",
+  "2027년 항목 구분은 2차 비교 자료 기준. 법정 정격·예외 미검증."
+ ],
+ [
+  "safety-core",
+  "sa12",
+  "가연성 혼합물의 범위 판단",
+  "폭발 가능 농도 범위는 가연성 물질과 공기의 혼합에 관한 개념이며 온도·압력·산소 농도 등 조건에 따라 달라집니다. 범위 밖이라는 한 번의 측정으로 안전이 증명되는 것은 아닙니다.",
+  "가상의 실험 자료에서 가연범위가 2~8 vol%이고 측정치가 5 vol%일 때 해석은? 다른 지점에서 1 vol%라면?",
+  "5%는 가상의 범위 안, 1%는 해당 조건의 범위 아래. 그러나 시간·위치별 농도 변화, 측정 오차, 점화원 등을 알지 못하므로 실제 안전 여부는 판단할 수 없습니다.",
+  "실제 물질 한계 수치·현장 작업절차 대신 가상 개념 훈련."
+ ],
+ [
+  "fire-core",
+  "fi04",
+  "브리지 회로와 측정기 입력",
+  "브리지는 두 분압점의 전위를 비교하는 회로입니다. 계측기의 입력저항이 충분히 크다고 가정하면 회로가 계측 때문에 달라지지 않습니다. 분압점의 전위차가 0인 조건을 평형이라고 합니다.",
+  "12 V 공급. 왼쪽 가지 위 2 Ω 아래 4 Ω, 오른쪽 위 3 Ω 아래 6 Ω. 두 중점의 전위차?",
+  "왼쪽 12×4/6=8 V, 오른쪽 12×6/9=8 V, 차이는 0 V. 저항 비가 같기 때문입니다.",
+  "실제 감지·수신 회로에 직접 적용하지 않음."
+ ],
+ [
+  "fire-core",
+  "fi11",
+  "말단저항 감시와 상태 판별",
+  "감시회로는 정상 상태에서도 기준 신호를 확인하여 단선 등 이상을 구분할 수 있게 설계됩니다. 말단저항을 사용하는 방식에서는 전기적으로 관측된 값과 회로 조건을 비교합니다. 기기별 회로와 판단 기준은 다릅니다.",
+  "가상 수신기 기준이 정상 4 kΩ, 단락에 가까움 0 Ω, 단선에 가까움 무한대이다. 관측값 4 kΩ과 무한대의 해석은?",
+  "이 가상 모형에서 각각 정상 관측과 단선 의심입니다. 실측 수치 하나가 감지기의 작동이나 배선 전체 적합을 증명하지는 않습니다.",
+  "4 kΩ은 가상 값이며 실제 NFPC/NFTC·제조사 규격이 아님."
+ ],
+ [
+  "fire-core",
+  "fi13",
+  "축전지의 대기·경보 용량 합산",
+  "축전지의 Ah는 전류를 시간에 걸쳐 적분한 전하량을 뜻합니다. 전류가 단계별로 다르면 각 단계의 A×h를 더합니다. 정격 Ah와 실제 사용 가능 Ah는 온도·방전 조건·노화에 따라 다릅니다.",
+  "가상의 요구 조건이 대기 0.4 A로 8시간, 경보 2 A로 0.5시간이다. 이론 소요량과 가상 여유계수 1.25 적용량은?",
+  "0.4×8+2×0.5=4.2 Ah, ×1.25=5.25 Ah. 이 시간과 계수는 문제에서 준 가상 값이지 법정 기준이 아닙니다.",
+  "시험일 기준의 설비별 시간·용량 산정 요건 미검증."
+ ],
+ [
+  "fire-core",
+  "fi17",
+  "가상 도면의 수량·공량 및 검산",
+  "도면의 기기 수량과 배선 길이, 단가·공량 단위를 각각 확인해야 합니다. 공량은 가상의 단위 수량당 인력 투입량입니다. 같은 도면이어도 공통구간을 중복 집계하면 자재량이 틀립니다.",
+  "가상 도면에서 감지기 12개, 수신기 1개, 고유 배선구간 30+20+10 m. 문제에서 감지기 0.15 인·일/개, 수신기 0.5 인·일/개라면 기기 공량과 배선 길이는?",
+  "12×0.15+1×0.5=2.3 인·일. 배선 60 m. 실제 도체 가닥 수·예비 길이·포설 조건과 배선 공량은 별도입니다.",
+  "실제 품셈·설비 도면·법정 산정 기준 미검증."
+ ],
+ [
+  "fire-core",
+  "fi08",
+  "법규와 성능·기술기준의 적용시점",
+  "법률·시행령·시행규칙·화재안전성능기준·화재안전기술기준은 서로 역할과 적용 범위가 다릅니다. 같은 설비라도 대상 건축물·변경 시기·경과조치에 따라 적용 조건이 달라질 수 있습니다.",
+  "교재의 수치와 시험일 기준의 공식 문서가 다를 때 세 가지를 먼저 확인한다면?",
+  "문서의 종류와 권위, 해당 기준의 시행일과 경과조치, 설비 및 대상의 적용 범위. 오래된 기출 수치를 그대로 일반화하지 않습니다.",
+  "법령 조문·수치·예외 전수 검증이 필요한 영역."
+ ]
+];
+function scopeV537Panel(course){
+ const rows=SCOPE_V537.filter(r=>r[0]===course);
+ if(!rows.length)return '';
+ return '<section class="section"><h4>세부 범위 보완 · '+rows.length+'개 자체 응용</h4><p class="footnote">이 목록은 누락 가능성 및 심화 연습을 점검하기 위한 자체 교재입니다. 공식 첨부 원문의 완전 대조·실제 기출 난도 보정은 아직 수행하지 않았습니다. 진도·점수에 영향을 주지 않습니다.</p>'+rows.map(([g,id,t,why,q,a,limit])=>'<details class="section panel"><summary><b>'+esc(t)+'</b></summary><p>'+esc(why)+'</p><p><b>혼자 풀기:</b> '+esc(q)+'</p><details><summary>풀이와 검산</summary><p>'+esc(a)+'</p></details><p class="footnote">'+esc(limit)+'</p>'+btn('관련 정규 단원',typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')+'</details>').join('')+'</section>';
+}
 function coveragePanel(course=null){
  const items=COVERAGE_GUIDE.filter(g=>!course||g.id===course);
  if(!items.length)return '';
- return '<section class="panel coverage-guide"><div class="eyebrow">EXAM SCOPE · 2026.12.07 확인</div><h3>출제범위 지도와 보완 교재</h3><p class="muted">단원 105개 심층화와 공식 출제기준 충족은 다른 판단입니다. 이 지도는 학습 연결과 남은 검증 항목을 표시하며, 실제 숙달·합격률을 계산하지 않습니다. 첨부 기준 세부항목 전수 대조는 미완료입니다.</p>'+items.map(g=>'<details class="section coverage-course"><summary><b>'+esc(g.title)+' · '+esc(g.period)+'</b></summary><p class="footnote">'+esc(g.evidence)+'</p><p><a class="source" href="'+esc(g.official)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 종목 정보 및 출제기준</a>'+(g.secondary?' · <a class="source" href="'+esc(g.secondary)+'" target="_blank" rel="noopener noreferrer">주요항목 참고(2차 자료)</a>':'')+'</p>'+g.rows.map(([topic,ids,note])=>'<div class="section coverage-row"><b>'+esc(topic)+'</b><p class="muted">'+esc(note)+'</p><div class="row wrap">'+ids.map(id=>{const unit=typeof id==='number'?ELECTRIC_UNITS.get(id):unitById.get(id);if(!unit)return '';return btn((typeof id==='number'?'전기 필기 · ':'')+unit.title,typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')}).join('')+'</div></div>').join('')+'</details>').join('')+'</section>';
+ return '<section class="panel coverage-guide"><div class="eyebrow">EXAM SCOPE · 2026.12.07 확인</div><h3>출제범위 지도와 보완 교재</h3><p class="muted">단원 105개 심층화와 공식 출제기준 충족은 다른 판단입니다. 이 지도는 학습 연결과 남은 검증 항목을 표시하며, 실제 숙달·합격률을 계산하지 않습니다. 정규 105단원 전체를 주제에 연결했으며, 세부 범위 보완 교재를 추가했습니다. 공식 첨부 기준 세부항목 전수 대조는 미완료입니다.</p>'+items.map(g=>'<details class="section coverage-course"><summary><b>'+esc(g.title)+' · '+esc(g.period)+'</b></summary><p class="footnote">'+esc(g.evidence)+'</p><p><a class="source" href="'+esc(g.official)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 종목 정보 및 출제기준</a>'+(g.secondary?' · <a class="source" href="'+esc(g.secondary)+'" target="_blank" rel="noopener noreferrer">주요항목 참고(2차 자료)</a>':'')+'</p>'+g.rows.map(([topic,ids,note])=>'<div class="section coverage-row"><b>'+esc(topic)+'</b><p class="muted">'+esc(note)+'</p><div class="row wrap">'+ids.map(id=>{const unit=typeof id==='number'?ELECTRIC_UNITS.get(id):unitById.get(id);if(!unit)return '';return btn((typeof id==='number'?'전기 필기 · ':'')+unit.title,typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')}).join('')+'</div></div>').join('')+scopeV537Panel(g.id)+'</details>').join('')+'</section>';
 }
 
 function libraryPage(){
@@ -1552,7 +1759,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v536-20261207';
+  f.src='/cert/electric.html?release=v538-20261207';
  });
  return electricLoading
 }
@@ -1586,7 +1793,7 @@ window.addEventListener('resize',fitElectric);
 let practiceCourse=null,practiceHubKind='all',practiceResultId=null,practiceRepairId=null;
 const practiceModes={drill:'적용 문제',calc:'수치 변형',repair:'개념 보완 확인',transfer:'지식 전이 훈련',explain:'스스로 설명하기',integrate:'개념 연결 · 통합 사고',hypothesis:'가설 수립 · 반례 검증',mock:'시간제한 자체 모의시험'};
 const practiceStatuses={correct:'정답',incorrect:'계산값 또는 선택 재확인',missing:'미응답',unit:'단위 누락','unit-or-format':'단위·입력 형식 확인',format:'입력 형식 확인',manual:'자기 확인 필요'};
-function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&typeof P59.retentionInfo==='function'&&!!WR}
+function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&P59.examCaseCount===10&&P59.examCalcCount===6&&typeof P59.examCaseOptions==='function'&&typeof P59.examCalcOptions==='function'&&typeof P59.examCaseStats==='function'&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&typeof P59.retentionInfo==='function'&&!!WR}
 function practiceData(){return state.practiceV59||P59?.fresh()}
 function practiceExcluded(){return [...new Set([state.session?.uid,...Object.keys(state.pausedSessions||{})].filter(Boolean))]}
 function practicePanel(c=null){
@@ -1681,6 +1888,20 @@ function metaPanel(course=null,includeElectric=false){
  if(rec){const u=unitById.get(rec.uid);out+='<div class="section coach-path"><h3>비서의 보완 제안 (선택)</h3><b>'+esc(rec.title)+'</b><p>'+esc(rec.reason)+'</p>'+(rec.kind==='drill'&&u?btn('관련 개념·다른 문제 확인',"openPracticeRepair('"+u.id+"')",'primary wide'):'')+btn('근거 답안 다시 보기','openPracticeResult('+rec.result+')','secondary wide')+'<p class="footnote">정규 수업, 복습 및 응시 일정의 우선순위는 바꾸지 않습니다.</p></div>'}
  return out+'<p class="footnote">보존 한도로 제외된 이전 연습 '+m.archived+'회 (기기 장기 보관소는 별도). 반복 풀이, 선택 편향, 도움 여부의 미기록 등으로 일반적인 사고 능력이나 장기 학습효과를 확정하지 않습니다.</p></section>';
 }
+function examPracticeCard(course,stage,avoid){
+ const cases=P59.examCaseOptions(course,stage,avoid),calcs=P59.examCalcOptions(course,stage,avoid),stats=P59.examCaseStats(practiceData(),course,stage,avoid);
+ if(!cases.length&&!calcs.length)return '';
+ const args=JSON.stringify(course)+','+JSON.stringify(stage);
+ return '<section class="exam-challenge section"><div class="section-head"><h3>실전 심화 · 복합 조건</h3>'+badge('자체 문제')+'</div><p class="footnote">공식 기출·채점표가 아닙니다. 도식과 관측 자료를 읽고 여러 원리를 결합하는 연습입니다. 산업안전 작업형은 실제 영상 시험을 대체하지 않습니다.</p>'+
+ (cases.length?'<p>도면·상황 판단 '+stats.observed+'/'+stats.total+'개 풀이 · 자기 확인 '+stats.checked+'개</p>'+btn('복합 상황 1문제', 'practiceExamStart('+args+',"case")','primary wide'):'')+
+ (calcs.length?'<p>복합 계산 유형 '+calcs.length+'종 · 숫자는 새로 변형됩니다.</p>'+btn('복합 계산 5문제','practiceExamStart('+args+',"calc")','wide'):'')+'</section>'
+}
+function practiceExamStart(course,stage,kind){
+ if(!practiceReady()||!['case','calc'].includes(kind))return;
+ const avoid=practiceExcluded(),ids=kind==='case'?P59.examCaseOptions(course,stage,avoid):P59.examCalcOptions(course,stage,avoid);
+ if(!ids.length){notice='현재 조건에서 시작할 심화 문제가 없습니다.';render();return}
+ practiceStart(course,stage,kind==='case'?'integrate':'calc',null,false,ids)
+}
 function practiceHubPage(){
  if(blocked)return '<section class="panel"><h1>기록 확인 필요</h1><p>현재 기록을 보호하고 있습니다. 새 연습 전에 복구 상태를 확인하세요.</p>'+btn('기록 및 백업',"openView('records')",'primary wide')+'</section>';
  if(!practiceReady())return '<section class="panel"><p>연습 모듈이 아직 로드되지 않았습니다. 기존 기록은 유지됩니다.</p>'+btn('학습으로',"openView('study')",'wide')+'</section>';
@@ -1698,7 +1919,7 @@ function practiceHubPage(){
   let coverage=P59.coverage(c.id,stage),available=us.filter(u=>!avoid.includes(u.id)),calc=available.filter(u=>P59.numericUnits.includes(u.id)),call=mode=>"practiceStart('"+c.id+"','"+stage+"','"+mode+"',null)";
   out+='<section class="panel practice-category '+(practiceHubKind==='mock'?'practice-category-mock':'practice-category-drill')+'"><div class="eyebrow">자체 문제 · '+esc(stage)+'</div><h3>'+esc(c.title)+'</h3><p class="footnote">'+esc(scope[c.id]||'')+' <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">공식 종목 정보·출제기준</a></p><p>적용문항 '+coverage.reduce((n,z)=>n+z.fixed,0)+'개 · 계산 가능 단원 '+us.filter(u=>P59.numericUnits.includes(u.id)).length+'개'+(stage==='실기'?' · 전용 서술형 '+coverage.reduce((n,z)=>n+z.written,0)+'개':'')+'</p><details><summary>현재 학습 영역별 문제 구성</summary>'+coverage.map(z=>'<div class="list-row"><div class="grow">'+esc(z.name)+'</div><small>자체 '+z.fixed+'문항 · 변형 '+z.templates+'종'+(z.written?' · 서술 '+z.written+'개':'')+'</small></div>').join('')+'<p class="footnote">교재에 있는 영역의 구성입니다. 공식 출제기준 전수 대응표나 공식 과목별 배점이 아닙니다.</p></details>'+
    (available.length?(practiceHubKind!=='mock'?btn('혼합 적용 문제 5개 이내',call('drill'),'wide')+(calc.length?btn('새 수치 계산 5문제',call('calc'),'wide'):''):'')+(practiceHubKind!=='drill'?btn('시간제한 자체 소형 모의시험',call('mock'),'primary wide'):''):'<p class="muted">진행 중인 정규 수업을 먼저 마무리하세요.</p>')+
-   (practiceHubKind!=='mock'?'<details class="advanced-practice section"><summary>사고력 훈련 · 적용·설명·연결·가설</summary>'+transferCard(c.id,stage,avoid,active)+reasoningCard(c.id,stage,avoid,active)+integratedCard(c.id,stage,avoid,active)+hypothesisCard(c.id,stage,avoid,active)+'</details>':'')+
+   (practiceHubKind!=='mock'?examPracticeCard(c.id,stage,avoid)+'<details class="advanced-practice section"><summary>사고력 훈련 · 적용·설명·연결·가설</summary>'+transferCard(c.id,stage,avoid,active)+reasoningCard(c.id,stage,avoid,active)+integratedCard(c.id,stage,avoid,active)+hypothesisCard(c.id,stage,avoid,active)+'</details>':'')+
    '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 복합 계산과 전용 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(paths[u.id]?.track==='confirm'&&!active?btn('압축 확인 3문항',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"',true)",'mini secondary'):'')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
  }
  if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 최근 목록에서 제외':'')+'. 최근 기록과 장기 원문은 통합 이전 파일 및 새 암호화 백업에 포함됩니다.</p></section>';
@@ -1709,11 +1930,11 @@ function openPracticeActive(){
  if(P59.expired(practiceData().active,Date.now())){practiceExpire(true);return}
  openView('practice')
 }
-function practiceStart(course,stage,mode,uid=null,adaptive=false){
+function practiceStart(course,stage,mode,uid=null,adaptive=false,onlyIds=null){
  if(!practiceReady()){notice='연습 모듈을 읽지 못했습니다.';render();return}
  let v=practiceData();if(v.active){openPracticeActive();return}
  if(blocked)return;
- let now=Date.now(),s=adaptive===true&&mode==='drill'&&uid&&P59.makePathSession?P59.makePathSession(v,course,stage,uid,now%1000000001,now,practiceExcluded(),state.learningLog||[],state.units):P59.makeSession(v,course,stage,mode,uid,now%1000000001,now,practiceExcluded());
+ let now=Date.now(),s=adaptive===true&&mode==='drill'&&uid&&P59.makePathSession?P59.makePathSession(v,course,stage,uid,now%1000000001,now,practiceExcluded(),state.learningLog||[],state.units):P59.makeSession(v,course,stage,mode,uid,now%1000000001,now,practiceExcluded(),onlyIds);
  if(!s){notice='현재 조건에 맞는 새 연습을 만들지 못했습니다. 진행 중인 정규 수업을 확인하세요.';render();return}
  state.practiceV59={...v,seq:s.id,active:s};view='practice';save();render();window.scrollTo(0,0)
 }
@@ -1800,8 +2021,10 @@ function practiceAnswerText(q,a){
  if(q.kind==='text')return a.value||'미응답';
  return q.fields.map(f=>f.label+': '+(a.value[f.key]||'미응답')).join(' · ')
 }
+function practiceCaseDiagram(q){return q.examCase&&q.diagram?'<div class="exam-case"><h3>'+esc(q.title)+'</h3><pre class="exam-diagram" aria-label="가상 조건 도식">'+esc(q.diagram)+'</pre></div>':''}
 function practiceFeedback(q,a,i,s,done=false){
  let g=P59.grade(q,a),out='<div class="explain"><b>'+esc(g.kind==='text'?'서술형 자체 모형 답안':practiceStatuses[g.status]||g.status)+'</b><p class="muted">내 답안: '+mathText(practiceAnswerText(q,a))+'</p>';
+ if(done)out+=practiceCaseDiagram(q);
  if(q.kind==='calc')out+=g.rows.map(r=>'<div class="written-criterion"><b>'+esc(r.label+' · '+(practiceStatuses[r.status]||r.status))+'</b><p>'+mathText(r.explain)+'</p></div>').join('');
  else out+='<p><b>모형 답안:</b> '+mathText(q.kind==='choice'?q.options[q.correct]:q.answer)+'</p><p>'+(q.rubric?'<b>자기 점검 기준:</b> ':'')+mathText(q.explain)+'</p>';
  if(q.hypothesis&&done)out+='<div class="written-criterion"><b>초기 가설 (제출 당시)</b><p>'+mathText(a.initial||'미응답')+'</p><b>추가 관측</b><p>'+mathText(q.evidence)+'</p></div>';
@@ -1827,7 +2050,7 @@ function practicePage(){
  if(archiveError)out+='<div class="notice warn">'+esc(archiveError)+' '+btn('전체 JSON 백업','exportBackup()','mini')+'</div>';
  if(mock)out+='<section class="panel"><div class="row spread"><b>남은 시간</b><b id="practiceClock">'+practiceTime(s)+'</b></div><p class="footnote">기기 시간 기준. 앱을 닫아도 제한 시간은 계속 흐릅니다. 외부 참고를 기술적으로 차단하지 못하므로 독립 외부 실전점수로 산입하지 않습니다.</p><p>작성 '+s.tasks.filter((t,i)=>P59.answered(P59.task(t),s.answers[i])).length+'/'+s.tasks.length+'</p></section>';
  if(end)return out+'<section class="panel"><p>시간이 종료되었습니다. 마지막 저장 답안으로 제출합니다.</p>'+btn('결과 보기','practiceSubmitMock()','primary wide')+'</section>';
- out+='<section class="panel"><div class="question">'+mathText(q.prompt)+'</div>';
+ out+='<section class="panel">'+practiceCaseDiagram(q)+'<div class="question">'+mathText(q.prompt)+'</div>';
  if(q.hypothesis){
   if(!a.initialSealed)return out+'<p class="muted">초기 가설과 이를 구별할 검증 방법을 적으세요. 추가 관측은 초기 제출 뒤 공개하며 초기 답안은 수정할 수 없습니다.</p><label class="label" for="hypothesisInitial">초기 가설 (자동 저장, 최대 500자)</label><textarea id="hypothesisInitial" maxlength="500" oninput="practiceInput(\'initial\',this.value)">'+esc(a.initial)+'</textarea>'+btn('초기 가설 제출 · 추가 관측 보기','practiceHypothesisCommit()','primary wide')+btn('모름 · 추가 관측 보기','practiceHypothesisCommit(true)','secondary wide')+'</section>'+btn('학습 메뉴 · 나중에 이어서','openPracticeHub()','wide');
   out+='<div class="written-criterion"><b>초기 가설 (고정)</b><p>'+mathText(a.initial||'미응답')+'</p></div><div class="notice"><b>추가 관측</b><p>'+mathText(q.evidence)+'</p></div><p class="muted">새 관측으로 어느 가설이 강해지거나 약해지는지, 반례와 남은 불확실성을 설명하세요.</p>';
