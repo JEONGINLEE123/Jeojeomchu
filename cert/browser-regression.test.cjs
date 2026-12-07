@@ -59,13 +59,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.ok((await page.locator('header').innerText()).includes(OLD_LABEL));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
-  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.33/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.34/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.33/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.34/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v533-20261207');assert.equal(res.headers.get('x-study-release'),'v533-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release=v534-20261207');assert.equal(res.headers.get('x-study-release'),'v534-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v533-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v534-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -198,12 +198,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v533-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v534-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
   page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
-  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.33/);
+  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.34/);
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
   await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
@@ -257,5 +257,21 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   const cryptoResult=await page.evaluate(async()=>{const code='c'.repeat(64),payload={format:'cert-studio-backup-v2',text:'학습 기록 '.repeat(180000)},box=await csSeal(code,payload),restored=await csOpen(code,{revision:1,...box});return {same:restored.text===payload.text,small:box.body.length<2000000}});assert.deepEqual(cryptoResult,{same:true,small:true});
   await other.close();
 
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
+
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' archive: durable copy before eviction, failed archive keeps pending record, export/import dedup',{timeout:150000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
+ const seeded=await page.evaluate(()=>{const v=P59.fresh(),at=Date.now()-100000;for(let i=0;i<80;i++){const s=P59.makeSession(v,'fire-core','필기','hypothesis',null,i+1,at+i*100);v.seq=s.id;v.active=s;const q=P59.task(s.tasks[0]),a=s.answers[0];a.initial='초기 가설 '+s.id;P59.sealHypothesis(q,a);a.value='결론 '+s.id;a.locked=true;P59.finish(v,at+i*100+1)}state.practiceV59=v;save();return {first:JSON.stringify(v.history[0]),last:v.seq}});assert.equal(seeded.last,80);
+ if(name==='Chromium')await context.setOffline(true);await stop(server);server=null;
+ await page.evaluate(()=>practiceStart('fire-core','필기','hypothesis',null));await page.locator('#hypothesisInitial').fill('81번 초기 답안');await page.getByRole('button',{name:'초기 가설 제출 · 추가 관측 보기',exact:true}).click();await page.locator('#practiceText').fill('81번 수정 답안');await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();
+ const before=await page.evaluate(()=>{window.__archiveWrite=archiveWrite;archiveWrite=async()=>{throw Error('injected archive quota')};return localStorage.getItem('cert-studio-v1')});
+ await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();await page.waitForFunction(()=>!archiveBusy&&archiveError.includes('injected archive quota'));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),before);assert.equal(await page.evaluate(()=>state.practiceV59.active.id),81);
+ await page.evaluate(()=>{archiveWrite=window.__archiveWrite});await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();await page.waitForFunction(()=>!archiveBusy&&!state.practiceV59.active);
+ let actual=await page.evaluate(async()=>({rows:await archiveReadAll(),archived:state.practiceV59.archived,retained:state.practiceV59.history.length,seq:state.practiceV59.seq}));assert.equal(actual.rows.length,1);assert.equal(actual.rows[0].raw,seeded.first);assert.deepEqual([actual.archived,actual.retained,actual.seq],[1,80,81]);
+ const count=await page.evaluate(async()=>{const rows=await archiveReadAll();return importPracticeArchive({format:ARCHIVE_FORMAT,entries:rows.map(r=>({key:r.key,raw:r.raw}))})});assert.equal(count,0);
+ await page.reload();await page.evaluate(()=>openPracticeArchive());await page.getByText('기기 장기 보관 원문 1개',{exact:true}).waitFor();assert.equal(await page.evaluate(async()=> (await archiveReadAll())[0].raw),seeded.first);assert.equal(await page.evaluate(()=>state.practiceV59.history.at(-1).id),81);
  }finally{await context?.close();await browser?.close();await stop(server)}
 });

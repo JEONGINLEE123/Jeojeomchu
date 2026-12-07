@@ -206,7 +206,7 @@ function openCourse(id,stage=null){const c=courseById.get(id);if(!c)return;activ
 function openCal(date){if(validDate(date)){calYear=Number(date.slice(0,4));calMonth=Number(date.slice(5,7));selectedDate=date}openView('calendar')}
 function setTheme(){let t=state.prefs.theme;state.prefs.theme=t==='auto'?'dark':t==='dark'?'light':'auto';save();applyTheme();electricTheme();render()}
 function applyTheme(){document.documentElement.dataset.theme=state.prefs.theme==='auto'?(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'):state.prefs.theme}
-function nav(){let current=['lesson','course','goal','add','electric','knowledge','knowledge-reference','practice-hub','practice','practice-result','practice-repair','library','reviews'].includes(view)?'study':view;return [['today','⌂','오늘'],['calendar','▦','달력'],['roadmap','≋','로드맵'],['study','▤','학습'],['records','◎','기록']].map(([id,i,n])=>'<button class="'+(id===current?'on':'')+'" onclick="openView(\''+id+'\')"><b>'+i+'</b>'+n+'</button>').join('')}
+function nav(){let current=['lesson','course','goal','add','electric','knowledge','knowledge-reference','practice-hub','practice','practice-result','practice-repair','practice-archive','library','reviews'].includes(view)?'study':view;return [['today','⌂','오늘'],['calendar','▦','달력'],['roadmap','≋','로드맵'],['study','▤','학습'],['records','◎','기록']].map(([id,i,n])=>'<button class="'+(id===current?'on':'')+'" onclick="openView(\''+id+'\')"><b>'+i+'</b>'+n+'</button>').join('')}
 function integratedElecCard(){
  let e=elecSummary();
  return '<section class="panel"><div class="row"><span class="goal-icon" style="--c:#2f806a">⚡</span><div class="grow"><h3>전기 30 · 필기</h3><small>통합 과정 · 기존 전기 기록 자동 연결</small></div></div>'+(e?'<div class="grid3 section">'+metric('완료',e.done+'/30')+metric('숙달',e.mastered+'/51')+metric('풀이',e.answers)+'</div>'+bar(pct(e.done,30))+'<p class="muted">DAY '+esc(e.day)+' · 기출 연습 '+e.past+'문항 채점</p>':'<p class="muted">저장된 전기 기록이 없는 경우 이곳에서 첫 수업을 시작할 수 있습니다. 이전 브라우저의 JSON 백업도 통합 복원할 수 있습니다.</p>')+btn('전기 필기 이어서 공부하기',"openElectric('resume')",'primary wide')+'<p class="footnote">개념·문제·장기기억·기출·오답을 이 앱 안에서 직접 학습합니다. 기존과 동일한 원본 기록을 사용합니다.</p></section>'
@@ -1228,6 +1228,82 @@ function addMock(e){e.preventDefault();if(blocked)return;let f=new FormData(e.ta
 function mockPanel(){return '<section class="panel"><h3>실전 준비도 · 외부 모의시험</h3><p class="footnote">미풀이·시간제한 모의시험 목표: 필기 평균 75 이상 및 최저 과목 55 이상, 실기 75 이상. 실제 합격을 보장하지 않습니다.</p><form onsubmit="addMock(event)"><label class="label">종목</label><select name="goal">'+goals().map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('')+'</select><div class="form-grid"><div><label class="label">구분</label><select name="stage"><option>필기</option><option>실기</option></select></div><div><label class="label">시험일</label><input type="date" name="date" value="'+nowDay()+'" required></div><div><label class="label">총점/평균</label><input type="number" name="score" min="0" max="100" step=".1" required></div><div><label class="label">필기 최저 과목</label><input type="number" name="min" min="0" max="100" step=".1" placeholder="실기 미입력"></div></div><label class="check-row"><input type="checkbox" name="unseen"> 미풀이 문제</label><label class="check-row"><input type="checkbox" name="timed"> 실제 시험 시간 제한</label><button class="btn primary wide">점수 기록</button></form><div class="line"></div>'+state.examScores.slice().reverse().slice(0,12).map(x=>'<div class="list-row"><div class="grow"><b>'+esc(goal(x.goal)?.name||'')+' '+esc(x.stage)+'</b><small>'+esc(x.date)+' · '+(x.unseen&&x.timed?'독립 실전':'일반 연습')+'</small></div><b>'+esc(x.score)+'점</b></div>').join('')+'</section>'}
 function setPrefs(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),w=+f.get('work'),r=+f.get('rest');if([w,r].every(n=>Number.isInteger(n)&&n>=15&&n<=480)){state.prefs.work=w;state.prefs.rest=r;save();notice='학습시간 목표를 저장했습니다.';render()}}
 /* Read-only size estimates; localStorage quota and encoding are browser-specific. */
+/* v5.34: independent, append-only device archive. Copy before dropping a retained session.
+ * IndexedDB is not permanent storage; separate file backup is required for device loss.
+ * Content-addressed records allow retry after either half of the commit, without overwriting a different session. */
+const ARCHIVE_DB='cert-practice-archive-v1',ARCHIVE_STORE='sessions',ARCHIVE_FORMAT='cert-practice-archive-v1';
+let archiveBusy=false,archiveError='',archiveFailedKey=null,archiveRows=null,archiveOffset=0,archiveStatus='';
+function archiveDB(){
+ return new Promise((resolve,reject)=>{
+  if(!globalThis.indexedDB||!globalThis.crypto?.subtle){reject(Error('이 브라우저에서 장기 원문 보관을 지원하지 않습니다.'));return}
+  let settled=false,req;
+  try{req=indexedDB.open(ARCHIVE_DB,1)}catch(e){reject(e);return}
+  const fail=e=>{if(!settled){settled=true;reject(e)}};
+  req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(ARCHIVE_STORE))db.createObjectStore(ARCHIVE_STORE,{keyPath:'key'})};
+  req.onerror=()=>fail(req.error||Error('장기 보관소 열기 실패'));
+  req.onblocked=()=>fail(Error('다른 화면의 장기 보관소를 먼저 닫아 주세요.'));
+  req.onsuccess=()=>{const db=req.result;if(settled){db.close();return}settled=true;db.onversionchange=()=>db.close();resolve(db)};
+ })
+}
+async function archiveHash(raw){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),b=>b.toString(16).padStart(2,'0')).join('')}
+function archiveParse(raw){
+ if(typeof raw!=='string'||raw.length>40000)throw Error('보관 원문 형식 또는 용량 오류');
+ const s=JSON.parse(raw);if(!practiceReady()||!P59.validSession(s,true))throw Error('보관 답안 형식을 검증하지 못했습니다. 최신 앱인지 확인하세요.');return s
+}
+async function archiveEntries(sessions){
+ const entries=[];
+ for(const s of sessions){const raw=typeof s==='string'?s:JSON.stringify(s),parsed=archiveParse(raw);entries.push({key:await archiveHash(raw),raw,completed:parsed.completed})}
+ return entries
+}
+async function archiveWrite(entries){
+ if(!entries.length)return 0;
+ const db=await archiveDB();
+ try{return await new Promise((resolve,reject)=>{
+  let tx;try{tx=db.transaction(ARCHIVE_STORE,'readwrite',{durability:'strict'})}catch{tx=db.transaction(ARCHIVE_STORE,'readwrite')}
+  let inserted=0,failure=null;const store=tx.objectStore(ARCHIVE_STORE);
+  tx.oncomplete=()=>resolve(inserted);tx.onabort=()=>reject(failure||tx.error||Error('장기 보관 저장 실패'));tx.onerror=()=>{};
+  // Queue all gets synchronously. Existing entries are never overwritten.
+  for(const entry of new Map(entries.map(e=>[e.key,e])).values()){
+   const req=store.get(entry.key);
+   req.onsuccess=()=>{if(req.result){if(req.result.raw!==entry.raw){failure=Error('보관 식별자 충돌 또는 손상');tx.abort()}return}store.add(entry);inserted++}
+  }
+ })}finally{db.close()}
+}
+async function archiveReadAll(){
+ const db=await archiveDB();try{return await new Promise((resolve,reject)=>{const tx=db.transaction(ARCHIVE_STORE,'readonly'),req=tx.objectStore(ARCHIVE_STORE).getAll();let rows;req.onsuccess=()=>{rows=req.result};tx.oncomplete=()=>resolve(rows||[]);tx.onabort=()=>reject(tx.error||Error('장기 보관 읽기 실패'))})}finally{db.close()}
+}
+async function archiveLoad(offset=0){
+ archiveOffset=Math.max(0,Number.isInteger(offset)?offset:0);archiveStatus='보관 기록 확인 중';archiveRows=null;
+ if(view==='practice-archive')render();
+ try{const rows=await archiveReadAll();archiveRows=rows.sort((a,b)=>(b.completed||0)-(a.completed||0)||String(a.key).localeCompare(String(b.key)));archiveStatus='기기 장기 보관 원문 '+rows.length+'개';archiveOffset=Math.min(archiveOffset,Math.max(0,Math.floor((rows.length-1)/20)*20))}catch(e){archiveStatus='보관소 읽기 실패 · '+e.message}
+ if(view==='practice-archive')render()
+}
+function openPracticeArchive(){openView('practice-archive');archiveLoad()}
+function archivePage(){
+ const list=archiveRows||[];
+ let out='<div class="eyebrow">ARCHIVE · DEVICE</div><h1>장기 답안 보관소</h1><p class="muted">'+esc(archiveStatus||'기기 보관 기록을 확인하세요.')+'</p><section class="panel"><p>최근 연습에서 제외되기 전에 원문을 이 기기의 별도 보관소에 저장합니다. 기존 v5.33 이전에 사라진 원문은 자동 복구할 수 없습니다. 복원한 과거 기록과 충돌한 버전이 함께 있을 수 있습니다. 정규 진도·복습·점수에는 반영하지 않습니다.</p><p class="footnote">이 보관소는 기존 통합 JSON 및 암호화 백업에 자동 포함되지 않습니다. 기기 초기화·브라우저 저장소 삭제에 대비하여 별도 JSON 파일을 보관하세요. 파일은 암호화되지 않습니다.</p>'+btn('장기 보관 원문 JSON 저장','exportPracticeArchive()','primary wide')+btn('보관 JSON 가져오기',"$('importFile').click()",'wide')+btn('목록 새로 읽기','archiveLoad('+archiveOffset+')','wide')+'</section>';
+ for(const row of list.slice(archiveOffset,archiveOffset+20)){
+  try{const s=archiveParse(row.raw);out+='<details class="panel"><summary>'+esc(fmt(new Date(s.completed)))+' · '+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+' · '+esc(practiceModes[s.mode])+' · #'+s.id+'</summary>';
+   for(let i=0;i<s.tasks.length;i++){const q=P59.task(s.tasks[i]),a=s.answers[i];out+='<div class="written-criterion"><b>'+esc(q.prompt)+'</b>'+(q.hypothesis?'<p><b>초기 가설:</b> '+mathText(a.initial||'미응답')+'</p><p><b>추가 관측:</b> '+mathText(q.evidence)+'</p>':'')+'<p><b>저장된 답안:</b> '+mathText(practiceAnswerText(q,a))+'</p><p><b>저장된 자기 점검:</b> '+esc(a.self===null?'미확인':a.self?'충족':'부족')+(a.reasoningChecks?' · '+a.reasoningChecks.map(v=>v===null?'미확인':v?'충족':'부족').join(' / '):'')+'</p>'+(a.judgment?'<p>판단 변화: '+esc(a.judgment)+'</p>':'')+'</div>'}
+   out+='</details>';
+  }catch{out+='<section class="panel"><p>현재 버전에서 읽지 못하는 보관 원문입니다. 삭제하지 않고 JSON으로 보관할 수 있습니다.</p></section>'}
+ }
+ if(archiveRows&&!list.length)out+='<p class="muted">아직 이 기기의 장기 보관 원문이 없습니다.</p>';
+ if(archiveOffset>0)out+=btn('이전 20개','archiveLoad('+(archiveOffset-20)+')','wide');
+ if(archiveOffset+20<list.length)out+=btn('다음 20개','archiveLoad('+(archiveOffset+20)+')','wide');
+ return out+btn('통합 학습 기록', "openView('records')",'wide')
+}
+async function exportPracticeArchive(){
+ try{const rows=await archiveReadAll();download(JSON.stringify({format:ARCHIVE_FORMAT,savedAt:new Date().toISOString(),entries:rows.map(r=>({key:r.key,raw:r.raw}))}), 'cert-practice-archive-'+nowDay()+'.json','application/json');archiveStatus='장기 보관 JSON 생성 · '+rows.length+'개'}catch(e){archiveStatus='보관 내보내기 실패 · '+e.message}if(view==='practice-archive')render()
+}
+async function importPracticeArchive(payload){
+ if(payload?.format!==ARCHIVE_FORMAT||!Array.isArray(payload.entries)||payload.entries.length>50000)throw Error('장기 보관 파일 형식 오류');
+ let chars=0;const raw=[];
+ for(const row of payload.entries){if(typeof row?.raw!=='string'||!/^([a-f0-9]{64})$/.test(row.key))throw Error('장기 보관 원문 형식 오류');chars+=row.raw.length;if(chars>32000000)throw Error('한 번에 가져올 보관 파일 한도 초과');raw.push(row.raw)}
+ const entries=await archiveEntries(raw);
+ if(entries.some((x,i)=>x.key!==payload.entries[i].key))throw Error('장기 보관 원문 체크섬 불일치');
+ const count=await archiveWrite(entries);await archiveLoad();archiveStatus='장기 보관 가져오기 완료 · 신규 '+count+'개 (동일 원문 중복 제외)';if(view==='practice-archive')render();return count
+}
 function storageHealth(){
  const enc=new TextEncoder(),measure=raw=>typeof raw==='string'?{chars:raw.length,bytes:enc.encode(raw).length}: {chars:0,bytes:0};
  try{
@@ -1246,13 +1322,13 @@ function storagePanel(){
  return '<section class="panel"><h3>장기 기록 · 저장 공간</h3><div class="grid2 section">'+metric('통합 학습 기록',mb(r.cert.bytes))+metric('전기 필기 기록',mb(r.elec.bytes))+metric('복구용 기록',mb(r.recovery))+metric('암호화 전 원문',r.snapshot===null?'확인 필요':mb(r.snapshot))+'</div>'+
  (r.nearSync?'<div class="notice warn">기존 1.4 MB 암호화 원문 기준에 가까웠거나 초과했습니다. '+(r.compression?'큰 백업은 기기에서 압축한 후 암호화합니다. 압축 후에도 한도를 초과하면 업로드하지 않습니다.':'이 브라우저에서 압축 복원이 지원되지 않으면 JSON 파일을 사용하세요.')+'</div>':'')+
  (r.large?'<div class="notice warn">학습·복구 기록의 크기가 커졌습니다. 브라우저의 실제 저장 한도는 기기마다 다릅니다. 복원 전에 여유 공간과 전체 JSON 백업을 확인하세요.</div>':'')+
- (x?'<p>보충 연습 원문 '+x.retained+'/'+x.maxSessions+'회 · 이전 '+x.archived+'회는 건수만 보존</p><p class="footnote">원문은 최대 '+x.maxSessions+'회 또는 '+x.targetChars.toLocaleString()+'문자 목표 한도로 유지됩니다. 이미 제외된 원문은 과거에 저장한 JSON 파일이 있어야 확인할 수 있습니다.</p>':'')+
+ (x?'<p>최근 보충 연습 원문 '+x.retained+'/'+x.maxSessions+'회 · 이전 '+x.archived+'회는 최근 목록에서 제외</p><p class="footnote">v5.34부터 제외 전 원문을 기기 장기 보관소에 복사합니다. 이전 버전에서 이미 제외된 원문은 과거 JSON이 필요하며, 제외 건수와 실제 보관 원문 개수는 일치하지 않을 수 있습니다.</p>':'')+btn('장기 답안 보관소','openPracticeArchive()','secondary wide')+
  '<p class="footnote">표시는 학습 관련 저장값의 UTF-8 크기입니다. 실제 localStorage 사용량이나 남은 할당량을 뜻하지 않습니다. 자동 백업은 최신 스냅샷이며 여러 시점의 원문 보관소가 아닙니다. 데이터는 임의로 축소하지 않습니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+'</section>'
 }
 function retentionWarning(v=practiceData()){
  if(!practiceReady())return '';
  const r=P59.retentionInfo(v);if(!r.nearLimit)return '';
- return '<div class="notice warn">보충 연습 원문 보존 한도에 가까워졌습니다. 새 연습 완료 시 이전 답안이 건수만 남을 수 있습니다. 필요한 원문을 먼저 전체 JSON으로 보관하세요. '+btn('백업 저장','exportBackup()','mini')+'</div>'
+ return '<div class="notice warn">보충 연습 원문 보존 한도에 가까워졌습니다. 오래된 원문은 장기 보관 성공 후에만 최근 목록에서 제외됩니다. 장기 보관 JSON도 따로 저장하세요. '+btn('백업 저장','exportBackup()','mini')+'</div>'
 }
 function recordsPage(){
  let r=unifiedReviews(),all=Object.values(state.units),minutes=Object.values(state.study).reduce((a,b)=>a+b,0),e=elecSummary(),electricTime=Object.values(e?.daily||{}).reduce((n,d)=>n+(Number(d.seconds)||0),0),ev=assistantEvidence();
@@ -1336,7 +1412,7 @@ function rollbackJournal(){
 }
 function recoverInterruptedRestore(){if(!confirm('중단된 복원을 취소하고 복원 직전 기록으로 돌아갈까요? 먼저 전체 JSON을 저장하세요.'))return;try{rollbackJournal();location.reload()}catch(e){blocked=true;storageOK=false;notice=e.message;render()}}
 async function restoreBackup(x){
- if(pendingRestore)return false;
+ if(pendingRestore||archiveBusy){notice='장기 보관 또는 복원이 진행 중입니다.';render();return false}
  try{if(localStorage.getItem(RESTORE_KEY)){notice='중단된 복원을 먼저 복구하세요.';render();return false}}catch{return false}
  let combined=['cert-studio-backup-v1','cert-studio-backup-v2'].includes(x?.format),electricOnly=x?.v===1&&Array.isArray(x.done)&&Array.isArray(x.history)&&x.records;
  let incoming=electricOnly?null:combined?x.cert:x,electric=electricOnly?x:combined?x.elec:null;
@@ -1395,7 +1471,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v533-20261207';
+  f.src='/cert/electric.html?release=v534-20261207';
  });
  return electricLoading
 }
@@ -1522,7 +1598,7 @@ function metaPanel(course=null,includeElectric=false){
  if(w.total)out+='<div class="section"><h3>서술형 · 직접 자기 점검</h3><p>답안 작성 '+w.submitted+'/'+w.total+' · 점검 완료 '+w.checked+' · 모두 충족 '+w.met+' · 일부 부족 '+w.notMet+' · 미확인 '+w.unchecked+'</p><p class="footnote">단계형 기준의 충족 '+w.criterionMet+' · 부족 '+w.criterionNotMet+' · 미확인 '+w.criterionUnknown+'. 객관 정답률과 합산하지 않습니다.</p>'+Object.entries(w.byMode).map(([mode,x])=>'<div class="list-row"><div class="grow">'+esc(practiceModes[mode]||mode)+'</div><small>점검 '+x.checked+'/'+x.submitted+' · 충족 '+x.met+'</small></div>').join('')+'</div>';
  if(j.total)out+='<div class="section"><h3>새 증거 이후 판단 기록</h3><p>두 단계 작성 '+j.paired+'/'+j.total+' · 초기만 '+j.initialOnly+' · 수정만 '+j.revisionOnly+' · 미응답 '+j.neither+'</p><p>유지 '+j.maintain+' · 수정 '+j.revise+' · 판단 보류 '+j.defer+' · 미분류 '+j.unreported+'</p><p class="footnote">두 답안이 작성된 경우에만 본인이 판단 변화를 분류합니다. 문장 차이로 결론이 바뀌었다고 추정하지 않습니다.</p></div>';
  if(rec){const u=unitById.get(rec.uid);out+='<div class="section coach-path"><h3>비서의 보완 제안 (선택)</h3><b>'+esc(rec.title)+'</b><p>'+esc(rec.reason)+'</p>'+(rec.kind==='drill'&&u?btn('관련 개념·다른 문제 확인',"openPracticeRepair('"+u.id+"')",'primary wide'):'')+btn('근거 답안 다시 보기','openPracticeResult('+rec.result+')','secondary wide')+'<p class="footnote">정규 수업, 복습 및 응시 일정의 우선순위는 바꾸지 않습니다.</p></div>'}
- return out+'<p class="footnote">보존 한도로 제외된 이전 연습 '+m.archived+'회. 반복 풀이, 선택 편향, 도움 여부의 미기록 등으로 일반적인 사고 능력이나 장기 학습효과를 확정하지 않습니다.</p></section>';
+ return out+'<p class="footnote">보존 한도로 제외된 이전 연습 '+m.archived+'회 (기기 장기 보관소는 별도). 반복 풀이, 선택 편향, 도움 여부의 미기록 등으로 일반적인 사고 능력이나 장기 학습효과를 확정하지 않습니다.</p></section>';
 }
 function practiceHubPage(){
  if(blocked)return '<section class="panel"><h1>기록 확인 필요</h1><p>현재 기록을 보호하고 있습니다. 새 연습 전에 복구 상태를 확인하세요.</p>'+btn('기록 및 백업',"openView('records')",'primary wide')+'</section>';
@@ -1544,7 +1620,7 @@ function practiceHubPage(){
    (practiceHubKind!=='mock'?'<details class="advanced-practice section"><summary>사고력 훈련 · 적용·설명·연결·가설</summary>'+transferCard(c.id,stage,avoid,active)+reasoningCard(c.id,stage,avoid,active)+integratedCard(c.id,stage,avoid,active)+hypothesisCard(c.id,stage,avoid,active)+'</details>':'')+
    '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 복합 계산과 전용 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(paths[u.id]?.track==='confirm'&&!active?btn('압축 확인 3문항',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"',true)",'mini secondary'):'')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
  }
- if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 건수만 보존':'')+'. 전체 JSON 백업에 포함됩니다.</p></section>';
+ if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 최근 목록에서 제외':'')+'. 최근 기록은 전체 JSON에 포함되며 장기 보관 원문은 별도 파일입니다.</p></section>';
  return out+btn('학습으로',"openView('study')",'wide')
 }
 function openPracticeActive(){
@@ -1561,10 +1637,10 @@ function practiceStart(course,stage,mode,uid=null,adaptive=false){
  state.practiceV59={...v,seq:s.id,active:s};view='practice';save();render();window.scrollTo(0,0)
 }
 function practiceCurrent(){let s=practiceReady()&&practiceData().active;if(!s)return null;return {s,q:P59.task(s.tasks[s.cursor]),a:s.answers[s.cursor]}}
-function practiceEditable(){let p=practiceCurrent();if(!p||blocked)return null;if(P59.expired(p.s,Date.now())){practiceExpire(view==='practice');return null}return p.a.locked?null:p}
+function practiceEditable(){let p=practiceCurrent();if(!p||blocked||archiveBusy)return null;if(P59.expired(p.s,Date.now())){practiceExpire(view==='practice');return null}return p.a.locked?null:p}
 function practiceChoose(i){let p=practiceEditable();if(!p||p.q.kind!=='choice'||!Number.isInteger(i)||i<0||i>3)return;p.a.value=i;save();render()}
 function practiceInput(key,value){
- let p=practiceEditable();if(!p)return;let {q,a}=p;
+ let p=practiceEditable();if(!p||archiveBusy)return;let {q,a}=p;
  if(q.hypothesis&&!a.initialSealed){if(key!=='initial')return;a.initial=String(value).slice(0,500)}
  else if(q.kind==='text'&&key==='text')a.value=String(value).slice(0,500);
  else if(q.kind==='calc'&&q.fields.some(f=>f.key===key))a.value[key]=String(value).slice(0,180);else return;
@@ -1582,22 +1658,43 @@ function practiceLock(skip=false){
  if(skip)p.a.confidence='추측';p.a.locked=true;save();render()
 }
 function practiceMove(delta){
- let p=practiceCurrent();if(!p||![-1,1].includes(delta))return;let {s,a}=p;
+ let p=practiceCurrent();if(!p||archiveBusy||![-1,1].includes(delta))return;let {s,a}=p;
  if(P59.expired(s,Date.now())){practiceExpire(view==='practice');return}
  if(s.mode!=='mock'&&!a.locked)return;
  if(s.mode!=='mock'&&delta===1&&s.cursor===s.tasks.length-1){practiceComplete();return}
  let next=s.cursor+delta;if(next<0||next>=s.tasks.length)return;s.cursor=next;save();render();window.scrollTo(0,0)
 }
+function practiceCommitFinished(candidate,show,archived){
+ const s=practiceData().active;if(!s||candidate.seq!==s.id||!P59.valid(candidate))return false;
+ state.practiceV59=candidate;practiceResultId=s.id;if(show)view='practice-result';
+ if(archived)notice='이전 연습 '+archived+'회 원문을 장기 보관한 후 최근 목록을 갱신했습니다.';
+ save();if(show){render();window.scrollTo(0,0)}return true
+}
+function archiveFinalize(candidate,snapshot,raw,show,archived){
+ if(blocked||pendingRestore||localStorage.getItem(CERT_KEY)!==raw||JSON.stringify(practiceData())!==snapshot)return false;
+ return practiceCommitFinished(candidate,show&&view==='practice',archived)
+}
+async function archiveThenFinish(candidate,evicted,snapshot,raw,show){
+ try{
+  await archiveWrite(await archiveEntries(evicted));
+  if(!archiveFinalize(candidate,snapshot,raw,show,evicted.length))throw Error('저장 상태가 변경됐거나 최종 저장이 실패했습니다. 원문은 유지됩니다. 다시 확인하세요.');
+  archiveFailedKey=null;archiveError='';archiveRows=null;
+ }catch(e){archiveFailedKey=snapshot;archiveError='장기 보관 또는 최종 저장 실패: '+e.message+' 기존 최근 기록과 완료 전 답안을 유지합니다.'}
+ finally{archiveBusy=false;if(['practice','practice-hub','practice-result','practice-archive','today'].includes(view))render()}
+}
 function practiceComplete(show=true){
- let v=practiceData(),s=v?.active;if(!s)return;const archived=v.archived;
- if(!P59.finish(v,Date.now())){notice='아직 제출하지 않은 문항이 있거나 기기 시간이 변경되었습니다.';render();return}
- if(v.archived>archived)notice='보존 한도로 이전 연습 '+(v.archived-archived)+'회의 원문이 제외되고 건수만 남았습니다. 과거 JSON 백업에서 확인할 수 있습니다.';
- practiceResultId=s.id;if(show)view='practice-result';save();if(show){render();window.scrollTo(0,0)}
+ const v=practiceData(),s=v?.active;if(!s||archiveBusy)return;
+ const snapshot=JSON.stringify(v),candidate=JSON.parse(snapshot),raw=localStorage.getItem(CERT_KEY);
+ if(!P59.finish(candidate,Date.now())){notice='아직 제출하지 않은 문항이 있거나 기기 시간이 변경되었습니다.';render();return}
+ const evicted=v.history.filter(h=>h.id<=candidate.archived);
+ if(!evicted.length){archiveError='';archiveFailedKey=null;return practiceCommitFinished(candidate,show,0)}
+ archiveBusy=true;archiveError='';render();
+ return archiveThenFinish(candidate,evicted,snapshot,raw,show)
 }
 function practiceSubmitMock(){let p=practiceCurrent();if(!p||p.s.mode!=='mock')return;if(!P59.expired(p.s,Date.now())&&p.s.tasks.some((t,i)=>!P59.answered(P59.task(t),p.s.answers[i]))&&!confirm('미응답 문항도 제출하시겠습니까? 제출 후에는 답안을 변경할 수 없습니다.'))return;practiceComplete()}
 function practiceExpire(show=false){let s=practiceReady()&&practiceData().active;if(s&&P59.expired(s,Date.now()))practiceComplete(show)}
 function practiceTime(s){let sec=Math.max(0,Math.ceil((s.deadline-Date.now())/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
-function practiceTick(){if(!practiceReady()||blocked)return;let s=practiceData().active;if(!s||s.deadline===null)return;if(P59.expired(s,Date.now())){practiceExpire(view==='practice');return}let el=$('practiceClock');if(el)el.textContent=practiceTime(s)}
+function practiceTick(){if(!practiceReady()||blocked||archiveBusy)return;let s=practiceData().active;if(!s||s.deadline===null)return;if(P59.expired(s,Date.now())){if(archiveFailedKey!==JSON.stringify(practiceData()))practiceExpire(view==='practice');return}let el=$('practiceClock');if(el)el.textContent=practiceTime(s)}
 function practiceReason(i,v,id=null){
  if(!P59.reasons.includes(v)&&v!=='')return;let s=id===null?practiceData().active:practiceData().history.find(x=>x.id===id),a=s?.answers[i];
  if(!a||!a.locked)return;a.reason=v;save();render()
@@ -1645,6 +1742,8 @@ function practiceFeedback(q,a,i,s,done=false){
 function practicePage(){
  let p=practiceCurrent();if(!p)return practiceHubPage();let {s,q,a}=p,mock=s.mode==='mock',end=P59.expired(s,Date.now());
  let out='<div class="eyebrow">'+esc(courseById.get(s.course)?.title)+' · '+esc(s.stage)+' · 자체 문제</div><h1>'+esc(practiceModes[s.mode])+'</h1><p class="muted">'+(s.cursor+1)+' / '+s.tasks.length+(mock?' · 답안은 제출 후 공개':s.mode==='hypothesis'?(a.initialSealed?' · 2단계: 새 관측으로 재검토':' · 1단계: 가설 수립'):s.mode==='integrate'?' · 서로 다른 원리와 조건을 연결하세요':s.mode==='explain'?' · 조건과 근거를 연결해 직접 설명하세요':s.mode==='transfer'?' · 상황에서 원리를 찾아보세요':' · '+esc(unitById.get(q.uid)?.title))+'</p>'+bar(pct(s.cursor+1,s.tasks.length));
+ if(archiveBusy)return out+'<section class="panel"><p>장기 원문을 저장한 뒤 연습을 완료합니다.</p></section>';
+ if(archiveError)out+='<div class="notice warn">'+esc(archiveError)+' '+btn('전체 JSON 백업','exportBackup()','mini')+'</div>';
  if(mock)out+='<section class="panel"><div class="row spread"><b>남은 시간</b><b id="practiceClock">'+practiceTime(s)+'</b></div><p class="footnote">기기 시간 기준. 앱을 닫아도 제한 시간은 계속 흐릅니다. 외부 참고를 기술적으로 차단하지 못하므로 독립 외부 실전점수로 산입하지 않습니다.</p><p>작성 '+s.tasks.filter((t,i)=>P59.answered(P59.task(t),s.answers[i])).length+'/'+s.tasks.length+'</p></section>';
  if(end)return out+'<section class="panel"><p>시간이 종료되었습니다. 마지막 저장 답안으로 제출합니다.</p>'+btn('결과 보기','practiceSubmitMock()','primary wide')+'</section>';
  out+='<section class="panel"><div class="question">'+mathText(q.prompt)+'</div>';
@@ -1685,7 +1784,7 @@ function practiceRepairPage(){
 function render(){
  let electric=view==='electric';$('app').hidden=electric;$('electricWorkspace').hidden=!electric;
  if(electric){$('nav').innerHTML=nav();$('online').textContent=navigator.onLine===false?'오프라인 · 기기 저장':'통합 학습';let f=$('electricFrame'),a=electricAPI();if(a){$('electricLoad').hidden=true;f.style.display='block';electricTheme();fitElectric()}else{$('electricLoad').hidden=false;$('electricLoad').textContent=frameError||'기존 전기 학습을 불러오는 중입니다.'}return}
- let body=view==='today'?todayPage():view==='calendar'?calendarPage():view==='roadmap'?roadmapPage():view==='study'?studyPage():view==='goal'?goalPage():view==='course'?coursePage():view==='lesson'?lessonPage():view==='add'?addPage():view==='knowledge'?knowledgePage():view==='knowledge-reference'?knowledgeReferencePage():view==='library'?libraryPage():view==='reviews'?reviewsPage():view==='practice-hub'?practiceHubPage():view==='practice'?practicePage():view==='practice-result'?practiceResultPage():view==='practice-repair'?practiceRepairPage():recordsPage();
+ let body=view==='today'?todayPage():view==='calendar'?calendarPage():view==='roadmap'?roadmapPage():view==='study'?studyPage():view==='goal'?goalPage():view==='course'?coursePage():view==='lesson'?lessonPage():view==='add'?addPage():view==='knowledge'?knowledgePage():view==='knowledge-reference'?knowledgeReferencePage():view==='library'?libraryPage():view==='reviews'?reviewsPage():view==='practice-hub'?practiceHubPage():view==='practice'?practicePage():view==='practice-result'?practiceResultPage():view==='practice-repair'?practiceRepairPage():view==='practice-archive'?archivePage():recordsPage();
  $('app').innerHTML=(notice?'<div class="notice '+(!storageOK?'warn':'')+'">'+esc(notice)+'</div>':'')+body;$('nav').innerHTML=nav();$('online').textContent=blocked?'복구 필요':!storageOK?'저장 실패':navigator.onLine===false?'오프라인 · 기기 저장':'기기 자동 저장';notice=''
 }
 // v5.8: batch nested saves into a single durable transition, before painting feedback.
@@ -1711,9 +1810,9 @@ function atomicCert(fn){return function(...args){
 startUnit=atomicCert(startUnit);readBeforeQuiz=atomicCert(readBeforeQuiz);beginQuiz=atomicCert(beginQuiz);selectAnswer=atomicCert(selectAnswer);quizHelp=atomicCert(quizHelp);submitAnswer=atomicCert(submitAnswer);nextQuestion=atomicCert(nextQuestion);
 setWrittenField=atomicCert(setWrittenField);saveDraft=atomicCert(saveDraft);submitWritten=atomicCert(submitWritten);revealWritten=atomicCert(revealWritten);setRubricCheck=atomicCert(setRubricCheck);finishUnit=atomicCert(finishUnit);
 setTheme=atomicCert(setTheme);saveGoal=atomicCert(saveGoal);retryGoal=atomicCert(retryGoal);addGoal=atomicCert(addGoal);markRegistration=atomicCert(markRegistration);markDocs=atomicCert(markDocs);toggleUnavailable=atomicCert(toggleUnavailable);logMinutes=atomicCert(logMinutes);toggleOff=atomicCert(toggleOff);setTask=atomicCert(setTask);addMock=atomicCert(addMock);setPrefs=atomicCert(setPrefs);
-practiceStart=atomicCert(practiceStart);practiceChoose=atomicCert(practiceChoose);practiceInput=atomicCert(practiceInput);practiceConfidence=atomicCert(practiceConfidence);practiceLock=atomicCert(practiceLock);practiceMove=atomicCert(practiceMove);practiceSubmitMock=atomicCert(practiceSubmitMock);practiceExpire=atomicCert(practiceExpire);practiceReason=atomicCert(practiceReason);practiceSelfCheck=atomicCert(practiceSelfCheck);practiceCriterion=atomicCert(practiceCriterion);practiceHypothesisCommit=atomicCert(practiceHypothesisCommit);practiceJudgment=atomicCert(practiceJudgment);launchAssistantExtra=atomicCert(launchAssistantExtra);deferAssistantExtra=atomicCert(deferAssistantExtra);
+practiceStart=atomicCert(practiceStart);practiceChoose=atomicCert(practiceChoose);practiceInput=atomicCert(practiceInput);practiceConfidence=atomicCert(practiceConfidence);practiceLock=atomicCert(practiceLock);practiceMove=atomicCert(practiceMove);practiceSubmitMock=atomicCert(practiceSubmitMock);practiceExpire=atomicCert(practiceExpire);practiceReason=atomicCert(practiceReason);practiceSelfCheck=atomicCert(practiceSelfCheck);practiceCriterion=atomicCert(practiceCriterion);practiceHypothesisCommit=atomicCert(practiceHypothesisCommit);practiceJudgment=atomicCert(practiceJudgment);archiveFinalize=atomicCert(archiveFinalize);launchAssistantExtra=atomicCert(launchAssistantExtra);deferAssistantExtra=atomicCert(deferAssistantExtra);
 $('theme').addEventListener('click',setTheme);
-$('importFile').addEventListener('change',async e=>{let file=e.target.files?.[0];if(file){try{await restoreBackup(JSON.parse(await file.text()))}catch{notice='파일을 읽지 못했습니다.';render()}e.target.value=''}});
+$('importFile').addEventListener('change',async e=>{let file=e.target.files?.[0];if(file){try{const payload=JSON.parse(await file.text());if(payload?.format===ARCHIVE_FORMAT){if(confirm('장기 보관 원문을 추가할까요? 기존 진도와 원문은 변경하지 않습니다.')){openView('practice-archive');await importPracticeArchive(payload)}}else await restoreBackup(payload)}catch(e){notice='파일을 읽지 못했습니다. '+e.message;render()}e.target.value=''}});
 // v5.32: never replace a locally pending practice or recovery snapshot on a storage event.
 function inputFocused(){return /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')||document.activeElement?.isContentEditable===true}
 function refreshConnection(){
