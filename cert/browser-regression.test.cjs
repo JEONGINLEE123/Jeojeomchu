@@ -311,3 +311,16 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   assert.match(x.id,/^nx-/);await page.locator('#pr-'+x.key).fill(x.value.toFixed(2)+' '+x.unit);await page.reload();await page.evaluate(()=>openPracticeActive());assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value.toFixed(2)+' '+x.unit);assert.equal(await page.evaluate(()=>practiceCurrent().q.id),x.id);
  }finally{await context?.close();await browser?.close();await stop(server)}
 });
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' v5.39 targeted relearning: evidence, offline draft and exact seed recovery',{timeout:90000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{
+  server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
+  await page.evaluate(()=>{practiceStart('elec-practical','실기','calc','ep01');const n=practiceData().active.tasks.length;for(let i=0;i<n;i++){const q=practiceCurrent().q;for(const f of q.fields)practiceInput(f.key,f.value.toFixed(2));practiceLock();practiceMove(1)}});
+  await page.locator('.root-review').waitFor();assert.match(await page.locator('.root-review').innerText(),/단위 누락/);
+  const before=await page.evaluate(()=>JSON.stringify(state.units));await page.locator('.root-review').getByRole('button',{name:/새 수치·관련 계산/}).click();
+  const x=await page.evaluate(()=>{const {q,s}=practiceCurrent();return {key:q.fields[0].key,value:q.fields[0].value.toFixed(2)+' '+q.fields[0].unit,tasks:JSON.stringify(s.tasks)}});
+  await page.locator('#pr-'+x.key).fill(x.value);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value);assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),x.tasks);assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),before);
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
