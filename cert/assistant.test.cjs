@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.35')&&read('cert/service-worker.js').includes('cert-studio-v535'),'release cache');
+ck(read('cert/index.html').includes('v5.36')&&read('cert/service-worker.js').includes('cert-studio-v536'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -808,3 +808,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(found.sort().join(',')===expected.sort().join(','),'18 targeted scope supplements');
  console.log('PASS '+count+' assertions; v5.22 coverage supplements');
 }
+
+
+// v5.36 — four explicit physical bridges in original deep lessons.
+{const d={};for(const p of ['teacher-deep-a-v512.js','teacher-deep-b-v512.js','teacher-deep-c-v512.js'])new Function('window',read('cert/'+p))(d);const units=Object.assign({},d.CERT_DEEP_A,d.CERT_DEEP_B,d.CERT_DEEP_C);for(const id of [9,18,19,22])ck(units[id].sections[0][1][0].startsWith('입문 연결 — '),'beginner bridge '+id);console.log('PASS '+count+' assertions; v5.36 beginner foundations')}

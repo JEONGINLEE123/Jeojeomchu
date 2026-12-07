@@ -166,3 +166,6 @@ input[id^=pr-]{font-size:16px}
 .resume-practice{margin-top:14px}
 #practiceText,#hypothesisInitial,input[id^="pr-"]{font-size:16px}
 @media(max-width:480px){.written-criterion .btn,.advanced-practice .btn{min-height:44px}.question,.written-criterion,.resume-practice{overflow-wrap:anywhere}}
+
+/* v5.36: foundational reading remains visible; optional deep reading is discoverable. */
+.lesson-flow{font-size:13px;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px;margin:12px 0}.lesson-deeper{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:12px}.lesson-deeper>summary{min-height:44px;line-height:1.55;color:var(--accent);padding:6px 0}.lesson-deeper .section{margin-top:14px}.scope-gap-note{margin:8px 0 14px}#exam-evidence-panel{scroll-margin-top:80px}

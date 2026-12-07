@@ -434,6 +434,8 @@ function assistantExtra(date,p){
  const now=Date.now(),v=practiceData();
  if(v.history.some(s=>Number.isFinite(s.completed)&&s.completed<=now&&fmt(new Date(s.completed))===date))return null;
  const remaining=p.work.remaining,trend=assistantTrend(p,date);
+ // Independent exam evidence takes precedence over optional reasoning once foundational study is complete.
+ if(remaining===0&&p.work.extra>0)return null;
  let available=0;
  for(let d=date,end=datePlus(deadline,-7),i=0;d<end&&i<370;d=datePlus(d,1),i++)if(availableOn(d))available++;
  if(remaining>0&&(!available||remaining>available||trend?.enough&&trend.recent<remaining*7/available))return null;
@@ -470,6 +472,7 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
   if(next){const u=nextStudy(next.g.id);return {kind:'unit',id:u.id,title:next.g.short+' 선행 · '+u.title,reason:isElectric&&provisional&&!es.ready?p.g.name+'의 내부 연습 목표를 충족했습니다. 독립 외부 검증은 보류한 채 다음 종목을 선행합니다. 실제 합격으로 처리하지 않습니다.':p.g.name+'의 앱 내 안전 목표를 충족했습니다. 실제 합격으로 처리하지 않고, 응시를 기다리는 동안 다음 자격증을 준비합니다.'}}
  }
  if(isElectric)return electricNext(x);
+ if(p.work.total>0&&p.work.remaining===0&&p.work.extra>0)return {kind:'exam-evidence',id:p.g.id,stage:p.phase,title:p.g.name+' · 독립 실전 확인',reason:'앱 기초 단원의 숙달 기록은 완료됐지만 공식 출제기준 전수 검증이나 합격이 확인된 것은 아닙니다. 미풀이·시간제한 실전 점수를 기록하거나 자체 모의시험으로 연습하세요.'};
  const u=nextStudy(p.g.id);
  if(u){const p=personalPath(u.id);return {kind:'unit',id:u.id,title:u.title,reason:p?pathLabel(p)+' · '+p.reason:'현재 시험에 필요한 다음 기초 단원입니다.'}}
  return {kind:'goal',id:p.g.id,title:p.g.name+' · 다음 준비 단계 확인',reason:p.work.total?'기초 단원 학습이 끝났습니다. 독립 실전 점수와 응시 일정을 확인합니다.':'아직 앱에 해당 종목의 전체 학습 과정이 없습니다. 실제 준비 자료와 응시 계획을 확인하세요.'}
@@ -505,6 +508,7 @@ function launchAssistant(){
  else if(a.kind==='practice-check')practiceStart(a.course,a.stage,'drill',a.id);
  else if(a.kind==='practice-manual')openPracticeResult(a.result);
  else if(a.kind==='practice-mock')practiceStart(a.course,a.stage,'mock',null);
+ else if(a.kind==='exam-evidence'){openView('records');$('exam-evidence-panel')?.scrollIntoView?.({block:'start'})}
  else openView(a.kind==='lesson'?'lesson':a.kind==='records'?'records':'study');
 }
 function assistantEvidence(date=nowDay(),x=readElec(),s=state){
@@ -897,7 +901,7 @@ function todayPage(){
  let out='<div class="dash-welcome"><div><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습</h1><p class="muted">'+esc(date)+' · '+esc(brief)+'</p></div></div>';
  const urgent=['records','lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&(a.mode==='backup'||!!x?.session);
  if(!urgent)out+=qualificationOverview(e);
- out+='<section class="dash-next"><div class="dash-next-head"><span class="dash-next-icon">'+dashIcon(a.kind==='records'?'chart':'target')+'</span><span>비서가 추천하는 지금 할 일</span></div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+(a.kind==='assistant-extra'?'<p class="footnote">정규 진도 확인 후의 선택형 사고 훈련 · 오늘 1회 이내</p>':'')+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':(['lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&x?.session?'이어서 공부하기':'지금 공부 시작하기'),'launchAssistant()','primary wide')+(a.kind==='assistant-extra'?btn('오늘은 정규 학습만','deferAssistantExtra()','secondary wide'):'')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일입니다. 원할 때만 공부하세요.</p>':'')+'</section>';
+ out+='<section class="dash-next"><div class="dash-next-head"><span class="dash-next-icon">'+dashIcon(a.kind==='records'?'chart':'target')+'</span><span>비서가 추천하는 지금 할 일</span></div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+(a.kind==='assistant-extra'?'<p class="footnote">정규 진도 확인 후의 선택형 사고 훈련 · 오늘 1회 이내</p>':'')+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':a.kind==='exam-evidence'?'실전 확인 및 기록':(['lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&x?.session?'이어서 공부하기':'지금 공부 시작하기'),'launchAssistant()','primary wide')+(a.kind==='assistant-extra'?btn('오늘은 정규 학습만','deferAssistantExtra()','secondary wide'):'')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일입니다. 원할 때만 공부하세요.</p>':'')+'</section>';
  if(urgent)out+=qualificationOverview(e);
  if(!x||!x.done.length&&!x.history?.length&&!x.session)out+='<div class="notice">이전 기록이 있다면 앱을 삭제하지 말고 JSON 백업을 가져오세요. Safari와 홈 화면 앱의 저장 공간이 다를 수 있습니다. '+btn('이전 기록 가져오기',"$('importFile').click()",'mini')+'</div>';
  out+='<div class="dash-activity" aria-label="오늘 학습 활동"><span><small>오늘 답안</small><b>'+ev.answers+'<small>개</small></b></span><span><small>기출 채점</small><b>'+ev.past+'<small>개</small></b></span><span><small>지금 복습</small><b>'+reviews.length+'<small>개</small></b></span></div>'+workspaceTools(reviews);
@@ -1041,6 +1045,7 @@ function coursePage(){
  let out='<div class="course-heading dash-'+gid+'"><span class="dash-qual-icon">'+dashIcon(gid)+'</span><div class="grow"><div class="eyebrow">FOUNDATION COURSE</div><h1>'+esc(c.title)+'</h1><p class="muted">'+esc(selected?selected+' 학습':'전체 교육과정')+'</p></div></div>';
  if(stages.length>1)out+='<div class="course-tabs" aria-label="학습 단계">'+[null,...stages].map(stage=>'<button type="button" class="'+(selected===stage?'on':'')+'" aria-pressed="'+(selected===stage?'true':'false')+'" onclick="'+esc("openCourse('"+c.id+"',"+JSON.stringify(stage)+")")+'">'+esc(stage||'전체')+'</button>').join('')+'</div>';
  out+='<section class="course-progress dash-'+gid+'"><div class="row spread"><b>단원 숙달</b><strong>'+(blocked?'—':p.done+'/'+p.total)+'</strong></div><span class="dash-meter" role="progressbar" aria-label="선택 과정 숙달률" aria-valuemin="0" aria-valuemax="100"'+(blocked?'':' aria-valuenow="'+pct(p.done,p.total)+'"')+'><i style="width:'+(blocked?0:pct(p.done,p.total))+'%"></i></span><p class="muted">'+(blocked?'저장 상태 확인이 필요합니다.':'학습 이력 '+p.attempted+'단원 · '+pct(p.done,p.total)+'% 숙달')+'</p></section>';
+ out+='<p class="footnote scope-gap-note">단원 숙달은 앱 자체 확인 문제 기준입니다. 공식 출제기준 충족률과 다릅니다. '+(selected==='실기'&&gid==='safety'?'작업형 영상 실전 검증은 별도입니다. ':'')+'아래 출제범위 지도에서 아직 확인하지 못한 영역을 살펴볼 수 있습니다.</p>';
  out+=pathOverview(list,paths);
  for(const stage of visible){
   let units=c.units.filter(u=>u.stage===stage);if(!units.length)continue;
@@ -1225,7 +1230,7 @@ function addMock(e){e.preventDefault();if(blocked)return;let f=new FormData(e.ta
  if(!goal(id)||!['필기','실기'].includes(stage)||!validDate(date)||!Number.isFinite(score)||score<0||score>100||stage==='필기'&&(!Number.isFinite(min)||min<0||min>score)){notice='점수를 확인해주세요.';render();return}
  state.examScores.push({goal:id,stage,date,score,min,unseen:f.get('unseen')==='on',timed:f.get('timed')==='on',at:Date.now()});save();notice='외부 모의시험 점수를 저장했습니다.';render()
 }
-function mockPanel(){return '<section class="panel"><h3>실전 준비도 · 외부 모의시험</h3><p class="footnote">미풀이·시간제한 모의시험 목표: 필기 평균 75 이상 및 최저 과목 55 이상, 실기 75 이상. 실제 합격을 보장하지 않습니다.</p><form onsubmit="addMock(event)"><label class="label">종목</label><select name="goal">'+goals().map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('')+'</select><div class="form-grid"><div><label class="label">구분</label><select name="stage"><option>필기</option><option>실기</option></select></div><div><label class="label">시험일</label><input type="date" name="date" value="'+nowDay()+'" required></div><div><label class="label">총점/평균</label><input type="number" name="score" min="0" max="100" step=".1" required></div><div><label class="label">필기 최저 과목</label><input type="number" name="min" min="0" max="100" step=".1" placeholder="실기 미입력"></div></div><label class="check-row"><input type="checkbox" name="unseen"> 미풀이 문제</label><label class="check-row"><input type="checkbox" name="timed"> 실제 시험 시간 제한</label><button class="btn primary wide">점수 기록</button></form><div class="line"></div>'+state.examScores.slice().reverse().slice(0,12).map(x=>'<div class="list-row"><div class="grow"><b>'+esc(goal(x.goal)?.name||'')+' '+esc(x.stage)+'</b><small>'+esc(x.date)+' · '+(x.unseen&&x.timed?'독립 실전':'일반 연습')+'</small></div><b>'+esc(x.score)+'점</b></div>').join('')+'</section>'}
+function mockPanel(){return '<section id="exam-evidence-panel" class="panel"><h3>실전 준비도 · 외부 모의시험</h3><p class="footnote">미풀이·시간제한 모의시험 목표: 필기 평균 75 이상 및 최저 과목 55 이상, 실기 75 이상. 실제 합격을 보장하지 않습니다.</p><form onsubmit="addMock(event)"><label class="label">종목</label><select name="goal">'+goals().map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('')+'</select><div class="form-grid"><div><label class="label">구분</label><select name="stage"><option>필기</option><option>실기</option></select></div><div><label class="label">시험일</label><input type="date" name="date" value="'+nowDay()+'" required></div><div><label class="label">총점/평균</label><input type="number" name="score" min="0" max="100" step=".1" required></div><div><label class="label">필기 최저 과목</label><input type="number" name="min" min="0" max="100" step=".1" placeholder="실기 미입력"></div></div><label class="check-row"><input type="checkbox" name="unseen"> 미풀이 문제</label><label class="check-row"><input type="checkbox" name="timed"> 실제 시험 시간 제한</label><button class="btn primary wide">점수 기록</button></form><div class="line"></div>'+state.examScores.slice().reverse().slice(0,12).map(x=>'<div class="list-row"><div class="grow"><b>'+esc(goal(x.goal)?.name||'')+' '+esc(x.stage)+'</b><small>'+esc(x.date)+' · '+(x.unseen&&x.timed?'독립 실전':'일반 연습')+'</small></div><b>'+esc(x.score)+'점</b></div>').join('')+'</section>'}
 function setPrefs(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),w=+f.get('work'),r=+f.get('rest');if([w,r].every(n=>Number.isInteger(n)&&n>=15&&n<=480)){state.prefs.work=w;state.prefs.rest=r;save();notice='학습시간 목표를 저장했습니다.';render()}}
 /* Read-only size estimates; localStorage quota and encoding are browser-specific. */
 /* v5.34: independent, append-only device archive. Copy before dropping a retained session.
@@ -1547,7 +1552,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v535-20261207';
+  f.src='/cert/electric.html?release=v536-20261207';
  });
  return electricLoading
 }
