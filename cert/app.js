@@ -451,7 +451,7 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
  }
  if(isElectric)return electricNext(x);
  const u=nextStudy(p.g.id);
- if(u){let rec=state.units[u.id],e=sharedEvidence(u);return {kind:'unit',id:u.id,title:u.title,reason:rec&&!rec.mastered?'이전 확인에서 부족했던 부분을 다시 학습합니다.':e?.strong?'이미 익힌 공통개념은 확인시험으로 검증합니다. 통과한 부분만 학습을 단축합니다.':'현재 시험에 필요한 다음 기초 단원입니다.'}}
+ if(u){const p=personalPath(u.id);return {kind:'unit',id:u.id,title:u.title,reason:p?pathLabel(p)+' · '+p.reason:'현재 시험에 필요한 다음 기초 단원입니다.'}}
  return {kind:'goal',id:p.g.id,title:p.g.name+' · 다음 준비 단계 확인',reason:p.work.total?'기초 단원 학습이 끝났습니다. 독립 실전 점수와 응시 일정을 확인합니다.':'아직 앱에 해당 종목의 전체 학습 과정이 없습니다. 실제 준비 자료와 응시 계획을 확인하세요.'}
 }
 function launchAssistant(){
@@ -937,8 +937,8 @@ function roadmapPage(){
 }
 function transferPanel(){
  let items=CS.flatMap(c=>c.units.map(u=>({u,c,e:sharedEvidence(u)}))).filter(x=>x.e?.strong&&!state.units[x.u.id]?.mastered);
- return '<section class="panel"><h3>자격증 간 지식 연결</h3><p class="footnote">공통 개념의 이전 숙달 기록과 복습 유효성을 확인하여 새 과정에서 확인시험을 추천합니다. 종목별 확인 문제·필답을 통과하기 전에는 숙달이나 합격으로 처리하지 않습니다.</p>'+
- (items.length?items.slice(0,10).map(({u,c,e})=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(c.title)+'</small><small class="source-sub">연결된 숙달: '+esc(e.sources.slice(0,2).map(x=>x.label).join(' / '))+'</small></div>'+btn('확인',"startUnit('"+u.id+"')",'mini secondary')+'</div>').join(''):'<p class="muted">전기·다른 과정의 숙달 기록이 쌓이면 관련 단원이 여기에 표시됩니다.</p>')+'</section>'
+ return '<section class="panel"><h3>자격증 간 지식 연결</h3><p class="footnote">공통 개념의 이전 숙달 기록을 참고합니다. 다른 단원의 숙달만으로 새 단원의 설명을 건너뛰지 않습니다. 종목별 직접 풀이 근거와 정규 확인시험을 별도로 확인합니다.</p>'+
+ (items.length?items.slice(0,10).map(({u,c,e})=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(c.title)+'</small><small class="source-sub">연결된 숙달: '+esc(e.sources.slice(0,2).map(x=>x.label).join(' / '))+'</small></div>'+btn('학습',"startUnit('"+u.id+"')",'mini secondary')+'</div>').join(''):'<p class="muted">전기·다른 과정의 숙달 기록이 쌓이면 관련 단원이 여기에 표시됩니다.</p>')+'</section>'
 }
 function courseCards(){return CS.map(c=>{let p=courseProgress(c);return '<section class="panel"><div class="eyebrow">CORE STUDY PACK · 기초 과정</div><h3>'+esc(c.title)+'</h3><p class="muted">'+esc(c.desc)+'</p>'+bar(pct(p.done,p.total))+'<small>숙달 '+p.done+'/'+p.total+' · 시작 '+p.attempted+'개</small>'+btn('수업 목록 보기',"openCourse('"+c.id+"')",'primary wide')+'</section>'}).join('')}
 function studyPage(){
@@ -971,31 +971,51 @@ function retryGoal(id){if(blocked)return;let t=target(id);if(!t||t.written!=='fa
 function addGoalPage(){view='add';render();window.scrollTo(0,0)}
 function addPage(){return '<section class="panel"><h2>새 자격증 목표</h2><p class="muted">목표와 개인 시험일을 추가할 수 있습니다. 새 교재가 자동 생성되는 기능은 아닙니다.</p><form onsubmit="addGoal(event)"><label class="label">자격증 이름</label><input type="text" name="name" maxlength="80" required placeholder="예: 전기공사산업기사"><label class="label">목표 연도</label><input type="number" name="year" min="2027" max="2035" value="2028" required><button class="btn primary wide">추가</button></form>'+btn('취소',"openView('study')",'wide')+'</section>'}
 function addGoal(e){e.preventDefault();if(blocked||state.custom.length>=40)return;let f=new FormData(e.target),name=String(f.get('name')||'').trim().slice(0,80),year=+f.get('year');if(!name||!Number.isInteger(year)||year<2027||year>2035)return;let id='custom-'+Date.now();state.custom.push({id,name,short:name.slice(0,6),year,round:null,color:'#718778',icon:'＋',kind:'사용자 목표',target:'개인 추가 자격증'});save();openGoal(id)}
+
+/* v5.25: route recommendations are separate from recorded mastery and due dates. */
+function personalPaths(){return !blocked&&practiceReady()&&P59.pathProfiles?P59.pathProfiles(practiceData(),state.learningLog||[],state.units,Date.now()):{}}
+function personalPath(uid){return personalPaths()[uid]||null}
+function pathLabel(p){return p?.track==='confirm'?'확인 먼저':p?.track==='focus'?'보완 중심':'원리부터'}
+function pathOverview(units,paths){
+ const counts={foundation:0,focus:0,confirm:0};for(const u of units)counts[paths[u.id]?.track||'foundation']++;
+ return '<section class="panel learning-path-overview"><h3>나에게 맞춘 학습 경로</h3><div class="grid3 section">'+metric('원리부터',counts.foundation)+metric('보완 중심',counts.focus)+metric('확인 먼저',counts.confirm)+'</div><p class="footnote">직접 풀이 기록으로 추천합니다. 학습 경로는 숙달률·합격 여부·복습 차수와 별개이며 전체 교재와 정규 확인시험은 항상 유지합니다.</p></section>';
+}
+function pathReadingPanel(p){
+ if(!p)return '';
+ return '<section class="panel learning-path"><div class="eyebrow">PERSONAL LEARNING PATH</div><h3>'+esc(pathLabel(p))+'</h3><p>'+esc(p.reason)+'</p>'+(p.correctFamilies?'<p class="muted">최근 7일 정답 문항군 '+p.correctFamilies+'개 · '+p.sessions+'회 풀이 · '+p.spanHours+'시간 간격'+(p.numeric?' · 계산 정답 '+p.calcs+'유형':'')+'</p>':'')+'<p class="footnote">설명 순서를 조정하는 규칙 기반 추천입니다. 정규 확인시험과 저장된 기록을 생략하지 않습니다.</p></section>';
+}
+function canReadBeforeQuiz(s){return !!s&&s.phase==='quiz'&&s.index===0&&Object.keys(s.answers||{}).length===0&&s.choice===null&&!s.helped}
+function readBeforeQuiz(){
+ let s=state.session;if(blocked||!canReadBeforeQuiz(s))return;
+ s.phase='read';s.diagnostic=false;showHelp=false;showWriteAnswer=false;save();render();window.scrollTo(0,0);
+}
+
 function coursePage(){
  const c=courseById.get(activeCourse);if(!c)return studyPage();
  const stages=['필기','실기'].filter(stage=>c.units.some(u=>u.stage===stage)),selected=stages.includes(activeCourseStage)?activeCourseStage:null,visible=selected?[selected]:stages;
- const list=c.units.filter(u=>!selected||u.stage===selected),p=courseProgress({units:list}),gid=Object.keys(courseFor).find(id=>courseFor[id]===c.id)||'elec';
+ const list=c.units.filter(u=>!selected||u.stage===selected),p=courseProgress({units:list}),paths=personalPaths(),gid=Object.keys(courseFor).find(id=>courseFor[id]===c.id)||'elec';
  let out='<div class="course-heading dash-'+gid+'"><span class="dash-qual-icon">'+dashIcon(gid)+'</span><div class="grow"><div class="eyebrow">FOUNDATION COURSE</div><h1>'+esc(c.title)+'</h1><p class="muted">'+esc(selected?selected+' 학습':'전체 교육과정')+'</p></div></div>';
  if(stages.length>1)out+='<div class="course-tabs" aria-label="학습 단계">'+[null,...stages].map(stage=>'<button type="button" class="'+(selected===stage?'on':'')+'" aria-pressed="'+(selected===stage?'true':'false')+'" onclick="'+esc("openCourse('"+c.id+"',"+JSON.stringify(stage)+")")+'">'+esc(stage||'전체')+'</button>').join('')+'</div>';
  out+='<section class="course-progress dash-'+gid+'"><div class="row spread"><b>단원 숙달</b><strong>'+(blocked?'—':p.done+'/'+p.total)+'</strong></div><span class="dash-meter" role="progressbar" aria-label="선택 과정 숙달률" aria-valuemin="0" aria-valuemax="100"'+(blocked?'':' aria-valuenow="'+pct(p.done,p.total)+'"')+'><i style="width:'+(blocked?0:pct(p.done,p.total))+'%"></i></span><p class="muted">'+(blocked?'저장 상태 확인이 필요합니다.':'학습 이력 '+p.attempted+'단원 · '+pct(p.done,p.total)+'% 숙달')+'</p></section>';
+ out+=pathOverview(list,paths);
  for(const stage of visible){
   let units=c.units.filter(u=>u.stage===stage);if(!units.length)continue;
   out+='<section class="course-stage-list" data-stage="'+esc(stage)+'"><div class="dash-section-heading"><div><h2>'+esc(stage)+' 학습</h2><p>'+units.length+'개 단원 · 개념부터 확인 문제까지</p></div></div><div class="course-list">'+units.map((u,i)=>{
-   let r=state.units[u.id],e=sharedEvidence(u),pending=state.session?.uid===u.id||state.pausedSessions?.[u.id],status=pending?'이어하기':r?.mastered?'✓ 숙달':r?'재학습':e?.strong?'확인시험':'시작',cls=pending?'unit-active':r?.mastered?'unit-done':r?'unit-retry':'';
-   return '<button class="unit-row '+cls+'" onclick="startUnit(\''+u.id+'\')"><span class="u-no">'+String(i+1).padStart(2,'0')+'</span><span class="grow">'+esc(u.title)+(e?'<small style="display:block">공통개념 '+e.mastered+'/'+e.total+' 숙달 기록</small>':'')+'</span><span class="review-pill">'+status+'</span></button>'
+   let r=state.units[u.id],e=sharedEvidence(u),pending=state.session?.uid===u.id||state.pausedSessions?.[u.id],status=pending?'이어하기':r?.mastered?'✓ 숙달':pathLabel(paths[u.id]),cls=pending?'unit-active':r?.mastered?'unit-done':r?'unit-retry':'';
+   return '<button class="unit-row '+cls+'" onclick="startUnit(\''+u.id+'\')"><span class="u-no">'+String(i+1).padStart(2,'0')+'</span><span class="grow">'+esc(u.title)+(e?'<small style="display:block">공통개념 '+e.mastered+'/'+e.total+' 숙달 기록</small>':'')+'<small style="display:block">추천: '+esc(pathLabel(paths[u.id]))+'</small></span><span class="review-pill">'+status+'</span></button>'
   }).join('')+'</div></section>'
  }
  out+='<section class="dash-tools"><div class="dash-section-heading"><div><h2>이 과정 학습 도구</h2><p>교재와 보충 연습은 정규 진도와 별개입니다.</p></div></div><div class="dash-tool-grid course-tool-grid">'+dashTool('calc','문제 풀이','변형·계산',"openPracticeHub('"+c.id+"','drill')",'calc')+dashTool('exam','모의시험','시간제한',"openPracticeHub('"+c.id+"','mock')",'exam')+'</div></section>';
  out+=coveragePanel(c.id)+(PRACTICAL_VIEW?.referenceList(c,btn)||'')+practicePanel(c)+dashGroup('과정 안내와 공식 종목 정보','공식 출제기준과 자체 자료 구분','book','<p>'+esc(c.desc)+'</p><p class="footnote">각 단원: 개념 → 예제 → 객관식 2문항 → 필답형 자동 계산 채점 또는 서술형 핵심 기준 첨삭. 모든 단원은 기초 콘텐츠이며 실전 합격 보장이 아닙니다.</p><p class="footnote">공식 종목 정보: <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">큐넷</a>. 자체 문제·모형 답안입니다. 공식 출제기준 세부항목 전수 감수 및 기출 난도 검증은 완료하지 않았습니다.</p>','plain')+btn('학습 메뉴로',"openView('study')",'wide');
  return out
 }
-function startUnit(id,review=false){
+function startUnit(id,review=false,route='auto'){
  if(blocked||!unitById.has(id)||review&&!state.units[id])return;
  if(state.session){if(state.session.uid===id){openView('lesson');return}state.pausedSessions??={};state.pausedSessions[state.session.uid]=state.session;state.session=null;}
  if(state.pausedSessions?.[id]){state.session=state.pausedSessions[id];delete state.pausedSessions[id];showHelp=false;showWriteAnswer=!!state.session.writeRevealed;save();openView('lesson');return}
  let u=unitById.get(id);if(review&&!state.units[id])return;
- let evidence=sharedEvidence(u),diagnostic=!review&&!state.units[id]&&!!evidence?.strong;
- state.session={uid:id,phase:review&&state.units[id]?.mastered||diagnostic?'quiz':'read',index:0,answers:{},choice:null,helped:false,review:!!review,diagnostic,started:Date.now(),draft:'',writeRevealed:false,writtenMode:WR?.rule(id)?.kind||'pending'};showHelp=false;showWriteAnswer=false;save();openView('lesson')
+ let path=personalPath(id),diagnostic=!review&&route!=='full'&&path?.track==='confirm';
+ state.session={uid:id,phase:(route!=='full'&&review&&state.units[id]?.mastered&&path?.track!=='focus'||diagnostic)?'quiz':'read',index:0,answers:{},choice:null,helped:false,review:!!review,diagnostic,started:Date.now(),draft:'',writeRevealed:false,writtenMode:WR?.rule(id)?.kind||'pending'};showHelp=false;showWriteAnswer=false;save();openView('lesson')
 }
 function beginQuiz(){if(!state.session||state.session.phase!=='read')return;state.session.phase='quiz';save();render();window.scrollTo(0,0)}
 function selectAnswer(i){let s=state.session,u=unitById.get(s?.uid);if(blocked||!s||s.phase!=='quiz'||!u||s.answers[u.quiz[s.index]?.id]||!Number.isInteger(i)||i<0||i>3)return;s.choice=i;save();render()}
@@ -1146,13 +1166,13 @@ function finishUnit(selfPass){
   if(pass&&old?.mastered&&s.review&&today>=old.due&&today>old.lastDate&&rec.reviews.length>=OFFSETS.length)rec.due=datePlus(today,a?.interval||30);
  }else if(old?.adaptive)rec.adaptive=old.adaptive;
  state.units[u.id]=rec;state.learningLog??=[];state.learningLog.push({uid:u.id,course:u.course,at:Date.now(),date:today,review:!!s.review,diagnostic:!!s.diagnostic,answers:s.answers,writtenDraft,selfPass:mode==='auto'?null:writtenPass,gradeMethod,...(a&&WR?.validAssessment(u.id,a)?{writtenAssessment:a,...(mode==='rubric'?{rubricChecks:[...(s.rubricChecks||[])]}:{})}:{}),independent:correct,pass:!!pass});if(state.pausedSessions)delete state.pausedSessions[u.id];state.session=null;activeCourse=u.course;if(!save()){state=JSON.parse(prior);render();return}
- notice=pass?(s.diagnostic?'공통개념 확인 통과 · ':'단원 훈련 완료 · ')+'다음 복습 '+rec.due:s.diagnostic?'확인시험에서 부족한 부분이 발견되었습니다. 같은 단원을 열면 개념 수업부터 다시 학습합니다.':'재학습 필요 · '+rec.due+'에 보완 복습합니다.';view='today';render();window.scrollTo(0,0)
+ notice=pass?(s.diagnostic?'정규 확인 통과 · ':'단원 훈련 완료 · ')+'다음 복습 '+rec.due:s.diagnostic?'확인시험에서 부족한 부분이 발견되었습니다. 같은 단원을 열면 개념 수업부터 다시 학습합니다.':'재학습 필요 · '+rec.due+'에 보완 복습합니다.';view='today';render();window.scrollTo(0,0)
 }
 function lessonPage(){
- let s=state.session,u=unitById.get(s?.uid);if(!s||!u)return studyPage();let c=courseById.get(u.course),e=sharedEvidence(u),head='<div class="eyebrow">'+esc(c.title)+' · '+esc(u.stage)+'</div><h1>'+esc(u.title)+'</h1><p class="muted">'+(s.review?'기억 복습':s.diagnostic?'공통 지식 확인시험':'개념부터 학습')+' · '+(s.phase==='read'?'1. 개념':s.phase==='quiz'?'2. 객관식 '+(s.index+1)+'/2':'3. 필답형')+'</p>';
- if(s.phase==='read')return head+'<section class="panel lesson-body">'+(e?'<div class="notice">공통개념 '+e.mastered+'/'+e.total+'개 숙달 기록이 있습니다. 해당 자격증 문제로 다시 확인한 뒤 숙달을 판정합니다.</div>':'')+'<h3>먼저 알아둘 단어</h3>'+u.terms.split(' · ').map(t=>'<div class="term">'+mathText(t)+'</div>').join('')+'<div class="section"><h3>핵심 원리</h3><p>'+mathText(u.concept)+'</p></div><div class="example"><b>풀이 예제</b><p>'+mathText(u.example)+'</p></div>'+(PRACTICAL_VIEW?.lesson(u,'read')||'')+btn('이제 혼자 풀어보기','beginQuiz()','primary wide')+'</section>'+btn('나중에 이어서',"openView('study')",'wide');
+ let s=state.session,u=unitById.get(s?.uid);if(!s||!u)return studyPage();let c=courseById.get(u.course),e=sharedEvidence(u),path=personalPath(u.id),head='<div class="eyebrow">'+esc(c.title)+' · '+esc(u.stage)+'</div><h1>'+esc(u.title)+'</h1><p class="muted">'+(s.review?'기억 복습':s.diagnostic?'확인 먼저 · 정규 시험':'개념부터 학습')+' · '+(s.phase==='read'?'1. 개념':s.phase==='quiz'?'2. 객관식 '+(s.index+1)+'/2':'3. 필답형')+'</p>';
+ if(s.phase==='read')return head+pathReadingPanel(path)+'<section class="panel lesson-body">'+(e?'<div class="notice">공통개념 '+e.mastered+'/'+e.total+'개 숙달 기록이 있습니다. 해당 자격증 문제로 다시 확인한 뒤 숙달을 판정합니다.</div>':'')+'<h3>먼저 알아둘 단어</h3>'+u.terms.split(' · ').map(t=>'<div class="term">'+mathText(t)+'</div>').join('')+'<div class="section"><h3>핵심 원리</h3><p>'+mathText(u.concept)+'</p></div><div class="example"><b>풀이 예제</b><p>'+mathText(u.example)+'</p></div>'+(PRACTICAL_VIEW?.lesson(u,'read',path)||'')+btn('이제 혼자 풀어보기','beginQuiz()','primary wide')+'</section>'+btn('나중에 이어서',"openView('study')",'wide');
  if(s.phase==='quiz'){let q=u.quiz[s.index];if(!q)return head+btn('필답형으로','nextQuestion()');let a=s.answers[q.id],feedback=!!a,choice=feedback?a.choice:s.choice;
- return head+(s.diagnostic?'<div class="notice">다른 과목에서 익힌 공통개념을 활용한 확인시험입니다. 이 종목의 객관식·필답형을 모두 통과해야 숙달 처리됩니다. 필요하면 개념을 확인하세요.</div>':'')+'<section class="panel">'+bar(pct(s.index,2))+'<div class="question">'+mathText(q.q)+'</div>'+q.o.map((o,i)=>'<button class="option '+(feedback?(i===q.a?'right':i===choice?'wrong':''):i===choice?'selected':'')+'" '+(feedback?'disabled':'')+' onclick="selectAnswer('+i+')"><span class="num">'+(i+1)+'</span><span>'+mathText(o)+'</span></button>').join('')+
+ return head+(s.diagnostic?'<div class="notice">설명보다 확인시험을 먼저 보는 학습 경로입니다. 이 단원의 객관식·필답형을 모두 통과해야 정규 숙달로 기록됩니다.</div>':'')+((s.diagnostic||s.review)&&canReadBeforeQuiz(s)?btn('기초 설명부터 다시 읽기','readBeforeQuiz()','secondary wide'):'')+'<section class="panel">'+bar(pct(s.index,2))+'<div class="question">'+mathText(q.q)+'</div>'+q.o.map((o,i)=>'<button class="option '+(feedback?(i===q.a?'right':i===choice?'wrong':''):i===choice?'selected':'')+'" '+(feedback?'disabled':'')+' onclick="selectAnswer('+i+')"><span class="num">'+(i+1)+'</span><span>'+mathText(o)+'</span></button>').join('')+
  (feedback?'<div class="explain"><b>'+(choice===q.a?'정답입니다.':'풀이를 확인하세요.')+'</b><p>'+mathText(q.e)+'</p>'+(PRACTICAL_VIEW?.quizFeedback(u,q)||'')+(a.helped?'<small>도움을 사용한 결과는 독립 정답으로 계산하지 않습니다.</small>':'')+'</div>'+btn('다음','nextQuestion()','primary wide'):'<button class="btn primary wide" '+(choice===null?'disabled':'')+' onclick="submitAnswer()">채점하기</button>'+btn('모르겠어요 · 해설 보기','submitAnswer(true)','secondary wide')+btn('개념·예제 보기','quizHelp()','wide')+(showHelp?'<div class="example">'+mathText(u.concept)+'<p>'+mathText(u.example)+'</p></div>'+(PRACTICAL_VIEW?.lesson(u,'help')||''):''))+'</section>'+btn('나중에 이어서',"openView('study')",'wide')
  }
  return head+writtenPage(s,u)+btn('나중에 이어서',"openView('study')",'wide')
@@ -1371,7 +1391,7 @@ function coachConceptPanel(uid){
 
 function practiceHubPage(){
  if(!practiceReady())return '<section class="panel"><p>연습 모듈이 아직 로드되지 않았습니다. 기존 기록은 유지됩니다.</p>'+btn('학습으로',"openView('study')",'wide')+'</section>';
- let v=practiceData(),list=CS.filter(c=>!practiceCourse||c.id===practiceCourse),active=v.active,avoid=practiceExcluded();
+ let v=practiceData(),list=CS.filter(c=>!practiceCourse||c.id===practiceCourse),active=v.active,avoid=practiceExcluded(),paths=personalPaths();
  let out='<div class="eyebrow">APPLICATION · OFFLINE</div><h1>'+esc(practiceHubKind==='mock'?'모의시험':practiceHubKind==='drill'?'문제 풀이':'실전 적용 훈련')+'</h1><p class="muted">기존 정규 105단원과 별개인 보충 연습입니다. 모든 신규 문제는 자체 제작이며 공식 기출·공식 배점 또는 완전한 출제기준 대체가 아닙니다.</p><div class="course-tabs" aria-label="연습 종류">'+[['all','전체'],['drill','문제 풀이'],['mock','모의시험']].map(([k,label])=>'<button type="button" class="'+(practiceHubKind===k?'on':'')+'" aria-pressed="'+(practiceHubKind===k)+'" onclick="'+esc('openPracticeHub('+JSON.stringify(practiceCourse)+','+JSON.stringify(k)+')')+'">'+esc(label)+'</button>').join('')+'</div>';
  if(active)out+='<section class="panel"><h3>진행 중인 연습</h3><p>'+esc(courseById.get(active.course)?.title)+' · '+esc(practiceModes[active.mode])+' · '+(active.cursor+1)+'/'+active.tasks.length+'</p>'+btn('이어가기','openPracticeActive()','primary wide')+'</section>';
  if(avoid.length)out+='<p class="notice">정규 수업의 미제출 문제와 혼용하지 않도록 '+avoid.length+'개 진행 중·중단 단원은 새 보충 연습에서 제외합니다.</p>';
@@ -1384,7 +1404,7 @@ function practiceHubPage(){
   let coverage=P59.coverage(c.id,stage),available=us.filter(u=>!avoid.includes(u.id)),calc=available.filter(u=>P59.numericUnits.includes(u.id)),call=mode=>"practiceStart('"+c.id+"','"+stage+"','"+mode+"',null)";
   out+='<section class="panel practice-category '+(practiceHubKind==='mock'?'practice-category-mock':'practice-category-drill')+'"><div class="eyebrow">자체 문제 · '+esc(stage)+'</div><h3>'+esc(c.title)+'</h3><p class="footnote">'+esc(scope[c.id]||'')+' <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">공식 종목 정보·출제기준</a></p><p>적용문항 '+coverage.reduce((n,z)=>n+z.fixed,0)+'개 · 계산 가능 단원 '+us.filter(u=>P59.numericUnits.includes(u.id)).length+'개'+(stage==='실기'?' · 전용 서술형 '+coverage.reduce((n,z)=>n+z.written,0)+'개':'')+'</p><details><summary>현재 학습 영역별 문제 구성</summary>'+coverage.map(z=>'<div class="list-row"><div class="grow">'+esc(z.name)+'</div><small>자체 '+z.fixed+'문항 · 변형 '+z.templates+'종'+(z.written?' · 서술 '+z.written+'개':'')+'</small></div>').join('')+'<p class="footnote">교재에 있는 영역의 구성입니다. 공식 출제기준 전수 대응표나 공식 과목별 배점이 아닙니다.</p></details>'+
    (available.length?(practiceHubKind!=='mock'?btn('혼합 적용 문제 5개 이내',call('drill'),'wide')+(calc.length?btn('새 수치 계산 5문제',call('calc'),'wide'):''):'')+(practiceHubKind!=='drill'?btn('시간제한 자체 소형 모의시험',call('mock'),'primary wide'):''):'<p class="muted">진행 중인 정규 수업을 먼저 마무리하세요.</p>')+
-   '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 복합 계산과 전용 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
+   '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 복합 계산과 전용 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(paths[u.id]?.track==='confirm'&&!active?btn('압축 확인 3문항',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"',true)",'mini secondary'):'')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
  }
  if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 건수만 보존':'')+'. 전체 JSON 백업에 포함됩니다.</p></section>';
  return out+btn('학습으로',"openView('study')",'wide')
@@ -1394,11 +1414,11 @@ function openPracticeActive(){
  if(P59.expired(practiceData().active,Date.now())){practiceExpire(true);return}
  openView('practice')
 }
-function practiceStart(course,stage,mode,uid=null){
+function practiceStart(course,stage,mode,uid=null,adaptive=false){
  if(!practiceReady()){notice='연습 모듈을 읽지 못했습니다.';render();return}
  let v=practiceData();if(v.active){openPracticeActive();return}
  if(blocked)return;
- let now=Date.now(),s=P59.makeSession(v,course,stage,mode,uid,now%1000000001,now,practiceExcluded());
+ let now=Date.now(),s=adaptive===true&&mode==='drill'&&uid&&P59.makePathSession?P59.makePathSession(v,course,stage,uid,now%1000000001,now,practiceExcluded(),state.learningLog||[],state.units):P59.makeSession(v,course,stage,mode,uid,now%1000000001,now,practiceExcluded());
  if(!s){notice='현재 조건에 맞는 새 연습을 만들지 못했습니다. 진행 중인 정규 수업을 확인하세요.';render();return}
  state.practiceV59={...v,seq:s.id,active:s};view='practice';save();render();window.scrollTo(0,0)
 }
@@ -1522,7 +1542,7 @@ function atomicCert(fn){return function(...args){
  if(mutationSave)failedCandidateRaw=null;
  if(mutationRender)paintCert();return result
 }}
-startUnit=atomicCert(startUnit);beginQuiz=atomicCert(beginQuiz);selectAnswer=atomicCert(selectAnswer);quizHelp=atomicCert(quizHelp);submitAnswer=atomicCert(submitAnswer);nextQuestion=atomicCert(nextQuestion);
+startUnit=atomicCert(startUnit);readBeforeQuiz=atomicCert(readBeforeQuiz);beginQuiz=atomicCert(beginQuiz);selectAnswer=atomicCert(selectAnswer);quizHelp=atomicCert(quizHelp);submitAnswer=atomicCert(submitAnswer);nextQuestion=atomicCert(nextQuestion);
 setWrittenField=atomicCert(setWrittenField);saveDraft=atomicCert(saveDraft);submitWritten=atomicCert(submitWritten);revealWritten=atomicCert(revealWritten);setRubricCheck=atomicCert(setRubricCheck);finishUnit=atomicCert(finishUnit);
 setTheme=atomicCert(setTheme);saveGoal=atomicCert(saveGoal);retryGoal=atomicCert(retryGoal);addGoal=atomicCert(addGoal);markRegistration=atomicCert(markRegistration);markDocs=atomicCert(markDocs);toggleUnavailable=atomicCert(toggleUnavailable);logMinutes=atomicCert(logMinutes);toggleOff=atomicCert(toggleOff);setTask=atomicCert(setTask);addMock=atomicCert(addMock);setPrefs=atomicCert(setPrefs);
 practiceStart=atomicCert(practiceStart);practiceChoose=atomicCert(practiceChoose);practiceInput=atomicCert(practiceInput);practiceConfidence=atomicCert(practiceConfidence);practiceLock=atomicCert(practiceLock);practiceMove=atomicCert(practiceMove);practiceSubmitMock=atomicCert(practiceSubmitMock);practiceExpire=atomicCert(practiceExpire);practiceReason=atomicCert(practiceReason);practiceSelfCheck=atomicCert(practiceSelfCheck);
