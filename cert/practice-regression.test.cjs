@@ -100,7 +100,7 @@ function boot(seed=null,withPractice=true){
  const local={getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){if(fail&&k==='cert-studio-v1')throw Error('injected quota');map.set(k,v)},removeItem:k=>map.delete(k)};
  const el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',hidden:false,style:{},dataset:{},classList:{toggle(){}},addEventListener(){}});return nodes.get(id)};
  const win={...w,addEventListener(){},scrollTo(){},matchMedia:()=>({matches:false})};if(!withPractice)delete win.CERT_PRACTICE_V59;
- const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage,coachPlansFor,coachPanel,coachConceptPanel,openPracticeRepair,practiceRepairPage,launchAssistant};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
+ const api=new Function('window','localStorage','document','location','navigator','Date','confirm',read('cert/math.js')+'\n'+source.slice(0,cut)+'\nreturn {state:()=>state,stateValid,blocked:()=>blocked,backupPayload,practiceStart,practiceCurrent,practiceInput,practiceChoose,practiceLock,practiceMove,practicePage,practiceHubPage,practiceResultPage,practiceSubmitMock,practiceTick,practiceSelfCheck,practiceReason,openPracticeActive,openPracticeResult,assistantAction,startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,qualificationOverview,dashStage,todayPage,studyPage,coursePage,openCourse,openPracticeHub,libraryPage,reviewsPage,coachPlansFor,coachPanel,coachConceptPanel,openPracticeRepair,practiceRepairPage,launchAssistant,personalPath,personalPaths,lessonPage,readBeforeQuiz};')(win,local,{getElementById:el,documentElement:el('html')},{origin:'https://jeojeomchu.xyz'},{},Clock,()=>true);
  return {...api,local,advance:ms=>{clock+=ms},fail:v=>{fail=v}}
 }
 test('real app: pending original written answer remains, practice autosave/restart, no mastery changes, rollback',()=>{
@@ -290,4 +290,41 @@ test('v5.24: integrated assistant, evidence panel, prerequisite navigation and a
  b.openPracticeHub('fire-core','drill');assert.match(b.practiceHubPage(),/답안 근거 기반 개인별 보완/);assert.match(b.practiceHubPage(),/선수 확인 후보/);
  b.openPracticeRepair('fi15');const h=b.practiceRepairPage();assert.match(h,/현재 근거와 선수 개념/);assert.match(h,/왕복저항과 전압강하/);assert.match(h,/선택 참고/);assert.equal(JSON.stringify(b.state()),before);assert.equal(b.local.getItem('cert-studio-v1'),raw);
  b.practiceStart('fire-core','필기','repair','fi07');assert.ok(b.practiceCurrent());assert.deepEqual(b.coachPlansFor(),[]);assert.equal(b.assistantAction('2026-12-06',prio).kind,'practice-resume');
+});
+
+/* v5.25: evidence-gated adaptation preserves the original assessment and dates. */
+function pathFixture(uid,now,numeric=true){
+ const v=P.fresh(),a=['q-'+uid+'-1','choice','correct'],b=['q-'+uid+'-2','choice','correct'],c=['q-'+uid+'-3','choice','correct'],id=C.ids.find(id=>C.uid(id)===uid),d=numeric&&id?[id,'calc','correct']:['q-'+uid+'-4','choice','correct'];
+ coachFixture(v,uid,now-2*86400000,[a,b]);coachFixture(v,uid,now-1000,[c,d]);return v
+}
+test('v5.25: all 54 units get a conservative path, only direct spaced correct families permit confirmation',()=>{
+ const now=Date.parse('2026-12-06T12:00:00'),empty=P.fresh(),base=P.pathProfiles(empty,[],{},now);assert.equal(Object.keys(base).length,54);assert.ok(Object.values(base).every(x=>x.track==='foundation'));
+ for(const u of P.units){
+  const v=pathFixture(u.id,now),raw=JSON.stringify(v),p=P.pathProfile(u.id,v,[],{},now);assert.equal(p.track,'confirm',u.id);assert.equal(p.correctFamilies,4);assert.equal(p.sessions,2);assert.ok(p.spanHours>=24);if(p.numeric)assert.ok(p.calcs>=1);
+  const short=P.makePathSession(v,u.course,u.stage,u.id,125,now);assert.equal(short.tasks.length,3);assert.equal(new Set(short.tasks.map(t=>t.id)).size,3);assert.ok(P.validSession(short,false));if(p.numeric)assert.ok(short.tasks.some(t=>t.kind==='calc'));
+  assert.equal(P.makePathSession(v,u.course,u.stage,u.id,125,now,[u.id]),null);assert.equal(P.makeSession(v,u.course,u.stage,'drill',u.id,125,now).tasks.length,5);
+  assert.equal(P.pathProfile(u.id,v,[],{[u.id]:{mastered:false}},now).track,'focus');assert.equal(P.pathProfile(u.id,v,[],{},now+8*86400000).track,'foundation');assert.equal(JSON.stringify(v),raw);
+  const bad=clone(v);const last=bad.history.at(-1),q=P.task(last.tasks[0]);last.answers[0].value=(q.correct+1)%4;assert.equal(P.pathProfile(u.id,bad,[],{},now).track,'focus');assert.equal(P.makePathSession(bad,u.course,u.stage,u.id,125,now).tasks.length,5);
+ }
+});
+test('v5.25: shortcuts require different families, spaced sessions and calculation evidence where available',()=>{
+ const now=Date.parse('2026-12-06T12:00:00'),v=pathFixture('ep01',now,false);
+ assert.equal(P.pathProfile('ep01',v,[],{},now).track,'foundation');assert.equal(P.makePathSession(v,'elec-practical','실기','ep01',125,now).tasks.length,5);
+ const quick=pathFixture('sa01',now);quick.history[0].completed=now-10000;quick.history[0].started=now-11000;assert.equal(P.pathProfile('sa01',quick,[],{},now).track,'foundation');
+ const repeated=P.fresh();coachFixture(repeated,'sa01',now-2*86400000,[['q-sa01-1','choice','correct'],['q-sa01-2','choice','correct']]);coachFixture(repeated,'sa01',now-1000,[['q-sa01-1','choice','correct',999],['q-sa01-2','choice','correct',999]]);assert.equal(P.pathProfile('sa01',repeated,[],{},now).correctFamilies,2);assert.equal(P.pathProfile('sa01',repeated,[],{},now).track,'foundation');
+ const weak=pathFixture('fi15',now);coachFixture(weak,'fi07',now-500,[['q-fi07-1','choice','wrong']]);assert.equal(P.pathProfile('fi15',weak,[],{},now).track,'focus');assert.deepEqual(P.pathProfile('fi15',weak,[],{},now).linkedWeak,['fi07']);
+ const unsure=pathFixture('ep01',now);unsure.history.at(-1).answers[0].confidence='추측';assert.equal(P.pathProfile('ep01',unsure,[],{},now).track,'focus');
+ const written=P.fresh();coachFixture(written,'sa18',now-1000,[['t-sa18-1','text','manualPass'],['t-sa18-2','text','manualPass']],'mock');assert.equal(P.pathProfile('sa18',written,[],{},now).track,'foundation');
+});
+test('v5.25: personal path UI, complete original assessment and saved three-item session',()=>{
+ const now=Date.parse('2026-12-06T12:00:00'),v=pathFixture('ep01',now),seed={...clone(boot().state()),practiceV59:v};
+ let b=boot(seed),raw=b.local.getItem('cert-studio-v1'),before=JSON.stringify(b.state());b.openCourse('elec-practical');assert.match(b.coursePage(),/나에게 맞춘 학습 경로/);assert.match(b.coursePage(),/추천: 확인 먼저/);assert.equal(JSON.stringify(b.state()),before);assert.equal(b.local.getItem('cert-studio-v1'),raw);
+ b.openPracticeHub('elec-practical','drill');assert.match(b.practiceHubPage(),/압축 확인 3문항/);b.practiceStart('elec-practical','실기','drill','ep01',true);assert.equal(b.state().practiceV59.active.tasks.length,3);let draft=clone(b.state());b=boot(draft);assert.deepEqual(b.state().practiceV59.active,draft.practiceV59.active);assert.equal(b.assistantAction().kind,'practice-resume');assert.deepEqual(b.state().units,{});
+ for(let i=0;i<3;i++){let p=b.practiceCurrent();if(p.q.kind==='choice')b.practiceChoose(p.q.correct);else for(let f of p.q.fields)b.practiceInput(f.key,answer(f));b.practiceLock();b.practiceMove(1)}assert.equal(P.summary(b.state().practiceV59.history.at(-1)).correct,3);assert.deepEqual(b.state().units,{});assert.ok(b.stateValid(b.state()));
+ b=boot(seed);b.startUnit('ep01');assert.equal(b.state().session.phase,'quiz');assert.equal(b.state().session.diagnostic,true);assert.match(b.lessonPage(),/기초 설명부터 다시 읽기/);b.readBeforeQuiz();assert.equal(b.state().session.phase,'read');assert.equal(b.state().session.diagnostic,false);assert.match(b.lessonPage(),/심층 교재/);b.beginQuiz();b.selectAnswer(w.CERT_COURSES[0].units[0].quiz[0].a);b.submitAnswer();const rawAnswer=clone(b.state().session);b.readBeforeQuiz();assert.deepEqual(b.state().session,rawAnswer);
+ b=boot(seed);b.startUnit('ep01');assert.equal(b.state().session.phase,'quiz');b.fail(true);const saved=clone(b.state());b.readBeforeQuiz();assert.deepEqual(b.state(),saved);b.fail(false);
+});
+test('v5.25: focused order keeps the full textbook and never exposes answers via quiz help',()=>{
+ const now=Date.parse('2026-12-06T12:00:00'),v=P.fresh();coachFixture(v,'ep01',now-1000,[['n-ep01-a','calc','format']]);const seed={...clone(boot().state()),practiceV59:v};let b=boot(seed);assert.equal(b.personalPath('ep01').priority,'units');b.startUnit('ep01');let h=b.lessonPage();assert.match(h,/먼저 계산 단계·단위 확인/);assert.match(h,/전체 원리와 심층 설명/);
+ const view=w.CERT_PRACTICAL_VIEW,full=view.lesson({id:'ep01'},'read'),focus=view.lesson({id:'ep01'},'read',b.personalPath('ep01')),help=view.lesson({id:'ep01'},'help',b.personalPath('ep01'));const headings=x=>[...x.matchAll(/<h3>(.*?)<\/h3>/g)].map(m=>m[1]);for(const title of headings(full))assert.ok(headings(focus).includes(title),title);assert.doesNotMatch(help,/practical-inquiry|path-examples/);assert.deepEqual(b.state().units,{});
 });
