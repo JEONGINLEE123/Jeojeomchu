@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.21')&&read('cert/service-worker.js').includes('cert-studio-v521'),'release cache');
+ck(read('cert/index.html').includes('v5.22')&&read('cert/service-worker.js').includes('cert-studio-v522'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -792,4 +792,19 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(sections===216&&terms===324&&thoughts===108&&examples===54,'54 deep unit totals');
  ck(Object.keys(boot(seed).inquiryData).length===51,'51 electrical theory inquiry units retained');
  console.log('PASS '+count+' assertions; v5.21 all 105 curriculum units');
+}
+
+// v5.22 scope-gap supplements preserve previous textbook objects and remain searchable.
+{
+ const w5={};for(const p of ['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'])new Function('window',read('cert/'+p))(w5);
+ const view=w5.CERT_PRACTICAL_VIEW,expected=['ep02','ep03','ep08','ep12','ep14','ep16','sa01','sa04','sa05','sa07','sa10','sa14','fi02','fi05','fi08','fi09','fi12','fi17'],found=[];
+ for(const group of [w5.CERT_PRACTICAL_TEACHER,w5.CERT_SAFETY_TEACHER,w5.CERT_FIRE_TEACHER])for(const [id,u] of Object.entries(group.units)){
+  const d=u.sections.filter(s=>s.title.startsWith('범위 보강 — ')),e=u.examples.filter(x=>x.title.startsWith('범위 보강 예제 — '));if(!d.length)continue;
+  found.push(id);const raw=JSON.stringify(u);ck(d.length===1&&d[0].paragraphs.length===2&&d[0].paragraphs.every(p=>p.length>=90)&&e.length===1&&e[0].steps.length===3,'scope reading '+id);
+  ck(view.lesson({id},'reference').includes('범위 보강 예제')&&view.lesson({id},'read').includes(d[0].title),'scope example render '+id);
+  ck(view.searchCourses([{id:group.courseId,units:[{id,concept:'baseline'}]}])[0].units[0].concept.includes(d[0].title),'scope supplement indexed '+id);
+  ck(JSON.stringify(u)===raw,'scope lesson readonly '+id);
+ }
+ ck(found.sort().join(',')===expected.sort().join(','),'18 targeted scope supplements');
+ console.log('PASS '+count+' assertions; v5.22 coverage supplements');
 }
