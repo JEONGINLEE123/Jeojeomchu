@@ -231,7 +231,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   assert.match(await page.locator('.dash-track[data-goal="elec"][data-stage="필기"]').innerText(),/7\/51/);
   assert.match(await page.locator('.dash-track[data-goal="elec"][data-stage="필기"]').innerText(),/2\/30일차 완료/);
   const layout=()=>page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,last:document.querySelector('.dash-fire')?.getBoundingClientRect().bottom,nav:document.querySelector('nav').getBoundingClientRect().top}));
-  let z=await layout();assert.ok(z.width<=z.viewport+1,'390px no horizontal overflow '+JSON.stringify(z));assert.ok(z.last<z.nav,'three qualifications visible before bottom navigation '+JSON.stringify(z));
+  let z=await layout();assert.ok(z.width<=z.viewport+1,'390px no horizontal overflow '+JSON.stringify(z));assert.ok(z.last<z.nav,'three qualifications visible before bottom navigation '+JSON.stringify(z));const quick=page.getByRole('button',{name:'추천 학습',exact:true});assert.equal(await quick.count(),1);assert.ok(await quick.isVisible());
   for(const theme of ['dark','light']){
    await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);z=await layout();assert.ok(z.width<=z.viewport+1,theme+' no overflow');
    let colors=await page.locator('.dash-qual').evaluateAll(els=>els.map(el=>getComputedStyle(el).borderLeftColor));assert.equal(new Set(colors).size,3);

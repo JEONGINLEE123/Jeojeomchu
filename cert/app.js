@@ -603,9 +603,9 @@ function dashTrack(id,t){
  let ratio=t.unknown?'—':t.done+'/'+t.total,n=t.unknown?0:pct(t.done,t.total);
  return '<button type="button" class="dash-track" data-goal="'+esc(id)+'" data-stage="'+esc(t.stage)+'" aria-label="'+esc(goal(id).name+' '+t.stage+' 학습으로 이동 · '+(t.unknown?'기록 확인 필요':t.done+'/'+t.total+'단원 숙달'))+'" onclick="'+esc(t.route)+'"><span class="dash-track-top"><b>'+esc(t.stage)+'</b>'+dashIcon('arrow')+'</span><span class="dash-track-number">'+esc(ratio)+'<small>단원</small></span><span class="dash-meter" role="progressbar" aria-label="'+esc(t.stage+' 숙달률')+'" aria-valuemin="0" aria-valuemax="100"'+(t.unknown?'':' aria-valuenow="'+n+'"')+'><i style="width:'+n+'%"></i></span><span class="dash-track-note">'+esc(t.detail)+'</span></button>'
 }
-function qualificationOverview(e=elecSummary()){
+function qualificationOverview(e=elecSummary(),quick=false){
  let ids=['elec','safety','fire'].filter(id=>goal(id)&&courseById.has(courseFor[id]));
- return '<section class="dash-overview" aria-label="자격증별 진도"><div class="dash-section-heading"><div><h2>내 자격증</h2><p>필기·실기 진도에서 바로 학습하기</p></div><span class="dash-count">'+ids.length+'개 과정</span></div><div class="dash-qual-grid">'+ids.map(id=>{
+ return '<section class="dash-overview" aria-label="자격증별 진도"><div class="dash-section-heading"><div><h2>내 자격증</h2><p>필기·실기 진도에서 바로 학습하기</p></div>'+(quick?btn('추천 학습','launchAssistant()','mini primary'):'<span class="dash-count">'+ids.length+'개 과정</span>')+'</div><div class="dash-qual-grid">'+ids.map(id=>{
   const g=goal(id),t=target(id),w=dashStage(id,'필기',e),p=dashStage(id,'실기',e),main=t.written==='passed'?p:w,route=main?.route||"openGoal('"+id+"')",meta=t.year+'년'+(t.round?' 제'+t.round+'회':' · 회차 미정');
   return '<article class="dash-qual dash-'+id+'"><div class="dash-qual-head"><button type="button" class="dash-qual-title" onclick="'+esc(route)+'" aria-label="'+esc(g.name+' 학습으로 이동')+'"><span class="dash-qual-icon">'+dashIcon(id)+'</span><span><strong>'+esc(id==='fire'?'소방설비산업기사(전기)':g.name)+'</strong><small>'+esc(meta)+(t.practical==='passed'?' · 취득 완료':'')+'</small></span></button><button type="button" class="dash-schedule" onclick="'+esc("openGoal('"+id+"')")+'" aria-label="'+esc(g.name+' 일정 및 응시 정보')+'">'+dashIcon('calendar')+'<span>일정</span></button></div><div class="dash-tracks">'+dashTrack(id,w)+dashTrack(id,p)+'</div></article>'
  }).join('')+'</div><p class="dash-progress-note">진도는 앱의 실제 단원 숙달 기준이며 공식 시험 합격률이 아닙니다.</p></section>'
@@ -1106,9 +1106,11 @@ function todayPage(){
  const date=nowDay(),prio=goalPriority(date),p=prio[0],reviews=unifiedReviews(date),x=readElec(),e=elecSummary(),ev=assistantEvidence(date,x),a=assistantAction(date,prio);
  let brief=p?'우선 목표 · '+p.g.name+' '+p.phase:'활성 목표와 유지 복습 확인';
  let out='<div class="dash-welcome"><div><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습</h1><p class="muted">'+esc(date)+' · '+esc(brief)+'</p></div></div>';
- // v5.40: keep the recommended action before the overview.
+ const urgent=['records','lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&(a.mode==='backup'||!!x?.session);
+ // Preserve the three-card first-screen layout while adding an immediate shortcut.
+ if(!urgent)out+=qualificationOverview(e,true);
  out+='<section class="dash-next"><div class="dash-next-head"><span class="dash-next-icon">'+dashIcon(a.kind==='records'?'chart':'target')+'</span><span>비서가 추천하는 지금 할 일</span></div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+(a.kind==='assistant-extra'?'<p class="footnote">정규 진도 확인 후의 선택형 사고 훈련 · 오늘 1회 이내</p>':'')+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':a.kind==='exam-evidence'?'실전 확인 및 기록':(['lesson','paused-lesson','practice-resume'].includes(a.kind)||a.kind==='electric'&&x?.session?'이어서 공부하기':'지금 공부 시작하기'),'launchAssistant()','primary wide')+(a.kind==='assistant-extra'?btn('오늘은 정규 학습만','deferAssistantExtra()','secondary wide'):'')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일입니다. 원할 때만 공부하세요.</p>':'')+'</section>';
- out+=qualificationOverview(e);
+ if(urgent)out+=qualificationOverview(e);
  if(!x||!x.done.length&&!x.history?.length&&!x.session)out+='<div class="notice">이전 기록이 있다면 앱을 삭제하지 말고 JSON 백업을 가져오세요. Safari와 홈 화면 앱의 저장 공간이 다를 수 있습니다. '+btn('이전 기록 가져오기',"$('importFile').click()",'mini')+'</div>';
  out+='<div class="dash-activity" aria-label="오늘 학습 활동"><span><small>오늘 답안</small><b>'+ev.answers+'<small>개</small></b></span><span><small>기출 채점</small><b>'+ev.past+'<small>개</small></b></span><span><small>지금 복습</small><b>'+reviews.length+'<small>개</small></b></span></div>'+workspaceTools(reviews);
  let reviewContent=(reviews.length?unifiedReviewRows(reviews.slice(0,6))+btn('전체 복습 일정',"openView('reviews')",'wide'):'')+rootReviewPanel(null,null,true)+coachPanel()+weaknessPanel(x)+adaptiveLearningPanel(x);
