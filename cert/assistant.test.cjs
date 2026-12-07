@@ -28,7 +28,7 @@ let x=JSON.parse(JSON.stringify(seed));const put=()=>ls.setItem('electric30-v1',
 ck(api.assistantAction(date).mode==='assistant','fresh assistant');ck(api.todayPage().includes('기존 전기 기록 복원'),'recovery entry');put();
 ck(api.elecSummary().mastered===7,'seven mastered');ck(api.assistantAction(date).mode==='pastDay'&&api.assistantAction(date).id===1,'older offline practice first');
 let before=ls.getItem('electric30-v1'),html=api.todayPage();
-ck(html.includes('7/51')&&!html.includes('+15분')&&!html.includes('+30분')&&!html.includes('학습시간 배분'),'new home');ck(html.indexOf('내 자격증')<html.indexOf('지금 공부 시작하기')&&html.indexOf('지금 공부 시작하기')<html.indexOf('오늘 답안'),'qualification overview first, then assistant action');ck(ls.getItem('electric30-v1')===before,'home never writes electric data');
+ck(html.includes('7/51')&&!html.includes('+15분')&&!html.includes('+30분')&&!html.includes('학습시간 배분'),'new home');ck(html.indexOf('내 자격증')<html.indexOf('지금 공부 시작하기')&&html.indexOf('지금 공부 시작하기')<html.indexOf('오늘 답안'),'qualification overview first, then assistant action');ck(html.includes('추천 학습')&&html.indexOf('추천 학습')<html.indexOf('지금 공부 시작하기'),'compact recommendation shortcut');ck(ls.getItem('electric30-v1')===before,'home never writes electric data');
 for(let q of fresh.past.filter(q=>q.day<=2))x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};
 put();ck(fresh.validState(x),'valid graded seed');ck(api.assistantAction(date).title.includes('3일차'),'next day');
 ck(api.assistantEvidence(date).past===fresh.past.filter(q=>q.day<=2).length,'automatic past count');
@@ -48,7 +48,7 @@ x.day=30;x.done=Array.from({length:30},(_,i)=>i+1);x.mastery=Object.fromEntries(
 x.external=Array.from({length:3},()=>({course:4,timed:true,unseen:true,scores:[80,80,80,80,80]}));put();
 ck(api.elecSummary().ready,'ready evidence gate');ck(api.assistantAction(date).mode==='pastDay','remaining practice before next qualification');for(let q of fresh.past)x.pastOffline.results[q.id]={first:'correct',result:'correct',attempts:1,choice:q.a,ok:true,helped:false,at:ts};put();ck(api.assistantAction(date).title.includes('선행'),'next qualification without falsely marking passed');ck(!api.getState().targets.elec,'actual pass not fabricated');
 ls.setItem('electric30-v1','invalid');ck(api.assistantAction(date).mode==='backup','corrupt primary recovery');
-ck(read('cert/index.html').includes('v5.39')&&read('cert/service-worker.js').includes('cert-studio-v539'),'release cache');
+ck(read('cert/index.html').includes('v5.40')&&read('cert/service-worker.js').includes('cert-studio-v540'),'release cache');
 
 // v5.4: run the same real embedded engine, with actual automatic grading.
 function atStage(kind){
@@ -435,7 +435,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
   ck(b.getState().session.phase==='write','real quiz progression '+uid);
  }
  let textbook=shell();textbook.startUnit('ep01');
- ck(textbook.lessonPage().includes('3상 전력 공식의 완전한 유도'),'practical detailed lesson visible');
+ ck(textbook.lessonPage().includes('3상 전력 공식의 완전한 유도'),'practical detailed lesson visible');ck(textbook.lessonPage().indexOf('확인 문제 단계로 이동')>=0&&textbook.lessonPage().indexOf('확인 문제 단계로 이동')<textbook.lessonPage().indexOf('핵심 원리'),'stage action visible before theory');
  let beforeTextbook=JSON.stringify(textbook.getState()),beforeStorage=textbook.store.getItem('cert-studio-v1');
  ck(textbook.lessonPage().includes('자체 이해 확인 · 진도 미반영')&&JSON.stringify(textbook.getState())===beforeTextbook&&textbook.store.getItem('cert-studio-v1')===beforeStorage,'read and self-check markup never writes progress');
  textbook.beginQuiz();ck(!textbook.lessonPage().includes('선택지별 풀이'),'objective feedback hidden before submission');

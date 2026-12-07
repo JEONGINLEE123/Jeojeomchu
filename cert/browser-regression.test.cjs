@@ -3,7 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
 const {chromium,webkit}=require('playwright');
 const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_OLD_ROOT||process.env.CERT_V57_ROOT,OLD_LABEL=process.env.CERT_OLD_LABEL||'v5.7',delay=ms=>new Promise(r=>setTimeout(r,ms));
-const EXPECTED_RELEASE='v539-20261207',EXPECTED_HEADER='v5.39',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
+const EXPECTED_RELEASE='v540-20261207',EXPECTED_HEADER='v5.40',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
@@ -231,7 +231,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   assert.match(await page.locator('.dash-track[data-goal="elec"][data-stage="필기"]').innerText(),/7\/51/);
   assert.match(await page.locator('.dash-track[data-goal="elec"][data-stage="필기"]').innerText(),/2\/30일차 완료/);
   const layout=()=>page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,last:document.querySelector('.dash-fire')?.getBoundingClientRect().bottom,nav:document.querySelector('nav').getBoundingClientRect().top}));
-  let z=await layout();assert.ok(z.width<=z.viewport+1,'390px no horizontal overflow '+JSON.stringify(z));assert.ok(z.last<z.nav,'three qualifications visible before bottom navigation '+JSON.stringify(z));
+  let z=await layout();assert.ok(z.width<=z.viewport+1,'390px no horizontal overflow '+JSON.stringify(z));assert.ok(z.last<z.nav,'three qualifications visible before bottom navigation '+JSON.stringify(z));const quick=page.getByRole('button',{name:'추천 학습',exact:true});assert.equal(await quick.count(),1);assert.ok(await quick.isVisible());
   for(const theme of ['dark','light']){
    await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);z=await layout();assert.ok(z.width<=z.viewport+1,theme+' no overflow');
    let colors=await page.locator('.dash-qual').evaluateAll(els=>els.map(el=>getComputedStyle(el).borderLeftColor));assert.equal(new Set(colors).size,3);
@@ -322,5 +322,26 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   const x=await page.evaluate(()=>{const {q,s}=practiceCurrent();return {key:q.fields[0].key,value:q.fields[0].value.toFixed(2)+' '+q.fields[0].unit,tasks:JSON.stringify(s.tasks)}});
   await page.locator('#pr-'+x.key).fill(x.value);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
   assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value);assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),x.tasks);assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),before);
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' v5.40: mobile first-screen navigation and saved stage resume',{timeout:120000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{
+  server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});let page=await context.newPage();page=await controlled(page,base);
+  assert.ok(await page.evaluate(()=>document.querySelector('.dash-next').compareDocumentPosition(document.querySelector('.dash-activity'))&Node.DOCUMENT_POSITION_FOLLOWING));
+  await page.evaluate(()=>openElectric('start'));const f=page.frameLocator('#electricFrame'),advance=f.getByRole('button',{name:'풀이 단계로 이동',exact:true});await advance.waitFor();
+  const frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));assert.ok(frame);
+  const before=await frame.evaluate(()=>{const x=CertElectric.state(),g=x.guides[x.day];return {index:g.index,phase:g.phase,mastery:JSON.stringify(x.mastery),history:JSON.stringify(x.history),done:JSON.stringify(x.done)}});
+  assert.equal(before.phase,0);assert.ok(await advance.evaluate(e=>e.getBoundingClientRect().top<550));await advance.click();
+  const stage=f.getByRole('button',{name:'도움받는 확인 단계로 이동',exact:true});await stage.waitFor();
+  const after=await frame.evaluate(()=>{const x=CertElectric.state(),g=x.guides[x.day];return {index:g.index,phase:g.phase,mastery:JSON.stringify(x.mastery),history:JSON.stringify(x.history),done:JSON.stringify(x.done)}});
+  assert.deepEqual(after,{...before,phase:1});const raw=await frame.evaluate(()=>localStorage.getItem('electric30-v1'));
+  await page.evaluate(()=>openView('today'));assert.equal(await page.evaluate(()=>localStorage.getItem('electric30-v1')),raw);
+  if(name==='Chromium')await context.setOffline(true);await stop(server);server=null;await page.reload();await page.evaluate(()=>launchAssistant());await stage.waitFor();
+  await stage.click();await f.getByText('03 · 도움받아 확인',{exact:true}).waitFor();assert.equal(await f.getByRole('button',{name:'독립 문제 단계로 이동',exact:true}).count(),0);
+  await page.evaluate(()=>startUnit('ep01',false,'full'));const action=page.getByRole('button',{name:'확인 문제 단계로 이동',exact:true});await action.waitFor();assert.ok(await action.evaluate(e=>e.getBoundingClientRect().top<550));
+  const old=await page.evaluate(()=>JSON.stringify(state.units));await action.click();assert.equal(await page.evaluate(()=>state.session.phase),'quiz');assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),old);
+  const saved=await page.evaluate(()=>localStorage.getItem('cert-studio-v1'));await page.getByRole('button',{name:'오늘의 학습으로 돌아가기',exact:true}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),saved);await page.evaluate(()=>launchAssistant());assert.equal(await page.evaluate(()=>state.session.uid),'ep01');assert.equal(await page.evaluate(()=>state.session.phase),'quiz');
  }finally{await context?.close();await browser?.close();await stop(server)}
 });
