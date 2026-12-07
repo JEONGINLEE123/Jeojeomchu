@@ -3,7 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
 const {chromium,webkit}=require('playwright');
 const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_OLD_ROOT||process.env.CERT_V57_ROOT,OLD_LABEL=process.env.CERT_OLD_LABEL||'v5.7',delay=ms=>new Promise(r=>setTimeout(r,ms));
-const EXPECTED_RELEASE='v538-20261207',EXPECTED_HEADER='v5.38',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
+const EXPECTED_RELEASE='v539-20261207',EXPECTED_HEADER='v5.39',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
@@ -309,5 +309,18 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();await page.locator('.exam-diagram').waitFor();
   await page.evaluate(()=>practiceExamStart('fire-core','실기','calc'));const x=await page.evaluate(()=>{const {q}=practiceCurrent();return {id:q.id,key:q.fields[0].key,value:q.fields[0].value,unit:q.fields[0].unit}});
   assert.match(x.id,/^nx-/);await page.locator('#pr-'+x.key).fill(x.value.toFixed(2)+' '+x.unit);await page.reload();await page.evaluate(()=>openPracticeActive());assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value.toFixed(2)+' '+x.unit);assert.equal(await page.evaluate(()=>practiceCurrent().q.id),x.id);
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' v5.39 targeted relearning: evidence, offline draft and exact seed recovery',{timeout:90000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{
+  server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
+  await page.evaluate(()=>{practiceStart('elec-practical','실기','calc','ep01');const n=practiceData().active.tasks.length;for(let i=0;i<n;i++){const q=practiceCurrent().q;for(const f of q.fields)practiceInput(f.key,f.value.toFixed(2));practiceLock();practiceMove(1)}});
+  await page.locator('.root-review').waitFor();assert.match(await page.locator('.root-review').innerText(),/단위 누락/);
+  const before=await page.evaluate(()=>JSON.stringify(state.units));await page.locator('.root-review').getByRole('button',{name:/새 수치·관련 계산/}).click();
+  const x=await page.evaluate(()=>{const {q,s}=practiceCurrent();return {key:q.fields[0].key,value:q.fields[0].value.toFixed(2)+' '+q.fields[0].unit,tasks:JSON.stringify(s.tasks)}});
+  await page.locator('#pr-'+x.key).fill(x.value);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value);assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),x.tasks);assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),before);
  }finally{await context?.close();await browser?.close();await stop(server)}
 });

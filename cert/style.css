@@ -172,3 +172,6 @@ input[id^=pr-]{font-size:16px}
 
 /* v5.38: compact, readable case diagrams and clearly separate advanced practice. */
 .exam-challenge{padding:14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;background:var(--soft)}.exam-challenge h3,.exam-case h3{margin:0 0 8px}.exam-diagram{margin:10px 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;max-width:100%;box-sizing:border-box}.exam-challenge .btn{min-height:44px}.exam-challenge .footnote{margin-bottom:10px}
+
+/* v5.39: compact evidence and targeted relearning, aligned with the existing study UI. */
+.root-review{border-left:3px solid var(--accent)}.root-review-item{border-top:1px solid var(--line);padding-top:12px}.root-review-item h3{margin:0 0 8px}.root-compare{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px;overflow-wrap:anywhere}.root-compare p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0 10px}.root-review .btn{min-height:44px}.root-review-item details{margin:10px 0}

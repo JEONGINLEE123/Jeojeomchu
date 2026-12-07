@@ -52,6 +52,10 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Encrypted backup integration
         run: node --test cert/sync-regression.test.cjs
+      - name: Italyguksi syntax and isolated workflow regression
+        run: |
+          node --check .italyguksi/app.js
+          node --test .italyguksi/workflows.test.cjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -212,3 +216,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v537" 28ad9f7806218d2abec3abe947b43b88a5875e57
       - name: Upgrade from v5.37 release candidate
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v537" CERT_OLD_LABEL=v5.37 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.38
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v538" f271f8c7fc11a382cf97883d7d5b377d6fdb2faf
+      - name: Upgrade from deployed v5.38
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v538" CERT_OLD_LABEL=v5.38 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs

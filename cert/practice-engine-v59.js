@@ -893,5 +893,88 @@ function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}
  return validSession(s,false)?s:null
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,retentionInfo,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,examCaseOptions,examCalcOptions,examCaseCount:examIntegrated.size,examCalcCount:CALC?.advancedIds?.length||0,examCaseStats:(v,course,stage,avoid=[])=>rubricStats(v,course,stage,avoid,examIntegrated,'integrate'),hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+
+/* v5.39: evidence-first error review. All hypotheses are provisional.
+ * Only retained, completed, latest observations per stable family; no storage changes. */
+const ROOT_STEPS={
+ unit:{label:'단위 누락',rank:7,action:'숫자와 단위를 따로 확인하고 요구 단위로 환산합니다. 값만 맞는 경우와 단위 환산이 틀린 경우를 구별하세요.'},
+ format:{label:'단위 또는 입력 형식 확인',rank:6,action:'입력한 식·단위를 먼저 확인합니다. 계산 원리의 오류라고 단정하지 말고 같은 계산을 올바른 형식으로 다시 입력하세요.'},
+ numeric:{label:'계산 단계 불일치',rank:8,action:'첫 불일치 단계에서 주어진 값, 적용 조건, 공식, 단위, 대입 순서를 분리해 검산합니다. 뒤 단계의 오답이 같은 원인에서 왔는지는 아직 알 수 없습니다.'},
+ choice:{label:'선택지 판단 불일치',rank:8,action:'정답과 선택한 답의 차이가 발생하는 조건을 설명하고, 다른 문항으로 같은 단원의 판단을 확인하세요.'},
+ missing:{label:'미응답 또는 부분 미응답',rank:3,action:'어느 단계부터 작성하지 못했는지 확인합니다. 시간·입력·이해 부족을 구별할 자료가 없어 원인을 확정하지 않습니다.'},
+ uncertain:{label:'정답이지만 확신 부족',rank:2,action:'답을 보지 않고 원리와 조건을 먼저 말한 뒤 새 문제에서 확인하세요. 자기 보고만으로 개념 부족을 단정하지 않습니다.'},
+ manual:{label:'서술형 자기 점검 부족',rank:5,action:'작성한 답안과 충족하지 못한 기준을 대조합니다. 다른 타당한 표현을 인정하고 관찰 사실·근거·판단을 분리하세요.'},
+ unchecked:{label:'서술형 자기 점검 미완료',rank:1,action:'모형 답안을 보기만 한 상태와 스스로 기준을 확인한 상태를 구별합니다. 제출 결과에서 기준별로 직접 점검하세요.'}
+};
+const ROOT_SELF={
+ 개념:'핵심 용어를 자신의 말로 정의하고 성립 조건과 반례를 한 가지씩 적어 보세요.',
+ 공식:'공식의 각 기호·단위와 사용할 수 있는 조건을 설명한 다음 식을 세우세요.',
+ 계산:'중간값을 한 줄씩 적고 역산 또는 차원 검산으로 확인하세요.',
+ 단위:'주어진 단위와 요구 단위를 먼저 기록하고 배율을 검산하세요.',
+ 독해:'문제의 주어진 값·구하는 값·가정을 각각 표시하세요.',
+ 찍음:'선택지를 보기 전에 결론과 이유를 먼저 적으세요.',
+ 기타:'직접 판단한 원인은 참고만 하고 관측된 답안부터 다시 확인하세요.'
+};
+function rootObservation(q,a,s,i){
+ if(!q||!a||!a.locked)return null;
+ const g=grade(q,a);let kind=null,step='',actual='',expected='',detail='';
+ if(q.kind==='text'){
+  if(!answered(q,a)){kind='missing';step='서술 답안';actual='미응답'}
+  else if(a.self===false||(q.reasoning&&a.reasoningChecks?.includes(false))){
+   kind='manual';step='자기 점검';
+   detail=q.reasoning?q.criteria.filter((_,k)=>a.reasoningChecks[k]===false).join(' · '):q.explain||'핵심 의미 확인 부족';
+  }else if(a.self===null){kind='unchecked';step='자기 점검';detail=q.reasoning?q.criteria.filter((_,k)=>a.reasoningChecks[k]===null).join(' · '):'핵심 의미 자기 확인 필요'}
+ }else if(q.kind==='calc'&&!g.correct){
+  const row=g.rows.find(r=>r.status!=='correct');
+  kind=row.status==='missing'?'missing':row.status==='unit'?'unit':['format','unit-or-format'].includes(row.status)?'format':'numeric';
+  step=row.label;actual=a.value?.[row.key]||'미응답';expected=row.explain;
+  detail='계산 확인 '+g.rows.filter(r=>r.status==='correct').length+'/'+g.rows.length+'단계 · 첫 미충족 단계입니다.';
+ }else if(q.kind==='choice'&&!g.correct){
+  kind=a.value===null||a.value===undefined?'missing':'choice';step='선택지';actual=q.options[a.value]||'미응답';expected=q.answer;detail=q.explain;
+ }
+ if(!kind&&q.kind!=='text'&&g.correct&&['불확실','추측'].includes(a.confidence)){kind='uncertain';step='확신도';actual=a.confidence}
+ if(!kind)return null;
+ const spec=ROOT_STEPS[kind],reported=reasons.includes(a.reason)?a.reason:null;
+ return {uid:q.uid,id:q.id,seed:s.tasks[i].seed,session:s.id,index:i,at:s.completed,kind,questionKind:q.kind,focus:q.focus,label:spec.label,rank:spec.rank,action:spec.action,step,actual,expected,detail,reported,reportedAction:reported?ROOT_SELF[reported]:'',linked:(q.links||[]).map(l=>l.id)};
+}
+function rootReviewPlans(v,now=Date.now(),course=null,stage=null,avoid=[],targetIds=null){
+ if(!Array.isArray(v?.history)||!Number.isFinite(now))return [];
+ const target=targetIds?new Set(targetIds):null,seen=new Set(),by=new Map();
+ // A later submitted result for the same ID replaces an earlier observation; repeated seeds never multiply the count.
+ const history=v.history.filter(s=>coachSafeAt(s?.completed,now)).slice().sort((a,b)=>b.completed-a.completed||b.id-a.id);
+ for(const s of history){
+  if(!Array.isArray(s.tasks)||!Array.isArray(s.answers))continue;
+  for(let i=s.tasks.length-1;i>=0;i--){
+   const t=s.tasks[i],q=task(t),u=q&&units.get(q.uid),a=s.answers[i];
+   if(!u||!a?.locked||course&&u.course!==course||stage&&u.stage!==stage||target&&!target.has(q.uid))continue;
+   const family=t.kind+':'+t.id;if(seen.has(family))continue;seen.add(family);
+   if(avoid.includes(q.uid)||(q.links||[]).some(l=>avoid.includes(l.id)))continue;
+   const obs=rootObservation(q,a,s,i);if(!obs)continue;
+   if(!by.has(q.uid))by.set(q.uid,[]);by.get(q.uid).push(obs);
+  }
+ }
+ return [...by.entries()].map(([uid,rows])=>{
+  rows.sort((a,b)=>b.rank-a.rank||b.at-a.at||a.id.localeCompare(b.id));
+  const primary=rows[0],u=units.get(uid),kind=primary.questionKind;
+  const fixedAlternatives=[...fixed].filter(([id,q])=>q.uid===uid&&id!==primary.id).sort((a,b)=>Number(b[1].focus===primary.focus)-Number(a[1].focus===primary.focus));
+  const numericIds=[...new Set([...(CALC?.ids||[]),...(CALC?.advancedIds||[])])].filter(id=>CALC.uid(id)===uid);
+  const check=kind==='text'?null:kind==='calc'&&numericIds.includes(primary.id)?'calc':fixedAlternatives.length?'choice':null;
+  const alternatives=check==='calc'?[primary.id,...numericIds.filter(id=>id!==primary.id).slice(0,1)]:check==='choice'?fixedAlternatives.slice(0,3).map(([id])=>id):[];
+  return {uid,course:u.course,stage:u.stage,primary,count:rows.length,sameKind:rows.filter(r=>r.kind===primary.kind).length,observations:rows.slice(0,3),check,alternatives};
+ }).sort((a,b)=>b.primary.rank-a.primary.rank||b.sameKind-a.sameKind||b.primary.at-a.primary.at||a.uid.localeCompare(b.uid));
+}
+function makeRootCheck(v,uid,seed,now,avoid=[]){
+ if(!valid(v)||v.active||!seedOK(seed)||!int(now,0,Number.MAX_SAFE_INTEGER)||v.seq>=1e9)return null;
+ const p=rootReviewPlans(v,now,null,null,avoid,[uid])[0];if(!p?.check||!p.alternatives.length)return null;
+ const random=rng((seed+v.seq*7919)>>>0);let tasks=[];
+ if(p.check==='calc'){
+  const used=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind==='calc').map(t=>t.id+':'+t.seed)));
+  // New number variant of the observed type, then an alternate family when available.
+  for(const id of p.alternatives){let n=random(1000000001);while(used.has(id+':'+n))n=(n+1)%1000000001;tasks.push({id,kind:'calc',seed:n})}
+ }else tasks=p.alternatives.map(id=>({id,kind:'choice',seed:random(1000000001)}));
+ const s={version:V,id:v.seq+1,course:p.course,stage:p.stage,mode:p.check==='calc'?'calc':'drill',uid,started:now,deadline:null,cursor:0,tasks,answers:tasks.map(t=>emptyAnswer(task(t))),completed:null,end:null};
+ return validSession(s,false)?s:null;
+}
+
+return {version:V,fresh,rootReviewPlans,makeRootCheck,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,retentionInfo,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,examCaseOptions,examCalcOptions,examCaseCount:examIntegrated.size,examCalcCount:CALC?.advancedIds?.length||0,examCaseStats:(v,course,stage,avoid=[])=>rubricStats(v,course,stage,avoid,examIntegrated,'integrate'),hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
