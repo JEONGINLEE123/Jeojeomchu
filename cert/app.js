@@ -442,7 +442,7 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
  const isElectric=p.g.id==='elec'&&p.t.written!=='passed',es=isElectric?elecSummary():null,allPast=isElectric&&!(EC.pastSets||[]).some(q=>!x?.pastOffline?.results?.[q.id]||x?.pastOffline?.drafts?.[q.id]),provisional=isElectric&&es?.done===30&&es.mastered===EC.units.length&&!es.unresolved&&allPast&&internalExamEvidence(x).streak>=3,ready=isElectric?(!!es?.ready&&allPast||provisional):p.work.total>0&&p.work.remaining===0&&p.work.extra===0;
  if(!isElectric&&practiceReady()){
   const plan=coachPlansFor(courseFor[p.g.id],p.phase)[0];
-  if(plan){const next=unitById.get(plan.next);if(next)return {kind:plan.action==='check'?'practice-check':'practice-repair',id:next.id,course:next.course,stage:next.stage,title:next.title+(plan.action==='check'?' · 근거 확인 문제':plan.action==='manual'?' · 서술형 자기 점검':' · 답안 근거 기반 보완'),reason:plan.reason}}
+  if(plan){const next=unitById.get(plan.next);if(next){const result=plan.action==='manual'?coachManualResult(next.id):null;return {kind:plan.action==='check'?'practice-check':result!==null?'practice-manual':'practice-repair',id:next.id,result,course:next.course,stage:next.stage,title:next.title+(plan.action==='check'?' · 근거 확인 문제':plan.action==='manual'?' · 서술형 자기 점검':' · 답안 근거 기반 보완'),reason:plan.reason}}}
   const rec=P59.recommend(practiceData(),courseFor[p.g.id],p.phase,state.units,state.learningLog,Date.now());if(rec?.mode==='mock')return {kind:'practice-mock',course:courseFor[p.g.id],stage:p.phase,title:p.g.name+' · 자체 종합시험',reason:rec.reason};
  }
  if(ready&&p.t.elig!=='no'){
@@ -463,6 +463,7 @@ function launchAssistant(){
  else if(a.kind==='practice-resume')openPracticeActive();
  else if(a.kind==='practice-repair')openPracticeRepair(a.id);
  else if(a.kind==='practice-check')practiceStart(a.course,a.stage,'drill',a.id);
+ else if(a.kind==='practice-manual')openPracticeResult(a.result);
  else if(a.kind==='practice-mock')practiceStart(a.course,a.stage,'mock',null);
  else openView(a.kind==='lesson'?'lesson':a.kind==='records'?'records':'study');
 }
@@ -1342,15 +1343,19 @@ function coachPlansFor(course=null,stage=null,ids=null){
  if(!practiceReady()||!P59.coachPlans||blocked||state.practiceV59?.active)return [];
  return P59.coachPlans(practiceData(),state.learningLog||[],state.units,Date.now(),course,stage,practiceExcluded(),ids)
 }
+function coachManualResult(uid){
+ return (practiceData()?.history||[]).slice().reverse().find(s=>Date.now()-s.completed>=0&&Date.now()-s.completed<=30*DAY_MS&&s.tasks.some((t,i)=>{const q=P59.task(t);return q?.uid===uid&&q.kind==='text'&&s.answers[i]?.self===false}))?.id??null
+}
 function coachPlanButton(p){
  const u=unitById.get(p.next);if(!u)return '';
- if(p.action==='repair'||p.action==='manual')return btn(p.action==='manual'?'서술형 근거·관련 원리 확인':'관련 원리부터 보완',"openPracticeRepair('"+u.id+"')",'secondary wide');
+ if(p.action==='manual'){const id=coachManualResult(u.id);if(id!==null)return btn('작성한 서술형과 자기 점검 기준 다시 보기','openPracticeResult('+id+')','secondary wide');return btn('서술형 근거·관련 원리 확인',"openPracticeRepair('"+u.id+"')",'secondary wide')}
+ if(p.action==='repair'){if(view==='practice-repair'&&practiceRepairId===u.id)return btn('새 조건으로 보완 확인',"practiceStart('"+u.course+"','"+u.stage+"','repair','"+u.id+"')",'primary wide');return btn('관련 원리부터 보완',"openPracticeRepair('"+u.id+"')",'secondary wide')}
  return btn('독립 확인 문제 풀기',"practiceStart('"+u.course+"','"+u.stage+"','drill','"+u.id+"')",'primary wide')
 }
 function coachPanel(course=null,ids=null){
  if(!practiceReady()||!P59.coachPlans||blocked||state.practiceV59?.active)return '';
  const plans=coachPlansFor(course,null,ids).slice(0,3);
- if(!plans.length){if(ids)return '';return '<section class="panel coach-panel"><h3>답안 근거 기반 개인별 보완</h3><p class="muted">최근 30일의 답안에서 우선 보완할 근거가 아직 충분하지 않습니다. 새 확인 문제를 풀면 관련 단원과 선수 개념을 비교합니다. 기록이 없다는 뜻은 숙달 또는 미숙달 판정이 아닙니다.</p></section>'}
+ if(!plans.length){if(ids)return '';return '<section class="panel coach-panel"><h3>답안 근거 기반 개인별 보완</h3><p class="muted">현재 우선 제안할 보완 경로가 없습니다. 최근 기록이 부족하거나 이미 오늘 확인한 단원일 수 있습니다. 새 문제를 풀면 관련 단원과 선수 개념을 비교합니다. 숙달 여부를 자동 판정하지 않습니다.</p></section>'}
  return '<section class="panel coach-panel"><div class="eyebrow">EVIDENCE · OFFLINE</div><h3>답안 근거 기반 개인별 보완</h3><p class="muted">최근 30일, 같은 문항·수치 유형은 한 문항군으로 집계합니다. 추측·도움·미응답·입력 오류·자기 평가는 정답률이나 개념 오답과 분리합니다.</p>'+plans.map(p=>{const u=unitById.get(p.target),n=unitById.get(p.next);return '<div class="section coach-path"><h3>'+esc(u?.title)+'</h3><p><b>'+esc(coachStatusLabels[p.issue])+'</b> · '+esc(coachEvidenceText(p.evidence))+'</p><p>'+esc(p.reason)+'</p>'+(p.next!==p.target?'<div class="notice">선수 확인 후보 → '+esc(n?.title)+'<br>'+esc(coachStatusLabels[p.nextEvidence?.status]||'확인 필요')+' · '+esc(coachEvidenceText(p.nextEvidence))+'</div>':'')+coachPlanButton(p)+'</div>'}).join('')+'<p class="footnote">교육용 연결과 관측된 답안에 근거한 추천입니다. 실제 오답 원인이나 장기 숙달을 확정하지 않으며 정규 진도·복습 차수를 자동 변경하지 않습니다.</p></section>';
 }
 function coachConceptPanel(uid){
