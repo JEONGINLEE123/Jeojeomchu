@@ -3,6 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
 const {chromium,webkit}=require('playwright');
 const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_OLD_ROOT||process.env.CERT_V57_ROOT,OLD_LABEL=process.env.CERT_OLD_LABEL||'v5.7',delay=ms=>new Promise(r=>setTimeout(r,ms));
+const EXPECTED_RELEASE='v537-20261207',EXPECTED_HEADER='v5.37',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
@@ -59,13 +60,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update()});
   await waitAsync(()=>page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting),'waiting worker');
   assert.ok((await page.locator('header').innerText()).includes(OLD_LABEL));assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),raw);
-  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if(/v5\.36/.test(await page.locator('header').innerText())){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
+  await page.close();let upgraded=false;for(let i=0;i<8;i++){await delay(600);page=await context.newPage();await page.goto(base+'/cert/');if((await page.locator('header').innerText()).includes('PERSONAL STUDY ASSISTANT · '+EXPECTED_HEADER)){upgraded=true;break}await page.close()}assert.ok(upgraded,'new release activates after old client closes');
  }
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.36/);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.ok((await page.locator('header').innerText()).includes('PERSONAL STUDY ASSISTANT · '+EXPECTED_HEADER),'expected current release header');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v537-20261207');assert.equal(res.headers.get('x-study-release'),'v537-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release='+EXPECTED_RELEASE);assert.equal(res.headers.get('x-study-release'),EXPECTED_RELEASE);assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v537-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async cache=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open(cache)).match(new URL('/cert/',location.origin).href)}),EXPECTED_CACHE);console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -198,12 +199,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v537-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async cache=>{const c=await caches.open(cache);return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}},EXPECTED_CACHE);console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
   page.on('pageerror',e=>console.log(name+' restart pageerror',e.message));page.on('requestfailed',r=>console.log(name+' restart requestfailed',r.url(),r.failure()?.errorText));
-  await page.goto(base+'/cert/');assert.match(await page.locator('header').innerText(),/v5\.36/);
+  await page.goto(base+'/cert/');assert.ok((await page.locator('header').innerText()).includes('PERSONAL STUDY ASSISTANT · '+EXPECTED_HEADER),'expected current release header');
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const restored=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));assert.equal(restored.cert,baseline.cert);assert.equal(restored.electric,baseline.electric);
   await page.evaluate(()=>openView('lesson'));assert.equal(await page.locator('#wf-current').inputValue(),'10 A');
