@@ -425,6 +425,11 @@ function fields(list, wide = false) {
     const control = field(key, label, draft().fields[key], value => {
       draft().fields[key] = value;
       if (key === 'todaySales') delete draft().fields.net;
+      if (key === 'yesterdaySales') {
+        // An explicit correction must take precedence over an old carried/entered total.
+        delete draft().fields.accumulated;
+        if (draft().carry?.accumulated !== value) delete draft().carry;
+      }
       save();
       updateClosing();
     }, type, hint);
@@ -433,6 +438,33 @@ function fields(list, wide = false) {
       helper.id = key + '-help';
       control.querySelector('input').setAttribute('aria-describedby', helper.id);
       control.append(helper);
+    }
+    if (key === 'yesterdaySales') {
+      const input = control.querySelector('input');
+      const edit = element('button', 'quiet', '이전 누적매출 수정');
+      edit.type = 'button';
+      edit.addEventListener('click', () => {
+        // Materialize the suggested amount only for an explicit edit; keep it selectable.
+        const current = reportDraft().fields.yesterdaySales;
+        if (!input.value && amount(current) !== null) {
+          input.value = String(current);
+          input.dispatchEvent(new Event('input'));
+        }
+        input.focus();
+        input.select();
+      });
+      const reset = element('button', 'quiet', '자동값으로 되돌리기');
+      reset.type = 'button';
+      reset.id = 'previous-sales-auto';
+      reset.addEventListener('click', () => {
+        if (!date.endsWith('-01') && !salesByDate.get(date)?.previousClose) return;
+        delete draft().fields.yesterdaySales;
+        delete draft().fields.accumulated;
+        delete draft().carry;
+        save();
+        renderClosing();
+      });
+      control.append(edit, reset);
     }
     grid.append(control);
   });
@@ -720,8 +752,11 @@ function updateClosing() {
   const prior = imported && entered === imported.accumulated ? imported :
     !entered && !draft().fields.accumulated ? salesByDate.get(date)?.previousClose : null;
   showCalculatedAmount(byId('yesterdaySales'), entered, current.fields.yesterdaySales);
-  byId('yesterdaySales-help').textContent = prior ? prior.date + ' 마감 기준' :
-    date.endsWith('-01') && !entered && !draft().fields.accumulated ? '이번 달 첫날 · 0원부터 시작' : '오늘 영업 전 누적액';
+  byId('yesterdaySales-help').textContent = (prior ? prior.date + ' 마감 기준' :
+    date.endsWith('-01') && !entered && !draft().fields.accumulated ? '이번 달 첫날 · 0원부터 시작' : '오늘 영업 전 누적액') +
+    ' · 금액을 직접 입력하거나 수정 버튼을 누르세요.';
+  byId('previous-sales-auto').hidden = !(amount(entered) !== null || amount(draft().fields.accumulated) !== null) ||
+    (!date.endsWith('-01') && !salesByDate.get(date)?.previousClose);
   const accumulatedInput = byId('accumulated');
   const accumulatedValue = accumulated === null ? String(current.fields.accumulated ?? '') : numberFormat.format(accumulated);
   accumulatedInput.readOnly = accumulated !== null;
