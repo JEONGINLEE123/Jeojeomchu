@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {createRouter}=require('../.cert-sync');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const code='a'.repeat(64),other='b'.repeat(64);
-function cryptoAPI(){const src=read('cert/app.js'),start=src.indexOf('const csHex='),end=src.indexOf('function scheduleCertSync()',start);assert.ok(start>0&&end>start);return new Function('crypto','CERT_SYNC_LIMIT',src.slice(start,end)+'\nreturn {csAuth,csSeal,csOpen};')(webcrypto,1400000)}
+function cryptoAPI(){const src=read('cert/app.js'),start=src.indexOf('const CERT_SYNC_EXPANDED_LIMIT='),end=src.indexOf('function scheduleCertSync()',start);assert.ok(start>0&&end>start);return new Function('crypto','CERT_SYNC_LIMIT',src.slice(start,end)+'\nreturn {csAuth,csSeal,csOpen};')(webcrypto,1400000)}
 test('X01 application crypto: round trip, wrong key and tamper rejection',async()=>{
  const a=cryptoAPI(),payload={format:'cert-studio-backup-v2',cert:{session:{uid:'ep01',draft:'진도 보존'}},elec:{done:[1,2]}};
  const box=await a.csSeal(code,payload),box2=await a.csSeal(code,payload);assert.notEqual(box.iv,box2.iv);assert.notEqual(box.body,box2.body);
