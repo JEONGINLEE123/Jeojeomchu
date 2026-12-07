@@ -1,9 +1,9 @@
 /* v5.9 supplementary practice v1: pure model. No network, storage or mutation of old courses. */
 window.CERT_PRACTICE_V59=(()=>{
 'use strict';
-const V=1,MAX=80,BUDGET=180000,REVIEW_LIMIT=200000,WR=window.CERT_WRITTEN,CALC=window.CERT_CALC_V59,CS=window.CERT_COURSES||[],BANK=window.CERT_PRACTICE_BANK_V1||[];
+const V=1,MAX=80,BUDGET=180000,REVIEW_LIMIT=200000,WR=window.CERT_WRITTEN,CALC=window.CERT_CALC_V59,CS=window.CERT_COURSES||[],BANK=window.CERT_PRACTICE_BANK_V1||[],TEXT_BANK=window.CERT_PRACTICE_TEXT_V1||[];
 const units=new Map(CS.flatMap(c=>c.units.map(u=>[u.id,{id:u.id,title:u.title,stage:u.stage,course:c.id}])));
-const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),counts=Object.create(null);
+const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),written=new Map(),counts=Object.create(null),textCounts=Object.create(null);
 // Local study-area classification, not a claim of comprehensive official-subject coverage.
 const areaSets=[
  ['전력·부하·역률','ep01 ep03 ep11 ep16'],
@@ -32,22 +32,25 @@ const areaMap=new Map(areaSets.flatMap(([name,ids])=>ids.split(' ').map(id=>[id,
 const area=uid=>areaMap.get(uid)||'기타 학습 영역';
 function coverage(course,stage){
  let result=new Map();
- for(const u of units.values())if(u.course===course&&u.stage===stage){let name=area(u.id);if(!result.has(name))result.set(name,{name,units:0,fixed:0,templates:0});let x=result.get(name);x.units++;x.fixed+=counts[u.id]||0;x.templates+=(CALC?.ids||[]).filter(id=>CALC.uid(id)===u.id).length}
+ for(const u of units.values())if(u.course===course&&u.stage===stage){let name=area(u.id);if(!result.has(name))result.set(name,{name,units:0,fixed:0,templates:0,written:0});let x=result.get(name);x.units++;x.fixed+=counts[u.id]||0;x.written+=textCounts[u.id]||0;x.templates+=(CALC?.ids||[]).filter(id=>CALC.uid(id)===u.id).length}
  return [...result.values()]
 }
 const reasons=['개념','공식','계산','단위','독해','찍음','기타'],modes=['drill','calc','repair','mock'],kinds=['choice','calc','text'];
 const obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x),int=(x,a,b)=>Number.isSafeInteger(x)&&x>=a&&x<=b,seedOK=s=>int(s,0,1000000000);
 for(const row of BANK){const [uid,prompt,answer,b,c,d,explain,focus]=row;if(row.length!==8||!units.has(uid)||row.some(x=>typeof x!=='string'||!x.trim())||new Set([answer,b,c,d]).size!==4)throw Error('Invalid practice bank '+uid);counts[uid]=(counts[uid]||0)+1;fixed.set('q-'+uid+'-'+counts[uid],{uid,prompt,answer,choices:[answer,b,c,d],explain,focus})}
+// New native written IDs are separate; legacy q-* text sessions reconstruct unchanged.
+for(const row of TEXT_BANK){const [uid,prompt,answer,rubric,focus]=row;if(row.length!==5||units.get(uid)?.stage!=='실기'||row.some(x=>typeof x!=='string'||!x.trim()))throw Error('Invalid written practice bank '+uid);textCounts[uid]=(textCounts[uid]||0)+1;written.set('t-'+uid+'-'+textCounts[uid],{uid,prompt,answer,explain:rubric,rubric,focus})}
 function rng(seed){let x=(seed>>>0)||1;return max=>{x=(Math.imul(x,1664525)+1013904223)>>>0;return Math.floor(x/4294967296*max)}}
 function shuffle(items,r){let a=[...items];for(let i=a.length-1;i>0;i--){let j=r(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 const fresh=()=>({version:V,seq:0,active:null,history:[],archived:0});
 function task(t){
  if(!obj(t)||!kinds.includes(t.kind)||typeof t.id!=='string'||!seedOK(t.seed))return null;
  if(t.kind==='calc'){let q=CALC?.make(t.id,t.seed);return q?{...q,kind:t.kind}:null}
+ if(t.kind==='text'&&written.has(t.id))return {...written.get(t.id),id:t.id,kind:'text'};
  let b=fixed.get(t.id);if(!b)return null;if(t.kind==='text')return {...b,id:t.id,kind:'text'};
  let order=shuffle([0,1,2,3],rng(t.seed));return {...b,id:t.id,kind:'choice',options:order.map(i=>b.choices[i]),correct:order.indexOf(0)}
 }
-const aliases={A:{A:1,mA:.001,kA:1000},V:{V:1,mV:.001,kV:1000},W:{W:1,kW:1000,MW:1e6},kW:{W:.001,kW:1,MW:1000},VA:{VA:1,kVA:1000,MVA:1e6},kVA:{VA:.001,kVA:1,MVA:1000},MVA:{VA:1e-6,kVA:.001,MVA:1},kvar:{var:.001,kvar:1,kVAr:1,Mvar:1000,MVAr:1000},'%':{'%':1},'mm²':{mm2:1,cm2:100,m2:1e6},'개':{'개':1,'대':1,'등':1},lm:{lm:1,klm:1000},rpm:{rpm:1,'r/min':1,'회/분':1},Wh:{Wh:1,kWh:1000},kWh:{Wh:.001,kWh:1,MWh:1000},Ah:{Ah:1,mAh:.001,'A·h':1},h:{h:1,'시간':1,min:1/60,'분':1/60,s:1/3600,'초':1/3600},'Ω':{'Ω':1,'옴':1,'kΩ':1000,'MΩ':1e6,'mΩ':.001},ratio:{'%':.01},'':{}};
+const aliases={A:{A:1,mA:.001,kA:1000},V:{V:1,mV:.001,kV:1000},W:{W:1,kW:1000,MW:1e6},kW:{W:.001,kW:1,MW:1000},VA:{VA:1,kVA:1000,MVA:1e6},kVA:{VA:.001,kVA:1,MVA:1000},MVA:{VA:1e-6,kVA:.001,MVA:1},kvar:{var:.001,kvar:1,kVAr:1,Mvar:1000,MVAr:1000},'%':{'%':1},'mm²':{mm2:1,cm2:100,m2:1e6},'개':{'개':1,'대':1,'등':1},lm:{lm:1,klm:1000},rpm:{rpm:1,'r/min':1,'회/분':1},Wh:{Wh:1,kWh:1000},kWh:{Wh:.001,kWh:1,MWh:1000},Ah:{Ah:1,mAh:.001,'A·h':1},h:{h:1,'시간':1,min:1/60,'분':1/60,s:1/3600,'초':1/3600},'Ω':{'Ω':1,'옴':1,'kΩ':1000,'MΩ':1e6,'mΩ':.001},'N·m':{'N·m':1,'Nm':1,'N*m':1},lx:{lx:1,'럭스':1},dB:{dB:1,'데시벨':1},'일':{'일':1,'day':1,'days':1},u:{u:1},ratio:{'%':.01},'':{}};
 const norm=s=>s.normalize('NFKC').replace(/\s+/g,'');
 function gradeField(f,raw){
  if(typeof raw!=='string'||raw.length>180)return {status:'format'};let s=raw.trim();if(!s)return {status:'missing'};
@@ -95,14 +98,16 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
  let selected=[],seenFixed=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind!=='calc').map(t=>t.id))),seenCalc=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind==='calc').map(t=>t.id+':'+t.seed)));
  const rows=u=>shuffle([...fixed].filter(([,b])=>b.uid===u.id).map(([id])=>id),r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)));
  const variants=u=>shuffle(CALC.ids.filter(id=>CALC.uid(id)===u.id),r);
+ const textRows=u=>shuffle([...written].filter(([,b])=>b.uid===u.id).map(([id])=>id),r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)));
  const addFixed=(id,kind)=>{if(id&&!selected.some(t=>t.id===id))selected.push({id,kind,seed:r(1000000001)})};
  const addCalc=id=>{if(!id)return;let seed=r(1000000001);while(seenCalc.has(id+':'+seed)||selected.some(t=>t.id===id&&t.seed===seed))seed=(seed+1)%1000000001;selected.push({id,kind:'calc',seed})};
  let order=shuffle(allowed,r);
  if(mode==='calc'){let list=order.flatMap(variants);if(!list.length)return null;for(let i=0;i<5;i++)addCalc(list[i%list.length])}
  else if(mode==='mock'){
-  for(let u of order){let ns=variants(u),qs=rows(u);if(stage==='실기'&&ns.length)addCalc(ns[0]);else addFixed(qs[0],stage==='실기'?'text':'choice')}
-  let second=order.flatMap(u=>rows(u)).filter(id=>!selected.some(t=>t.id===id));for(let id of shuffle(second,r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)))){if(selected.length>=20)break;addFixed(id,stage==='실기'?'text':'choice')}
- }else if(uid!==null){let u=allowed[0],ns=variants(u),qs=rows(u);if(ns.length){addCalc(ns[0]);addFixed(qs[0],'choice');addCalc(ns[1]||ns[0])}else for(let id of qs)addFixed(id,'choice')}
+  for(let u of order){let ns=variants(u),qs=rows(u),ts=textRows(u);if(stage==='실기'&&ns.length)addCalc(ns[0]);else if(stage==='실기')addFixed(ts[0]||qs[0],'text');else addFixed(qs[0],'choice')}
+  // New practical mocks use authored open questions; old fixed-as-text IDs remain valid for saved sessions.
+  let second=order.flatMap(u=>stage==='실기'?textRows(u):rows(u)).filter(id=>!selected.some(t=>t.id===id));for(let id of shuffle(second,r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)))){if(selected.length>=20)break;addFixed(id,stage==='실기'?'text':'choice')}
+ }else if(uid!==null){let u=allowed[0],ns=variants(u),qs=rows(u);if(ns.length){addCalc(ns[0]);for(let id of qs.slice(0,3))addFixed(id,'choice');addCalc(ns[1]||ns[0])}else for(let id of qs.slice(0,5))addFixed(id,'choice')}
  else for(let u of order.slice(0,5)){let ns=variants(u);if(ns.length&&r(2)===0)addCalc(ns[0]);else addFixed(rows(u)[0],'choice')}
  if(!selected.length)return null;
  let tasks=shuffle(selected,r),minutes=stage==='필기'?Math.max(5,Math.ceil(tasks.length*1.5)):Math.max(10,tasks.length*3);
@@ -156,5 +161,5 @@ function recommend(v,course,stage,records,logs,now){
  if(list.length&&list.every(u=>records?.[u.id]?.mastered)&&!recent.some(s=>s.mode==='mock'&&now-s.completed<7*86400000))return {mode:'mock',uid:null,reason:'기초 단원을 마쳤으므로 시간제한 자체 종합시험으로 취약 영역을 확인합니다. 공식 합격판정과는 별개입니다.'};
  return null
 }
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
