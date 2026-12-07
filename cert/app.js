@@ -1793,7 +1793,7 @@ window.addEventListener('resize',fitElectric);
 let practiceCourse=null,practiceHubKind='all',practiceResultId=null,practiceRepairId=null;
 const practiceModes={drill:'적용 문제',calc:'수치 변형',repair:'개념 보완 확인',transfer:'지식 전이 훈련',explain:'스스로 설명하기',integrate:'개념 연결 · 통합 사고',hypothesis:'가설 수립 · 반례 검증',mock:'시간제한 자체 모의시험'};
 const practiceStatuses={correct:'정답',incorrect:'계산값 또는 선택 재확인',missing:'미응답',unit:'단위 누락','unit-or-format':'단위·입력 형식 확인',format:'입력 형식 확인',manual:'자기 확인 필요'};
-function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&typeof P59.retentionInfo==='function'&&!!WR}
+function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&P59.examCaseCount===10&&P59.examCalcCount===6&&typeof P59.examCaseOptions==='function'&&typeof P59.examCalcOptions==='function'&&typeof P59.examCaseStats==='function'&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&typeof P59.retentionInfo==='function'&&!!WR}
 function practiceData(){return state.practiceV59||P59?.fresh()}
 function practiceExcluded(){return [...new Set([state.session?.uid,...Object.keys(state.pausedSessions||{})].filter(Boolean))]}
 function practicePanel(c=null){
@@ -1888,6 +1888,20 @@ function metaPanel(course=null,includeElectric=false){
  if(rec){const u=unitById.get(rec.uid);out+='<div class="section coach-path"><h3>비서의 보완 제안 (선택)</h3><b>'+esc(rec.title)+'</b><p>'+esc(rec.reason)+'</p>'+(rec.kind==='drill'&&u?btn('관련 개념·다른 문제 확인',"openPracticeRepair('"+u.id+"')",'primary wide'):'')+btn('근거 답안 다시 보기','openPracticeResult('+rec.result+')','secondary wide')+'<p class="footnote">정규 수업, 복습 및 응시 일정의 우선순위는 바꾸지 않습니다.</p></div>'}
  return out+'<p class="footnote">보존 한도로 제외된 이전 연습 '+m.archived+'회 (기기 장기 보관소는 별도). 반복 풀이, 선택 편향, 도움 여부의 미기록 등으로 일반적인 사고 능력이나 장기 학습효과를 확정하지 않습니다.</p></section>';
 }
+function examPracticeCard(course,stage,avoid){
+ const cases=P59.examCaseOptions(course,stage,avoid),calcs=P59.examCalcOptions(course,stage,avoid),stats=P59.examCaseStats(practiceData(),course,stage,avoid);
+ if(!cases.length&&!calcs.length)return '';
+ const args=JSON.stringify(course)+','+JSON.stringify(stage);
+ return '<section class="exam-challenge section"><div class="section-head"><h3>실전 심화 · 복합 조건</h3>'+badge('자체 문제')+'</div><p class="footnote">공식 기출·채점표가 아닙니다. 도식과 관측 자료를 읽고 여러 원리를 결합하는 연습입니다. 산업안전 작업형은 실제 영상 시험을 대체하지 않습니다.</p>'+
+ (cases.length?'<p>도면·상황 판단 '+stats.observed+'/'+stats.total+'개 풀이 · 자기 확인 '+stats.checked+'개</p>'+btn('복합 상황 1문제', 'practiceExamStart('+args+',"case")','primary wide'):'')+
+ (calcs.length?'<p>복합 계산 유형 '+calcs.length+'종 · 숫자는 새로 변형됩니다.</p>'+btn('복합 계산 5문제','practiceExamStart('+args+',"calc")','wide'):'')+'</section>'
+}
+function practiceExamStart(course,stage,kind){
+ if(!practiceReady()||!['case','calc'].includes(kind))return;
+ const avoid=practiceExcluded(),ids=kind==='case'?P59.examCaseOptions(course,stage,avoid):P59.examCalcOptions(course,stage,avoid);
+ if(!ids.length){notice='현재 조건에서 시작할 심화 문제가 없습니다.';render();return}
+ practiceStart(course,stage,kind==='case'?'integrate':'calc',null,false,ids)
+}
 function practiceHubPage(){
  if(blocked)return '<section class="panel"><h1>기록 확인 필요</h1><p>현재 기록을 보호하고 있습니다. 새 연습 전에 복구 상태를 확인하세요.</p>'+btn('기록 및 백업',"openView('records')",'primary wide')+'</section>';
  if(!practiceReady())return '<section class="panel"><p>연습 모듈이 아직 로드되지 않았습니다. 기존 기록은 유지됩니다.</p>'+btn('학습으로',"openView('study')",'wide')+'</section>';
@@ -1905,7 +1919,7 @@ function practiceHubPage(){
   let coverage=P59.coverage(c.id,stage),available=us.filter(u=>!avoid.includes(u.id)),calc=available.filter(u=>P59.numericUnits.includes(u.id)),call=mode=>"practiceStart('"+c.id+"','"+stage+"','"+mode+"',null)";
   out+='<section class="panel practice-category '+(practiceHubKind==='mock'?'practice-category-mock':'practice-category-drill')+'"><div class="eyebrow">자체 문제 · '+esc(stage)+'</div><h3>'+esc(c.title)+'</h3><p class="footnote">'+esc(scope[c.id]||'')+' <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">공식 종목 정보·출제기준</a></p><p>적용문항 '+coverage.reduce((n,z)=>n+z.fixed,0)+'개 · 계산 가능 단원 '+us.filter(u=>P59.numericUnits.includes(u.id)).length+'개'+(stage==='실기'?' · 전용 서술형 '+coverage.reduce((n,z)=>n+z.written,0)+'개':'')+'</p><details><summary>현재 학습 영역별 문제 구성</summary>'+coverage.map(z=>'<div class="list-row"><div class="grow">'+esc(z.name)+'</div><small>자체 '+z.fixed+'문항 · 변형 '+z.templates+'종'+(z.written?' · 서술 '+z.written+'개':'')+'</small></div>').join('')+'<p class="footnote">교재에 있는 영역의 구성입니다. 공식 출제기준 전수 대응표나 공식 과목별 배점이 아닙니다.</p></details>'+
    (available.length?(practiceHubKind!=='mock'?btn('혼합 적용 문제 5개 이내',call('drill'),'wide')+(calc.length?btn('새 수치 계산 5문제',call('calc'),'wide'):''):'')+(practiceHubKind!=='drill'?btn('시간제한 자체 소형 모의시험',call('mock'),'primary wide'):''):'<p class="muted">진행 중인 정규 수업을 먼저 마무리하세요.</p>')+
-   (practiceHubKind!=='mock'?'<details class="advanced-practice section"><summary>사고력 훈련 · 적용·설명·연결·가설</summary>'+transferCard(c.id,stage,avoid,active)+reasoningCard(c.id,stage,avoid,active)+integratedCard(c.id,stage,avoid,active)+hypothesisCard(c.id,stage,avoid,active)+'</details>':'')+
+   (practiceHubKind!=='mock'?examPracticeCard(c.id,stage,avoid)+'<details class="advanced-practice section"><summary>사고력 훈련 · 적용·설명·연결·가설</summary>'+transferCard(c.id,stage,avoid,active)+reasoningCard(c.id,stage,avoid,active)+integratedCard(c.id,stage,avoid,active)+hypothesisCard(c.id,stage,avoid,active)+'</details>':'')+
    '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 복합 계산과 전용 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(paths[u.id]?.track==='confirm'&&!active?btn('압축 확인 3문항',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"',true)",'mini secondary'):'')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
  }
  if(v.history.length)out+='<section class="panel"><h3>최근 제출 기록</h3>'+v.history.slice(-10).reverse().map(s=>{let g=P59.summary(s);return '<div class="list-row"><div class="grow"><b>'+esc(courseById.get(s.course)?.title)+' '+esc(s.stage)+'</b><small class="source-sub">'+esc(fmt(new Date(s.completed)))+' · '+esc(practiceModes[s.mode])+' · '+(g.total?'자동 '+g.correct+'/'+g.total:'서술형 자체 시험')+(g.manualTotal?' · 자기 확인 '+g.manualChecked+'/'+g.manualTotal:'')+'</small></div>'+btn('결과','openPracticeResult('+s.id+')','mini')+'</div>'}).join('')+'<p class="footnote">최근 '+v.history.length+'회 답안 원문 보존'+(v.archived?' · 저장 한도로 이전 '+v.archived+'회는 최근 목록에서 제외':'')+'. 최근 기록과 장기 원문은 통합 이전 파일 및 새 암호화 백업에 포함됩니다.</p></section>';
@@ -1916,11 +1930,11 @@ function openPracticeActive(){
  if(P59.expired(practiceData().active,Date.now())){practiceExpire(true);return}
  openView('practice')
 }
-function practiceStart(course,stage,mode,uid=null,adaptive=false){
+function practiceStart(course,stage,mode,uid=null,adaptive=false,onlyIds=null){
  if(!practiceReady()){notice='연습 모듈을 읽지 못했습니다.';render();return}
  let v=practiceData();if(v.active){openPracticeActive();return}
  if(blocked)return;
- let now=Date.now(),s=adaptive===true&&mode==='drill'&&uid&&P59.makePathSession?P59.makePathSession(v,course,stage,uid,now%1000000001,now,practiceExcluded(),state.learningLog||[],state.units):P59.makeSession(v,course,stage,mode,uid,now%1000000001,now,practiceExcluded());
+ let now=Date.now(),s=adaptive===true&&mode==='drill'&&uid&&P59.makePathSession?P59.makePathSession(v,course,stage,uid,now%1000000001,now,practiceExcluded(),state.learningLog||[],state.units):P59.makeSession(v,course,stage,mode,uid,now%1000000001,now,practiceExcluded(),onlyIds);
  if(!s){notice='현재 조건에 맞는 새 연습을 만들지 못했습니다. 진행 중인 정규 수업을 확인하세요.';render();return}
  state.practiceV59={...v,seq:s.id,active:s};view='practice';save();render();window.scrollTo(0,0)
 }
@@ -2007,8 +2021,10 @@ function practiceAnswerText(q,a){
  if(q.kind==='text')return a.value||'미응답';
  return q.fields.map(f=>f.label+': '+(a.value[f.key]||'미응답')).join(' · ')
 }
+function practiceCaseDiagram(q){return q.examCase&&q.diagram?'<div class="exam-case"><h3>'+esc(q.title)+'</h3><pre class="exam-diagram" aria-label="가상 조건 도식">'+esc(q.diagram)+'</pre></div>':''}
 function practiceFeedback(q,a,i,s,done=false){
  let g=P59.grade(q,a),out='<div class="explain"><b>'+esc(g.kind==='text'?'서술형 자체 모형 답안':practiceStatuses[g.status]||g.status)+'</b><p class="muted">내 답안: '+mathText(practiceAnswerText(q,a))+'</p>';
+ if(done)out+=practiceCaseDiagram(q);
  if(q.kind==='calc')out+=g.rows.map(r=>'<div class="written-criterion"><b>'+esc(r.label+' · '+(practiceStatuses[r.status]||r.status))+'</b><p>'+mathText(r.explain)+'</p></div>').join('');
  else out+='<p><b>모형 답안:</b> '+mathText(q.kind==='choice'?q.options[q.correct]:q.answer)+'</p><p>'+(q.rubric?'<b>자기 점검 기준:</b> ':'')+mathText(q.explain)+'</p>';
  if(q.hypothesis&&done)out+='<div class="written-criterion"><b>초기 가설 (제출 당시)</b><p>'+mathText(a.initial||'미응답')+'</p><b>추가 관측</b><p>'+mathText(q.evidence)+'</p></div>';
@@ -2034,7 +2050,7 @@ function practicePage(){
  if(archiveError)out+='<div class="notice warn">'+esc(archiveError)+' '+btn('전체 JSON 백업','exportBackup()','mini')+'</div>';
  if(mock)out+='<section class="panel"><div class="row spread"><b>남은 시간</b><b id="practiceClock">'+practiceTime(s)+'</b></div><p class="footnote">기기 시간 기준. 앱을 닫아도 제한 시간은 계속 흐릅니다. 외부 참고를 기술적으로 차단하지 못하므로 독립 외부 실전점수로 산입하지 않습니다.</p><p>작성 '+s.tasks.filter((t,i)=>P59.answered(P59.task(t),s.answers[i])).length+'/'+s.tasks.length+'</p></section>';
  if(end)return out+'<section class="panel"><p>시간이 종료되었습니다. 마지막 저장 답안으로 제출합니다.</p>'+btn('결과 보기','practiceSubmitMock()','primary wide')+'</section>';
- out+='<section class="panel"><div class="question">'+mathText(q.prompt)+'</div>';
+ out+='<section class="panel">'+practiceCaseDiagram(q)+'<div class="question">'+mathText(q.prompt)+'</div>';
  if(q.hypothesis){
   if(!a.initialSealed)return out+'<p class="muted">초기 가설과 이를 구별할 검증 방법을 적으세요. 추가 관측은 초기 제출 뒤 공개하며 초기 답안은 수정할 수 없습니다.</p><label class="label" for="hypothesisInitial">초기 가설 (자동 저장, 최대 500자)</label><textarea id="hypothesisInitial" maxlength="500" oninput="practiceInput(\'initial\',this.value)">'+esc(a.initial)+'</textarea>'+btn('초기 가설 제출 · 추가 관측 보기','practiceHypothesisCommit()','primary wide')+btn('모름 · 추가 관측 보기','practiceHypothesisCommit(true)','secondary wide')+'</section>'+btn('학습 메뉴 · 나중에 이어서','openPracticeHub()','wide');
   out+='<div class="written-criterion"><b>초기 가설 (고정)</b><p>'+mathText(a.initial||'미응답')+'</p></div><div class="notice"><b>추가 관측</b><p>'+mathText(q.evidence)+'</p></div><p class="muted">새 관측으로 어느 가설이 강해지거나 약해지는지, 반례와 남은 불확실성을 설명하세요.</p>';
