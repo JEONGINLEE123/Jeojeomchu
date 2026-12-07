@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const ROOT=process.env.CERT_REPO||path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(ROOT,p),'utf8'),clone=x=>JSON.parse(JSON.stringify(x));
 const C='cert-studio-v1',E='electric30-v1',J=C+'-restore-journal',origin='https://jeojeomchu.xyz',day='2026-12-06',ts=new Date(day+'T12:00:00').getTime();
 class Clock extends Date{constructor(...a){super(...(a.length?a:[ts]))}static now(){return ts}}
-function store(seed={}){const map=new Map(Object.entries(seed));let failure=null;return {getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){if(k===failure)throw Error('Injected quota failure');map.set(k,String(v))},removeItem:k=>map.delete(k),fail:k=>failure=k}}
+function store(seed={}){const map=new Map(Object.entries(seed));let failure=null,limit=Infinity;return {getItem:k=>map.has(k)?map.get(k):null,setItem(k,v){v=String(v);const size=[...map].reduce((n,[key,value])=>n+(key===k?0:key.length+value.length),0)+k.length+v.length;if(k===failure||size>limit)throw Error('Injected quota failure');map.set(k,v)},removeItem:k=>map.delete(k),fail:k=>failure=k,limit:n=>limit=n}}
 function dom(data=''){const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:id==='data'?data:'',hidden:false,dataset:{},style:{},classList:{toggle(){}},addEventListener(){},removeEventListener(){},click(){}});return nodes.get(id)};return {nodes,doc:{getElementById:el,querySelector:el,documentElement:el('html'),body:{insertBefore(){}},addEventListener(){},createElement(){return {click(){}}}}}}
 const modules=['electric-catalog.js','roadmap.js','courses.js','knowledge-v54.js','adaptive-v55.js','teacher-v56-a.js','teacher-v56-b.js','teacher-v56-c.js','teacher-v56-d.js','teacher-deep-a-v512.js','teacher-deep-b-v512.js','teacher-deep-c-v512.js','teacher-inquiry-a-v513.js','teacher-inquiry-b-v513.js','teacher-inquiry-c-v514.js','teacher-inquiry-d-v514.js','teacher-inquiry-e-v515.js','teacher-inquiry-f-v515.js','teacher-inquiry-g-v516.js','teacher-inquiry-h-v516.js','teacher-inquiry-i-v517.js','teacher-inquiry-j-v517.js','teacher-extra-v518.js','written-v57.js'];
 function shell(ls=store(),{written=true,mutateGrader=null,practice=false}={}){
@@ -13,7 +13,7 @@ function shell(ls=store(),{written=true,mutateGrader=null,practice=false}={}){
  for(const p of modules)if(written||p!=='written-v57.js')new Function('window',read('cert/'+p))(win);
  if(mutateGrader)win.CERT_WRITTEN=mutateGrader(win.CERT_WRITTEN);
  if(practice)for(const p of ['practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js'])new Function('window',read('cert/'+p))(win);
- const api=new Function('window','localStorage','document','location','navigator','Date','URL','confirm','setTimeout',read('cert/math.js')+'\n'+read('cert/app.js')+'\nreturn {startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,saveDraft,submitWritten,revealWritten,setRubricCheck,finishUnit,writtenMode,exportBackup,stateValid,restoreBackup,rollbackJournal,blocked:()=>blocked,storageOK:()=>storageOK,getState:()=>state,lessonPage,practiceStart,practiceInput,practiceCurrent};')(win,ls,doc,{origin,hash:'',reload(){}},{onLine:false},Clock,{createObjectURL(b){blob=b;return 'blob:test'},revokeObjectURL(){}},()=>true,()=>0);
+ const api=new Function('window','localStorage','document','location','navigator','Date','URL','confirm','setTimeout',read('cert/math.js')+'\n'+read('cert/app.js')+'\nreturn {startUnit,beginQuiz,selectAnswer,submitAnswer,nextQuestion,setWrittenField,saveDraft,submitWritten,revealWritten,setRubricCheck,finishUnit,writtenMode,exportBackup,stateValid,restoreBackup,rollbackJournal,blocked:()=>blocked,storageOK:()=>storageOK,getState:()=>state,lessonPage,practiceStart,practiceInput,practiceCurrent,storageHealth,storagePanel,replaceElectricLoader:fn=>{ensureElectric=fn}};')(win,ls,doc,{origin,hash:'',reload(){}},{onLine:false},Clock,{createObjectURL(b){blob=b;return 'blob:test'},revokeObjectURL(){}},()=>true,()=>0);
  return {...api,ls,units:win.CERT_COURSES.flatMap(c=>c.units),nodes,fire:(t,e)=>listeners.get(t)?.(e),exported:async()=>{api.exportBackup();assert.ok(blob);return JSON.parse(await blob.text())}}
 }
 function toWrite(b,uid='ep01'){b.startUnit(uid);if(!b.getState().session)return false;if(b.getState().session.phase==='read')b.beginQuiz();for(const q of b.units.find(u=>u.id===uid).quiz){b.selectAnswer(q.a);b.submitAnswer();b.nextQuestion()}assert.equal(b.getState().session.phase,'write');return true}
@@ -47,7 +47,7 @@ function day2(completed=true){let b=electric(),z=b.api.state();z.day=2;z.done=co
 test('E01 completed days 1 and 2 survive restart',()=>{let b=day2(),a=electric(b.ls);assert.deepEqual(a.api.state().done,[1,2]);assert.equal(a.api.status().blocked,false)});
 test('E02 failed day 2 completion',()=>{let b=day2(false),before=b.api.state(),raw=b.ls.getItem(E);b.ls.fail(E);b.markGuide(b.getGuide());let after=b.api.state();assert.deepEqual(after.done,before.done);assert.equal(after.guides[2].index,before.guides[2].index);assert.equal(b.ls.getItem(E),raw)});
 test('E03 failed mock finalization retains session, no phantom score',()=>{let b=stage('external');b.api.open('start');b.startOfflineGuide();let s=b.api.state().session;assert.ok(s);b.choose(b.bank.find(q=>q.id===s.ids[0]).a);b.submit();let before=b.api.state(),raw=b.ls.getItem(E);b.ls.fail(E);b.finish();let after=b.api.state();assert.deepEqual(after.session,before.session);assert.deepEqual(after.internal,before.internal);assert.equal(b.ls.getItem(E),raw)});
-const RELEASE='v532-20261207',CSW='cert/service-worker.js',ESW='elec/service-worker.js';
+const RELEASE='v533-20261207',CSW='cert/service-worker.js',ESW='elec/service-worker.js';
 function worker(file,{offline=false,htmlAt=null,badRelease=null}={}){
  const handlers=new Map(),maps=new Map();let skipped=0,claimed=0;const key=x=>new URL(typeof x==='string'?x:x.url,origin).pathname;
  const response=(body,type='text/plain',release=RELEASE)=>new Response(body,{headers:{'Content-Type':type,'X-Study-Release':release}});
@@ -87,4 +87,24 @@ test('v5.32: cross-tab practice conflict preserves both initial drafts and block
 });
 test('v5.32: delayed storage event is ignored; idle tab accepts latest valid commit',()=>{
  const ls=store(),a=shell(ls),b=shell(ls);draft(b);const stale=ls.getItem(C);b.setWrittenField('current','12 A');const live=ls.getItem(C);a.fire('storage',{key:C,newValue:stale});assert.equal(a.getState().session,null);a.fire('storage',{key:C,newValue:live});assert.equal(a.getState().session.writtenFields.current,'12 A');assert.equal(a.blocked(),false);assert.equal(ls.getItem(C),live);
+});
+
+
+test('v5.33: long-term regular and electric snapshot, size warning, original export and quota-safe write/restore',async()=>{
+ const base=shell();draft(base);base.submitWritten();base.finishUnit();const state=clone(base.getState()),log=clone(state.learningLog[0]),start=Date.parse('2027-01-01T12:00:00Z');
+ state.learningLog=Array.from({length:1826},(_,i)=>({...clone(log),at:start+i*86400000,date:new Date(start+i*86400000).toISOString().slice(0,10),writtenDraft:log.writtenDraft,review:i>0,answers:Object.fromEntries(Object.entries(log.answers).map(([id,a])=>[id,{...a,at:start+i*86400000}]))}));
+ const elec=day2().api.state(),qid=Object.keys(elec.records)[0]||day2().bank[0].id;elec.records[qid]={first:true,attempts:18260,correct:14608,last:true,conf:1,streak:2,due:start+1826*86400000,error:''};elec.history=Array.from({length:18260},(_,i)=>({id:qid,ok:i%5!==0,conf:1,at:start+Math.floor(i/10)*86400000+i%10*1000,error:i%5===0?'계산':'',seconds:30}));
+ const raw=JSON.stringify(state),eraw=JSON.stringify(elec),ls=store({[C]:raw,[E]:eraw}),b=shell(ls,{practice:true});assert.equal(b.blocked(),false);assert.equal(b.getState().learningLog.length,1826);const r=b.storageHealth();assert.ok(r.snapshot>1400000);assert.ok(r.nearSync);assert.match(b.storagePanel(),/기존 1.4 MB/);
+ const exported=await b.exported();assert.equal(exported.cert.learningLog.length,1826);assert.equal(exported.elec.history.length,18260);assert.deepEqual(exported.cert.units,state.units);assert.deepEqual(exported.elec.done,[1,2]);
+ console.log('v5.33 five-year long-term fixture',JSON.stringify({regular:1826,electric:18260,certBytes:r.cert.bytes,electricBytes:r.elec.bytes,snapshotBytes:r.snapshot,chars:raw.length+eraw.length}));
+ ls.limit(raw.length+eraw.length+C.length+E.length+8);b.startUnit('ep02');assert.equal(ls.getItem(C),raw);assert.equal(ls.getItem(E),eraw);assert.equal(b.getState().session,null);
+ const restore=await b.restoreBackup({...exported,elec:null});assert.equal(restore,false);assert.equal(ls.getItem(C),raw);assert.equal(ls.getItem(E),eraw);assert.equal(ls.getItem(J),null);
+});
+test('v5.33: restoring during asynchronous validation cannot replace a newer tab commit',async()=>{
+ const ls=store(),b=shell(ls);draft(b);const old=ls.getItem(C),incoming=clone(b.getState()),electricState=day2().api.state();let changed;
+ b.replaceElectricLoader(async()=>{const other=shell(ls);other.setWrittenField('current','17 A');changed=ls.getItem(C);return {validate:()=>true,status:()=>({syncBusy:false})}});
+ assert.equal(await b.restoreBackup({format:'cert-studio-backup-v2',cert:incoming,elec:electricState}),false);assert.notEqual(changed,old);assert.equal(ls.getItem(C),changed);assert.equal(ls.getItem(J),null);
+});
+test('v5.33: electric-only restore does not unblock a corrupt certificate store',async()=>{
+ const damaged='{"v":1,"units":',ls=store({[C]:damaged}),b=shell(ls),e=day2().api.state();assert.ok(b.blocked());b.replaceElectricLoader(async()=>({validate:()=>true,status:()=>({syncBusy:false}),reloadCommitted:()=>true}));assert.equal(await b.restoreBackup(e),true);assert.equal(ls.getItem(C),damaged);assert.equal(b.blocked(),true);assert.equal(b.storageOK(),false);
 });

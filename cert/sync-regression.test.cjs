@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {createRouter}=require('../.cert-sync');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const code='a'.repeat(64),other='b'.repeat(64);
-function cryptoAPI(){const src=read('cert/app.js'),start=src.indexOf('const csHex='),end=src.indexOf('function scheduleCertSync()',start);assert.ok(start>0&&end>start);return new Function('crypto','CERT_SYNC_LIMIT',src.slice(start,end)+'\nreturn {csAuth,csSeal,csOpen};')(webcrypto,1400000)}
+function cryptoAPI(){const src=read('cert/app.js'),start=src.indexOf('const CERT_SYNC_EXPANDED_LIMIT='),end=src.indexOf('function scheduleCertSync()',start);assert.ok(start>0&&end>start);return new Function('crypto','CERT_SYNC_LIMIT',src.slice(start,end)+'\nreturn {csAuth,csSeal,csOpen};')(webcrypto,1400000)}
 test('X01 application crypto: round trip, wrong key and tamper rejection',async()=>{
  const a=cryptoAPI(),payload={format:'cert-studio-backup-v2',cert:{session:{uid:'ep01',draft:'진도 보존'}},elec:{done:[1,2]}};
  const box=await a.csSeal(code,payload),box2=await a.csSeal(code,payload);assert.notEqual(box.iv,box2.iv);assert.notEqual(box.body,box2.body);
@@ -28,3 +28,11 @@ test('X02 actual encrypted router: authentication, CAS conflict, isolation, no p
  }finally{await new Promise(r=>server.close(r));fs.rmSync(mount,{recursive:true,force:true})}
 });
 test('X03 absent volume fails closed',async()=>{const mount=path.join(os.tmpdir(),'nonexistent-cert-volume-'+process.pid),app=express();app.use(createRouter(mount));const server=app.listen(0,'127.0.0.1');try{await new Promise(r=>server.once('listening',r));let r=await fetch('http://127.0.0.1:'+server.address().port,{headers:{Authorization:'Bearer '+await cryptoAPI().csAuth(code)}});assert.equal(r.status,503)}finally{await new Promise(r=>server.close(r))}});
+
+
+test('v5.33: compressed encrypted five-year-scale snapshot roundtrip, legacy reader compatibility and expanded-size cap',async()=>{
+ const a=cryptoAPI(),payload={format:'cert-studio-backup-v2',cert:{learningLog:Array.from({length:1826},(_,i)=>({id:i,draft:'장기 학습 기록 '.repeat(80),pass:true}))},elec:{history:Array.from({length:18260},(_,i)=>({id:i%51,ok:i%5!==0,at:Date.UTC(2027,0,1)+i*1000}))}};
+ const bytes=Buffer.byteLength(JSON.stringify(payload));assert.ok(bytes>1400000&&bytes<8000000);const box=await a.csSeal(code,payload);assert.ok(box.body.length<2000000);assert.deepEqual(await a.csOpen(code,{revision:3,...box}),payload);await assert.rejects(a.csOpen(other,{revision:3,...box}));
+ const bad=Buffer.from(box.body,'base64');bad[bad.length-1]^=1;await assert.rejects(a.csOpen(code,{revision:3,iv:box.iv,body:bad.toString('base64')}));await assert.rejects(a.csSeal(code,{text:'x'.repeat(8000001)}),/원문 용량 한도/);
+ console.log('v5.33 compressed encrypted fixture',JSON.stringify({originalBytes:bytes,ciphertextBase64Chars:box.body.length}));
+});

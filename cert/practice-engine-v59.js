@@ -183,6 +183,11 @@ function finish(v,now){
  if(!validSession(s,true))throw Error('Invalid completed practice session');v.history.push(s);v.active=null;
  while(v.history.length>MAX||JSON.stringify(v.history).length>BUDGET){v.history.shift();v.archived++}return true
 }
+/* v5.33: expose actual retention policy without changing the saved schema. */
+function retentionInfo(v){
+ const history=Array.isArray(v?.history)?v.history:[],chars=JSON.stringify(history).length;
+ return {retained:history.length,archived:Number.isSafeInteger(v?.archived)?v.archived:0,chars,maxSessions:MAX,targetChars:BUDGET,nearLimit:history.length>=MAX-1||chars>=BUDGET*0.8};
+}
 function summary(s){let rows=s.tasks.map((t,i)=>{let q=task(t),a=s.answers[i];return {q,a,g:grade(q,a)}}),auto=rows.filter(r=>r.q.kind!=='text'),manual=rows.filter(r=>r.q.kind==='text');
  let groups=new Map();for(const r of rows){let name=area(r.q.uid);if(!groups.has(name))groups.set(name,{name,total:0,correct:0,manual:0,checked:0,manualPass:0});let z=groups.get(name);if(r.q.kind==='text'){z.manual++;if(r.a.self!==null)z.checked++;if(r.a.self===true)z.manualPass++}else{z.total++;if(r.g.correct)z.correct++}}
  return {areas:[...groups.values()],rows,correct:auto.filter(r=>r.g.correct).length,total:auto.length,checkCorrect:auto.flatMap(r=>r.g.rows).filter(f=>f.status==='correct').length,checkTotal:auto.flatMap(r=>r.g.rows).length,manualTotal:manual.length,manualAnswered:manual.filter(r=>answered(r.q,r.a)).length,manualChecked:manual.filter(r=>r.a.self!==null).length,manualPass:manual.filter(r=>r.a.self===true).length}}
@@ -879,5 +884,5 @@ function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}
  return validSession(s,false)?s:null
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,retentionInfo,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();

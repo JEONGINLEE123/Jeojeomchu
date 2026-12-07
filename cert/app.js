@@ -1227,13 +1227,40 @@ function addMock(e){e.preventDefault();if(blocked)return;let f=new FormData(e.ta
 }
 function mockPanel(){return '<section class="panel"><h3>실전 준비도 · 외부 모의시험</h3><p class="footnote">미풀이·시간제한 모의시험 목표: 필기 평균 75 이상 및 최저 과목 55 이상, 실기 75 이상. 실제 합격을 보장하지 않습니다.</p><form onsubmit="addMock(event)"><label class="label">종목</label><select name="goal">'+goals().map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('')+'</select><div class="form-grid"><div><label class="label">구분</label><select name="stage"><option>필기</option><option>실기</option></select></div><div><label class="label">시험일</label><input type="date" name="date" value="'+nowDay()+'" required></div><div><label class="label">총점/평균</label><input type="number" name="score" min="0" max="100" step=".1" required></div><div><label class="label">필기 최저 과목</label><input type="number" name="min" min="0" max="100" step=".1" placeholder="실기 미입력"></div></div><label class="check-row"><input type="checkbox" name="unseen"> 미풀이 문제</label><label class="check-row"><input type="checkbox" name="timed"> 실제 시험 시간 제한</label><button class="btn primary wide">점수 기록</button></form><div class="line"></div>'+state.examScores.slice().reverse().slice(0,12).map(x=>'<div class="list-row"><div class="grow"><b>'+esc(goal(x.goal)?.name||'')+' '+esc(x.stage)+'</b><small>'+esc(x.date)+' · '+(x.unseen&&x.timed?'독립 실전':'일반 연습')+'</small></div><b>'+esc(x.score)+'점</b></div>').join('')+'</section>'}
 function setPrefs(e){e.preventDefault();if(blocked)return;let f=new FormData(e.target),w=+f.get('work'),r=+f.get('rest');if([w,r].every(n=>Number.isInteger(n)&&n>=15&&n<=480)){state.prefs.work=w;state.prefs.rest=r;save();notice='학습시간 목표를 저장했습니다.';render()}}
+/* Read-only size estimates; localStorage quota and encoding are browser-specific. */
+function storageHealth(){
+ const enc=new TextEncoder(),measure=raw=>typeof raw==='string'?{chars:raw.length,bytes:enc.encode(raw).length}: {chars:0,bytes:0};
+ try{
+  const certRaw=localStorage.getItem(CERT_KEY),elecRaw=localStorage.getItem(ELEC_KEY),cert=measure(certRaw),elec=measure(elecRaw);
+  const recoveryKeys=[CERT_KEY+'-conflict',CERT_KEY+'-before-restore',CERT_KEY+'-unsaved',RESTORE_KEY,...['upgrade','daily','manual','before','conflict','unsaved'].map(k=>'electric30-recovery-'+k)];
+  const recovery=recoveryKeys.reduce((n,k)=>n+measure(localStorage.getItem(k)).bytes,0);
+  const validPair=(!certRaw||!blocked)&&(!elecRaw||!!readElec());
+  const snapshot=validPair?measure(JSON.stringify({format:'cert-studio-backup-v2',savedAt:new Date().toISOString(),cert:certRaw?JSON.parse(certRaw):state,elec:elecRaw?JSON.parse(elecRaw):null})).bytes:null;
+  const retention=practiceReady()?P59.retentionInfo(practiceData()):null;
+  return {cert,elec,recovery,snapshot,retention,nearSync:snapshot!==null&&snapshot>=CERT_SYNC_LIMIT*0.8,large:cert.bytes+elec.bytes+recovery>=3500000,compression:typeof CompressionStream==='function'&&typeof DecompressionStream==='function'};
+ }catch{return null}
+}
+function storagePanel(){
+ const r=storageHealth();if(!r)return '<section class="panel"><h3>저장 공간 확인</h3><p>현재 기록 크기를 읽지 못했습니다. 기기 원본을 보호하고 백업을 확인하세요.</p></section>';
+ const mb=n=>(n/1000000).toFixed(2)+' MB',x=r.retention;
+ return '<section class="panel"><h3>장기 기록 · 저장 공간</h3><div class="grid2 section">'+metric('통합 학습 기록',mb(r.cert.bytes))+metric('전기 필기 기록',mb(r.elec.bytes))+metric('복구용 기록',mb(r.recovery))+metric('암호화 전 원문',r.snapshot===null?'확인 필요':mb(r.snapshot))+'</div>'+
+ (r.nearSync?'<div class="notice warn">기존 1.4 MB 암호화 원문 기준에 가까웠거나 초과했습니다. '+(r.compression?'큰 백업은 기기에서 압축한 후 암호화합니다. 압축 후에도 한도를 초과하면 업로드하지 않습니다.':'이 브라우저에서 압축 복원이 지원되지 않으면 JSON 파일을 사용하세요.')+'</div>':'')+
+ (r.large?'<div class="notice warn">학습·복구 기록의 크기가 커졌습니다. 브라우저의 실제 저장 한도는 기기마다 다릅니다. 복원 전에 여유 공간과 전체 JSON 백업을 확인하세요.</div>':'')+
+ (x?'<p>보충 연습 원문 '+x.retained+'/'+x.maxSessions+'회 · 이전 '+x.archived+'회는 건수만 보존</p><p class="footnote">원문은 최대 '+x.maxSessions+'회 또는 '+x.targetChars.toLocaleString()+'문자 목표 한도로 유지됩니다. 이미 제외된 원문은 과거에 저장한 JSON 파일이 있어야 확인할 수 있습니다.</p>':'')+
+ '<p class="footnote">표시는 학습 관련 저장값의 UTF-8 크기입니다. 실제 localStorage 사용량이나 남은 할당량을 뜻하지 않습니다. 자동 백업은 최신 스냅샷이며 여러 시점의 원문 보관소가 아닙니다. 데이터는 임의로 축소하지 않습니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+'</section>'
+}
+function retentionWarning(v=practiceData()){
+ if(!practiceReady())return '';
+ const r=P59.retentionInfo(v);if(!r.nearLimit)return '';
+ return '<div class="notice warn">보충 연습 원문 보존 한도에 가까워졌습니다. 새 연습 완료 시 이전 답안이 건수만 남을 수 있습니다. 필요한 원문을 먼저 전체 JSON으로 보관하세요. '+btn('백업 저장','exportBackup()','mini')+'</div>'
+}
 function recordsPage(){
  let r=unifiedReviews(),all=Object.values(state.units),minutes=Object.values(state.study).reduce((a,b)=>a+b,0),e=elecSummary(),electricTime=Object.values(e?.daily||{}).reduce((n,d)=>n+(Number(d.seconds)||0),0),ev=assistantEvidence();
  let summaries=qualificationOverview(e);
  return '<div class="eyebrow">MEMORY & PROGRESS</div><h1>통합 학습 기록</h1><section class="panel"><div class="grid3">'+metric('최근 7일 학습',ev.days+'일')+metric('전체 숙달',all.filter(x=>x.mastered).length+(e?.mastered||0)) +metric('오늘 복습',r.length)+'</div><p class="footnote">전기 문제 풀이 누적 추정 '+Math.round(electricTime/60)+'분 (전체 학습시간 아님). 이전 수동 기록 '+(minutes/60).toFixed(1)+'시간은 별도로 보존됩니다.</p><div class="grid3">'+metric('전기 완료',(e?.done||0)+'/30일')+metric('전기 풀이',e?.answers||0)+metric('기출 채점',e?.past||0)+'</div>'+btn('전기 상세 기록',"openElectric('stats')",'secondary wide')+'<p class="footnote">신규 과정의 객관식·필답형 완료 이력 '+(state.learningLog?.length||0)+'회 · 중단된 수업 '+Object.keys(state.pausedSessions||{}).length+'개</p></section>'+summaries+
  '<section class="panel"><h3>모든 자격증의 복습 일정</h3><p class="footnote">전기 필기의 기존 7단계와 개인별 중간 확인, 장기 유지 복습 및 새 과정의 간격 복습을 함께 보여줍니다. 실제 답안 근거로 복습 순서와 간격을 조정합니다.</p>'+
  (r.length?unifiedReviewRows(r):'<p class="muted">오늘 예정된 복습이 없습니다.</p>')+
- '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+metaPanel(null,true)+writtenRecordPanel()+practicePanel()+weaknessPanel()+knowledgeSummary()+adaptiveLearningPanel()+internalEvidencePanel()+transferPanel()+mockPanel()+
+ '<details><summary>전체 단원 기억 일정 · '+unifiedReviews(nowDay(),true).length+'개</summary>'+unifiedReviewRows(unifiedReviews(nowDay(),true))+'</details></section>'+storagePanel()+metaPanel(null,true)+writtenRecordPanel()+practicePanel()+weaknessPanel()+knowledgeSummary()+adaptiveLearningPanel()+internalEvidencePanel()+transferPanel()+mockPanel()+
  '<section class="panel"><h3>계획용 학습 가능 시간 (선택)</h3><form onsubmit="setPrefs(event)"><div class="form-grid"><div><label class="label">근무일 (분)</label><input type="number" min="15" max="480" name="work" value="'+state.prefs.work+'"></div><div><label class="label">휴무일 (분)</label><input type="number" min="15" max="480" name="rest" value="'+state.prefs.rest+'"></div></div><button class="btn primary wide">저장</button></form><p class="muted">주5일·휴무2일 가정: '+((state.prefs.work*5+state.prefs.rest*2)/60).toFixed(1)+'시간/주. 시간은 달력 배치의 참고값일 뿐입니다. '+btn('오늘 '+(state.off[nowDay()]?'근무일로 변경':'휴무일로 변경'),'toggleOff()','mini')+'</p></section>'+
  '<section class="panel"><h3>모든 과정 저장 및 복원</h3><p class="footnote">전기 필기, 신규 과정, 학습 목표·달력·기억 복습·진행 중 답안까지 하나의 JSON 파일로 백업하고 복원합니다. 기존 전기 전용 JSON도 가져올 수 있습니다. 기기 내 자동 저장과 파일 백업은 별개입니다.</p>'+btn('전체 JSON 백업 저장','exportBackup()','primary wide')+(blocked?btn('중단된 복원 취소·원본 복구','recoverInterruptedRestore()','wide'):'')+btn('전체 또는 기존 백업 복원',"$('importFile').click()", 'wide')+btn('2027 시험일정 .ics 저장','exportCalendar()','wide')+btn('전기 기존 복구본·암호화 동기화',"openElectric('backup')",'wide')+'<p class="footnote">기존 전기 암호화 동기화는 전기 기록에만 적용됩니다. 아래 통합 암호화 백업과는 별도입니다.</p></section>'+certSyncPanel()
 }
@@ -1253,11 +1280,12 @@ const CERT_SYNC_KEY='cert-studio-v1-sync',CERT_SYNC_LIMIT=1400000;
 let certSyncMeta=null,certSyncRaw=null,certSyncBusy=false,certSyncConflict=false,certSyncTimer=null,certSyncSerial=0,certSyncNotice='';
 try{certSyncRaw=localStorage.getItem(CERT_SYNC_KEY);const x=JSON.parse(certSyncRaw||'null');if(x&&/^[a-f0-9]{64}$/.test(x.code)&&Number.isSafeInteger(x.rev)&&x.rev>0)certSyncMeta=x}catch{}
 function certSyncPanel(){
- const m=certSyncMeta;return '<section class="panel"><h3>통합 암호화 백업 · 선택</h3><p class="footnote">전기 필기·실기·산업안전·소방 등 전체 기록을 암호화하여 별도 서버에 저장합니다. 새 기기에서 연결 코드로 명시적으로 복원합니다. 서버 기록을 자동으로 덮어쓰거나 가져오지 않습니다. JSON 파일도 별도로 보관하세요.</p><p class="muted">'+esc(certSyncNotice||(m?'연결됨 · 서버 버전 '+m.rev:'미연결'))+'</p>'+(m?btn('지금 암호화 백업','pushCertSync()','primary wide')+btn('서버 백업 확인·복원','pullCertSync()','wide')+btn('연결 코드 확인','showCertSyncCode()','wide')+btn(m.auto?'자동 백업 끄기':'자동 백업 켜기','toggleCertAuto()','wide')+btn('이 기기 연결 해제','disconnectCertSync()','wide'):btn('새 암호화 백업 만들기','createCertSync()','primary wide')+btn('기존 연결 코드로 복원','connectCertSync()','wide'))+'</section>'
+ const m=certSyncMeta;return '<section class="panel"><h3>통합 암호화 백업 · 선택</h3><p class="footnote">전기 필기·실기·산업안전·소방 등 전체 기록을 암호화하여 별도 서버에 저장합니다. 새 기기에서 연결 코드로 명시적으로 복원합니다. 서버 기록은 버전 충돌을 확인하며, JSON 파일도 별도로 보관하세요. 1.4 MB 초과 원문은 지원 브라우저에서 압축한 뒤 암호화합니다. 압축 후 1.4 MB, 원문 8 MB 한도가 있으며 이전 앱은 압축 백업을 읽지 못할 수 있습니다.</p><p class="muted">'+esc(certSyncNotice||(m?'연결됨 · 서버 버전 '+m.rev:'미연결'))+'</p>'+(m?btn('지금 암호화 백업','pushCertSync()','primary wide')+btn('서버 백업 확인·복원','pullCertSync()','wide')+btn('연결 코드 확인','showCertSyncCode()','wide')+btn(m.auto?'자동 백업 끄기':'자동 백업 켜기','toggleCertAuto()','wide')+btn('이 기기 연결 해제','disconnectCertSync()','wide'):btn('새 암호화 백업 만들기','createCertSync()','primary wide')+btn('기존 연결 코드로 복원','connectCertSync()','wide'))+'</section>'
 }
 function certSyncStatus(s){certSyncNotice=s;if(view==='records'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))render()}
 function certSyncPersist(m){const raw=JSON.stringify(m);if(localStorage.getItem(CERT_SYNC_KEY)!==certSyncRaw)throw Error('다른 화면에서 백업 연결을 변경했습니다. 다시 열어주세요.');localStorage.setItem(CERT_SYNC_KEY,raw);certSyncRaw=raw;certSyncMeta=m}
-function certSyncCheck(){if(blocked||pendingRestore||localStorage.getItem(RESTORE_KEY))throw Error('학습 기록 복구가 필요합니다.');if(!globalThis.crypto?.subtle)throw Error('HTTPS 암호화 환경이 필요합니다.');if(localStorage.getItem(CERT_SYNC_KEY)!==certSyncRaw)throw Error('다른 화면에서 백업 연결을 변경했습니다.')}
+function certSyncCheck(){if(localStorage.getItem(CERT_KEY)!==observedCertRaw)throw Error('다른 화면에서 학습 기록이 변경되었습니다. 최신 기록을 확인하세요.');if(blocked||pendingRestore||localStorage.getItem(RESTORE_KEY))throw Error('학습 기록 복구가 필요합니다.');if(!globalThis.crypto?.subtle)throw Error('HTTPS 암호화 환경이 필요합니다.');if(localStorage.getItem(CERT_SYNC_KEY)!==certSyncRaw)throw Error('다른 화면에서 백업 연결을 변경했습니다.')}
+const CERT_SYNC_EXPANDED_LIMIT=8000000;
 const csHex=x=>Array.from(new Uint8Array(x),b=>b.toString(16).padStart(2,'0')).join('');
 const csBytes=s=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
 function csB64(x){let bytes=new Uint8Array(x),s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
@@ -1267,8 +1295,29 @@ async function csAuth(code){return csHex(await crypto.subtle.digest('SHA-256',ne
 const csAAD=()=>new TextEncoder().encode('cert-studio-backup-v2');
 async function certSyncRequest(code,method='GET',payload=null){const headers={Authorization:'Bearer '+await csAuth(code)};if(payload)headers['Content-Type']='application/json';const r=await fetch('/cert/api/sync',{method,headers,cache:'no-store',credentials:'omit',...(payload?{body:JSON.stringify(payload)}:{})});if(r.status===404&&method==='GET')return null;if(r.status===409){certSyncConflict=true;throw Error('서버에 다른 기기의 새 백업이 있습니다. 자동 업로드를 중단했습니다. 서버 백업을 확인하세요.')}if(!r.ok)throw Error('서버 응답 '+r.status);return r.json()}
 function certSyncSnapshot(){const x=backupPayload();if(x.certRaw!==undefined||x.elecRaw!==undefined||!x.cert)throw Error('손상된 기록을 먼저 복구하세요.');if(certSyncMeta?.hasCert&&!localStorage.getItem(CERT_KEY)||certSyncMeta?.hasElec&&!localStorage.getItem(ELEC_KEY))throw Error('이전 백업에 있던 저장 영역을 찾지 못했습니다. 서버 원본을 보호하기 위해 중단합니다.');return {format:x.format,savedAt:x.savedAt,cert:x.cert,elec:x.elec}}
-async function csSeal(code,x){const data=new TextEncoder().encode(JSON.stringify(x));if(data.length>CERT_SYNC_LIMIT)throw Error('백업 용량 한도 초과. 전체 JSON 파일을 사용하세요.');const iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:csAAD()},await csKey(code),data);return {iv:csB64(iv),body:csB64(body)}}
-async function csOpen(code,r){if(!r||!Number.isSafeInteger(r.revision)||r.revision<1||typeof r.body!=='string'||r.body.length>2000000||typeof r.iv!=='string')throw Error('잘못된 서버 백업');const iv=csUnB64(r.iv);if(iv.length!==12)throw Error('잘못된 암호화 데이터');const data=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:csAAD()},await csKey(code),csUnB64(r.body));return JSON.parse(new TextDecoder().decode(data))}
+/* Compress only large snapshots. The encrypted server envelope and small legacy JSON are unchanged.
+ * Streaming output is bounded to prevent excessive allocation on compressed input. */
+async function csTransform(bytes,kind,limit){
+ const C=kind==='compress'?globalThis.CompressionStream:globalThis.DecompressionStream;
+ if(typeof C!=='function')throw Error('이 브라우저는 큰 백업 압축·복원을 지원하지 않습니다. JSON 파일을 사용하세요.');
+ const reader=new Blob([bytes]).stream().pipeThrough(new C('gzip')).getReader(),chunks=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('백업 용량 한도 초과. 전체 JSON 파일을 사용하세요.');chunks.push(value)}}catch(e){try{await reader.cancel()}catch{}throw e}finally{reader.releaseLock()}
+ const out=new Uint8Array(size);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.byteLength}return out
+}
+async function csSeal(code,x){
+ let data=new TextEncoder().encode(JSON.stringify(x));if(data.length>CERT_SYNC_EXPANDED_LIMIT)throw Error('백업 원문 용량 한도 초과. 전체 JSON 파일을 사용하세요.');
+ if(data.length>CERT_SYNC_LIMIT)data=await csTransform(data,'compress',CERT_SYNC_LIMIT);
+ if(data.length>CERT_SYNC_LIMIT)throw Error('백업 용량 한도 초과. 전체 JSON 파일을 사용하세요.');
+ const iv=crypto.getRandomValues(new Uint8Array(12)),body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:csAAD()},await csKey(code),data);return {iv:csB64(iv),body:csB64(body)}
+}
+async function csOpen(code,r){
+ if(!r||!Number.isSafeInteger(r.revision)||r.revision<1||typeof r.body!=='string'||r.body.length>2000000||typeof r.iv!=='string')throw Error('잘못된 서버 백업');
+ const iv=csUnB64(r.iv);if(iv.length!==12)throw Error('잘못된 암호화 데이터');
+ let data=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:csAAD()},await csKey(code),csUnB64(r.body)));
+ if(data.length>CERT_SYNC_LIMIT)throw Error('암호화 데이터 용량 한도 초과');
+ if(data[0]===0x1f&&data[1]===0x8b)data=await csTransform(data,'decompress',CERT_SYNC_EXPANDED_LIMIT);
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data))
+}
 function scheduleCertSync(){if(!certSyncMeta?.auto||certSyncConflict)return;certSyncSerial++;clearTimeout(certSyncTimer);certSyncTimer=setTimeout(()=>pushCertSync(true),1800)}
 async function pushCertSync(auto=false){if(certSyncBusy||!certSyncMeta||certSyncConflict)return false;if(auto&&navigator.onLine===false)return false;certSyncBusy=true;const m=certSyncMeta,serial=certSyncSerial;try{certSyncCheck();const x=certSyncSnapshot(),box=await csSeal(m.code,x);certSyncCheck();const r=await certSyncRequest(m.code,'PUT',{revision:m.rev,...box});if(!Number.isSafeInteger(r.revision)||r.revision!==m.rev+1)throw Error('서버 버전 확인 실패');certSyncPersist({...m,rev:r.revision,hasCert:!!localStorage.getItem(CERT_KEY),hasElec:!!x.elec});certSyncStatus('암호화 백업 완료 · '+new Date().toLocaleTimeString('ko-KR'));return true}catch(e){certSyncStatus('기기 원본 유지 · '+e.message);return false}finally{certSyncBusy=false;if(!certSyncConflict&&certSyncMeta?.auto&&serial!==certSyncSerial)scheduleCertSync()}}
 async function createCertSync(){if(certSyncBusy||certSyncMeta||!confirm('전체 기록의 암호화 백업을 만들까요? 연결 코드를 잃어버리면 서버 백업을 복호화할 수 없습니다.'))return;certSyncBusy=true;try{certSyncCheck();const code=csHex(crypto.getRandomValues(new Uint8Array(32))),x=certSyncSnapshot(),box=await csSeal(code,x);const r=await certSyncRequest(code,'PUT',{revision:0,...box});if(r.revision!==1)throw Error('서버 버전 확인 실패');try{certSyncPersist({code,rev:r.revision,auto:false,hasCert:!!localStorage.getItem(CERT_KEY),hasElec:!!x.elec})}catch(e){window.prompt('연결 정보 저장 실패. 서버 백업 복구용 코드를 반드시 보관하세요.',code);throw e}window.prompt('다른 기기에서 사용할 비밀 연결 코드입니다. 안전한 곳에 보관하세요.',code);certSyncStatus('통합 암호화 백업 생성 완료')}catch(e){certSyncStatus(e.message)}finally{certSyncBusy=false}}
@@ -1292,12 +1341,14 @@ async function restoreBackup(x){
  let combined=['cert-studio-backup-v1','cert-studio-backup-v2'].includes(x?.format),electricOnly=x?.v===1&&Array.isArray(x.done)&&Array.isArray(x.history)&&x.records;
  let incoming=electricOnly?null:combined?x.cert:x,electric=electricOnly?x:combined?x.elec:null;
  if(combined&&(x.certRaw!=null||x.elecRaw!=null)||incoming&&!stateValid(incoming)||!incoming&&!electric||combined&&!incoming){notice='올바른 통합 앱 백업 파일이 아닙니다.';render();return false}
+ if(incoming?.practiceV59&&!practiceReady()){notice='보충 연습 모듈을 온라인에서 갱신한 뒤 복원하세요. 원본은 변경하지 않습니다.';render();return false}
  if(!confirm(electricOnly?'전기 필기 기록만 이 백업으로 복원할까요? 다른 자격증의 기록은 유지됩니다.':electric?'모든 자격증 기록을 이 백업으로 복원할까요? 기존 상태도 복구본으로 남깁니다.':'통합 학습 기록을 복원할까요? 전기 필기는 유지됩니다.'))return false;
- pendingRestore=true;let beforeCert,beforeElec,wrote=false,api=null,journal=null;
+ pendingRestore=true;let beforeCert,beforeElec,wrote=false,api=null,journal=null;const priorBlocked=blocked,priorStorageOK=storageOK;
  try{
-  // Never write any part before validating both sections using their original schemas.
-  if(electric){api=await ensureElectric();if(!api.validate(electric))throw Error('전기 백업 형식을 검증하지 못했습니다.');if(api.status().syncBusy)throw Error('전기 동기화가 진행 중입니다. 완료 후 다시 복원하세요.')}
+  // Capture before the asynchronous validation step; abort if another tab changes either store.
   beforeCert=localStorage.getItem(CERT_KEY);beforeElec=localStorage.getItem(ELEC_KEY);
+  if(electric){api=await ensureElectric();if(!api.validate(electric))throw Error('전기 백업 형식을 검증하지 못했습니다.');if(api.status().syncBusy)throw Error('전기 동기화가 진행 중입니다. 완료 후 다시 복원하세요.')}
+  if(localStorage.getItem(CERT_KEY)!==beforeCert||localStorage.getItem(ELEC_KEY)!==beforeElec||localStorage.getItem(RESTORE_KEY))throw Error('복원 준비 중 다른 화면에서 기록이 변경되었습니다. 최신 기록을 먼저 확인하세요.');
   if(incoming&&beforeCert)localStorage.setItem(CERT_KEY+'-before-restore',beforeCert);
   if(electric&&beforeElec)localStorage.setItem('electric30-recovery-before',JSON.stringify({capturedAt:Date.now(),date:nowDay(),raw:beforeElec}));
   journal={version:1,at:Date.now(),changes:{}};
@@ -1308,7 +1359,8 @@ async function restoreBackup(x){
   if(electric&&!api.reloadCommitted())throw Error('전기 기록을 적용하지 못했습니다.');
   if(electric){journal.changes[ELEC_KEY].after=localStorage.getItem(ELEC_KEY);localStorage.setItem(RESTORE_KEY,JSON.stringify(journal))}
   localStorage.removeItem(RESTORE_KEY);
-  if(incoming)state=incoming;observedCertRaw=localStorage.getItem(CERT_KEY);blocked=false;storageOK=true;notice='선택한 기록을 복원했습니다. 학습 위치에서 이어서 공부할 수 있습니다.';view='records';applyTheme();electricTheme();return true
+  if(incoming){state=incoming;observedCertRaw=localStorage.getItem(CERT_KEY);blocked=false;storageOK=true}else{blocked=priorBlocked;storageOK=priorStorageOK}
+  notice=blocked?'전기 필기 복원 완료. 통합 학습 기록의 복구는 별도로 필요합니다.':'선택한 기록을 복원했습니다. 학습 위치에서 이어서 공부할 수 있습니다.';view='records';applyTheme();electricTheme();return true
  }catch(e){
   if(wrote){try{rollbackJournal();if(electric&&beforeElec)api?.reloadCommitted();observedCertRaw=localStorage.getItem(CERT_KEY)}catch{storageOK=false;blocked=true}}
   notice='복원 실패: '+e.message+' 기존 복구본을 확인하세요.';return false
@@ -1343,7 +1395,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v532-20261207';
+  f.src='/cert/electric.html?release=v533-20261207';
  });
  return electricLoading
 }
@@ -1377,7 +1429,7 @@ window.addEventListener('resize',fitElectric);
 let practiceCourse=null,practiceHubKind='all',practiceResultId=null,practiceRepairId=null;
 const practiceModes={drill:'적용 문제',calc:'수치 변형',repair:'개념 보완 확인',transfer:'지식 전이 훈련',explain:'스스로 설명하기',integrate:'개념 연결 · 통합 사고',hypothesis:'가설 수립 · 반례 검증',mock:'시간제한 자체 모의시험'};
 const practiceStatuses={correct:'정답',incorrect:'계산값 또는 선택 재확인',missing:'미응답',unit:'단위 누락','unit-or-format':'단위·입력 형식 확인',format:'입력 형식 확인',manual:'자기 확인 필요'};
-function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&!!WR}
+function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&typeof P59.retentionInfo==='function'&&!!WR}
 function practiceData(){return state.practiceV59||P59?.fresh()}
 function practiceExcluded(){return [...new Set([state.session?.uid,...Object.keys(state.pausedSessions||{})].filter(Boolean))]}
 function practicePanel(c=null){
@@ -1477,7 +1529,8 @@ function practiceHubPage(){
  if(!practiceReady())return '<section class="panel"><p>연습 모듈이 아직 로드되지 않았습니다. 기존 기록은 유지됩니다.</p>'+btn('학습으로',"openView('study')",'wide')+'</section>';
  let v=practiceData(),list=CS.filter(c=>!practiceCourse||c.id===practiceCourse),active=v.active,avoid=practiceExcluded(),paths=personalPaths();
  let out='<div class="eyebrow">APPLICATION · OFFLINE</div><h1>'+esc(practiceHubKind==='mock'?'모의시험':practiceHubKind==='drill'?'문제 풀이':'실전 적용 훈련')+'</h1><p class="muted">기존 정규 105단원과 별개인 보충 연습입니다. 모든 신규 문제는 자체 제작이며 공식 기출·공식 배점 또는 완전한 출제기준 대체가 아닙니다.</p><div class="course-tabs" aria-label="연습 종류">'+[['all','전체'],['drill','문제 풀이'],['mock','모의시험']].map(([k,label])=>'<button type="button" class="'+(practiceHubKind===k?'on':'')+'" aria-pressed="'+(practiceHubKind===k)+'" onclick="'+esc('openPracticeHub('+JSON.stringify(practiceCourse)+','+JSON.stringify(k)+')')+'">'+esc(label)+'</button>').join('')+'</div>';
- if(active)return '<div class="eyebrow">APPLICATION · OFFLINE</div><h1>진행 중인 연습</h1><section class="panel resume-practice"><h3>'+esc(courseById.get(active.course)?.title)+'</h3><p>'+esc(practiceModes[active.mode])+' · '+(active.cursor+1)+'/'+active.tasks.length+'</p><p class="muted">답안과 문제 순서를 그대로 유지합니다. 이 연습을 마치면 새 연습을 선택할 수 있습니다.</p>'+btn('이어가기','openPracticeActive()','primary wide')+'</section>'+btn('오늘의 학습',"openView('today')",'wide')+btn('이전 학습 기록',"openView('records')",'wide');
+ if(active)return retentionWarning(v)+'<div class="eyebrow">APPLICATION · OFFLINE</div><h1>진행 중인 연습</h1><section class="panel resume-practice"><h3>'+esc(courseById.get(active.course)?.title)+'</h3><p>'+esc(practiceModes[active.mode])+' · '+(active.cursor+1)+'/'+active.tasks.length+'</p><p class="muted">답안과 문제 순서를 그대로 유지합니다. 이 연습을 마치면 새 연습을 선택할 수 있습니다.</p>'+btn('이어가기','openPracticeActive()','primary wide')+'</section>'+btn('오늘의 학습',"openView('today')",'wide')+btn('이전 학습 기록',"openView('records')",'wide');
+ out+=retentionWarning(v);
  if(avoid.length)out+='<p class="notice">정규 수업의 미제출 문제와 혼용하지 않도록 '+avoid.length+'개 진행 중·중단 단원은 새 보충 연습에서 제외합니다.</p>';
  if(practiceHubKind!=='mock')out+=dashGroup('개인별 보완 제안','실제 답안과 선수 개념','target',coachPanel(practiceCourse),'review')+dashGroup('사고 패턴 분석','확신도 · 자기 점검 · 근거 답안','chart',metaPanel(practiceCourse,false),'plain');
  if(practiceCourse)out+=btn('전체 종목 보기','openPracticeHub(null,'+JSON.stringify(practiceHubKind)+')','wide');
@@ -1536,8 +1589,9 @@ function practiceMove(delta){
  let next=s.cursor+delta;if(next<0||next>=s.tasks.length)return;s.cursor=next;save();render();window.scrollTo(0,0)
 }
 function practiceComplete(show=true){
- let v=practiceData(),s=v?.active;if(!s)return;
+ let v=practiceData(),s=v?.active;if(!s)return;const archived=v.archived;
  if(!P59.finish(v,Date.now())){notice='아직 제출하지 않은 문항이 있거나 기기 시간이 변경되었습니다.';render();return}
+ if(v.archived>archived)notice='보존 한도로 이전 연습 '+(v.archived-archived)+'회의 원문이 제외되고 건수만 남았습니다. 과거 JSON 백업에서 확인할 수 있습니다.';
  practiceResultId=s.id;if(show)view='practice-result';save();if(show){render();window.scrollTo(0,0)}
 }
 function practiceSubmitMock(){let p=practiceCurrent();if(!p||p.s.mode!=='mock')return;if(!P59.expired(p.s,Date.now())&&p.s.tasks.some((t,i)=>!P59.answered(P59.task(t),p.s.answers[i]))&&!confirm('미응답 문항도 제출하시겠습니까? 제출 후에는 답안을 변경할 수 없습니다.'))return;practiceComplete()}
@@ -1604,7 +1658,7 @@ function practicePage(){
  if(!mock&&!a.locked)out+='<div class="row" style="flex-wrap:wrap">'+['확실','불확실','추측'].map(v=>btn((a.confidence===v?'✓ ':'')+v,'practiceConfidence('+JSON.stringify(v)+')','mini')).join('')+'</div>'+btn(['explain','integrate','hypothesis'].includes(s.mode)?'답안 제출 · 해설 보기':'채점하고 해설 보기','practiceLock()','primary wide')+btn('모르겠어요 · 풀이 확인','practiceLock(true)','secondary wide');
  if(!mock&&a.locked)out+=practiceFeedback(q,a,s.cursor,s)+btn(s.cursor===s.tasks.length-1?'완료 · 결과 보기':'다음 문제','practiceMove(1)','primary wide');
  if(mock)out+='<div class="row">'+(s.cursor>0?btn('이전','practiceMove(-1)','wide'):'')+(s.cursor<s.tasks.length-1?btn('다음','practiceMove(1)','primary wide'):'')+'</div>'+btn('시험 제출 · 결과 보기','practiceSubmitMock()','secondary wide');
- return out+'</section>'+btn('학습 메뉴 · 나중에 이어서','openPracticeHub()','wide')
+ return out+'</section>'+retentionWarning(practiceData())+btn('학습 메뉴 · 나중에 이어서','openPracticeHub()','wide')
 }
 function openPracticeResult(id){if(!practiceReady())return;practiceResultId=Number.isSafeInteger(id)?id:null;openView('practice-result')}
 function practiceResultPage(){
