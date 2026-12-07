@@ -58,9 +58,9 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  }
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.match(await page.locator('header').innerText(),/v5\.25/);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('cert-studio-v1')).session.writtenFields.current),'10 A');
- const res=await fetch(base+'/cert/app.js?release=v525-20261207');assert.equal(res.headers.get('x-study-release'),'v525-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
+ const res=await fetch(base+'/cert/app.js?release=v526-20261207');assert.equal(res.headers.get('x-study-release'),'v526-20261207');assert.equal((await fetch(base+'/cert/missing-script.js')).status,404);assert.equal((await fetch(base+'/cert/app.js?release=v57')).status,409);
  // Verify controller and cached release before cutting the network.
- const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v525-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
+ const cacheState=await page.evaluate(async()=>({controller:!!navigator.serviceWorker.controller,keys:await caches.keys(),cached:!!await (await caches.open('cert-studio-v526-20261207')).match(new URL('/cert/',location.origin).href)}));console.log(name+' offline preconditions',cacheState);assert.ok(cacheState.controller&&cacheState.cached);
  // Disconnect the actual HTTP endpoint. WebKit's automation-level setOffline has
  // produced a navigation-internal error; stopping the origin gives a separate,
  // genuine unavailable-origin test without substituting any mocked response.
@@ -92,6 +92,8 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  function add(at,ids){const tasks=ids.map(id=>({id,kind:'choice',seed:125})),answers=tasks.map(t=>{const q=P.task(t),a=P.emptyAnswer(q);a.value=q.correct;a.locked=true;return a});v.history.push({version:1,id:++v.seq,course:'safety-core',stage:'필기',mode:'drill',uid:'sa01',started:at-1000,deadline:null,cursor:0,tasks,answers,completed:at,end:'finished'})}
  add(now-2*86400000,['q-sa01-1','q-sa01-2']);add(now-1000,['q-sa01-3','q-sa01-4']);const p=P.pathProfile('sa01',v,[],{},now),s=P.makePathSession(v,'safety-core','필기','sa01',125,now),ordinary=P.makePathSession(P.fresh(),'safety-core','필기','sa01',125,now);return {valid:P.valid(v),track:p.track,short:s.tasks.length,ordinary:ordinary.tasks.length,blocked:P.makePathSession(v,'safety-core','필기','sa01',125,now,['sa01'])===null,unchanged:raw===localStorage.getItem('cert-studio-v1')}});
  assert.deepEqual(density,{valid:true,track:'confirm',short:3,ordinary:5,blocked:true,unchanged:true});
+ const transferOffline=await page.evaluate(()=>{const P=window.CERT_PRACTICE_V59,raw=localStorage.getItem('cert-studio-v1'),v=P.fresh(),now=Date.now(),s=P.makeSession(v,'fire-core','필기','transfer',null,125,now);v.active=s;v.seq=s.id;const before=P.valid(v);for(let i=0;i<s.tasks.length;i++){const q=P.task(s.tasks[i]);s.answers[i].value=q.correct;s.answers[i].locked=true;s.answers[i].confidence='확실'}const done=P.finish(v,now+1);return {count:P.transferCount,valid:before&&done&&P.valid(v),correct:P.transferStats(v,'fire-core','필기').correct,unchanged:raw===localStorage.getItem('cert-studio-v1')}});
+ assert.deepEqual(transferOffline,{count:54,valid:true,correct:3,unchanged:true});
  const draft=await practiceDraft(page);await page.reload();await practiceResume(page,draft);
  await page.evaluate(()=>openElectric('resume'));let frame;for(let i=0;i<100;i++){frame=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(frame&&await frame.evaluate(()=>!!window.CertElectric).catch(()=>false))break;await delay(100)}assert.ok(frame);await frame.waitForFunction(()=>!!window.CertElectric);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
  // The new chapters must render with the HTTP origin unavailable, not just be listed in cache.
@@ -156,12 +158,12 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
 
 const fs=require('node:fs/promises'),os=require('node:os');
 for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' persistent browser profile: offline process restart and resume',{timeout:150000},async()=>{
- const port=await freePort(),base='http://127.0.0.1:'+port,profile=await fs.mkdtemp(path.join(os.tmpdir(),'cert-v525-profile-'));let server,context;
+ const port=await freePort(),base='http://127.0.0.1:'+port,profile=await fs.mkdtemp(path.join(os.tmpdir(),'cert-v526-profile-'));let server,context;
  try{
   server=await launch(ROOT,port);
   context=await engine.launchPersistentContext(profile,{headless:true});let page=context.pages()[0]||await context.newPage();
   page=await controlled(page,base);await electricFixture(page);await numericDraft(page);const draft=await practiceDraft(page);
-  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v525-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
+  const baseline=await page.evaluate(async()=>{const c=await caches.open('cert-studio-v526-20261207');return {cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1'),cached:!!await c.match(new URL('/cert/',location.origin).href),keys:(await c.keys()).map(r=>r.url)}});console.log(name+' persistent cache',JSON.stringify({cached:baseline.cached,keys:baseline.keys}));assert.ok(baseline.cached);
   await context.close();context=null;
   await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
   context=await engine.launchPersistentContext(profile,{headless:true});page=context.pages()[0]||await context.newPage();
