@@ -31,6 +31,7 @@ function stateValid(x){
  if(Object.entries(x.targets).some(([id,t])=>!ids.has(id)||!t||!Number.isInteger(t.year)||t.year<2027||t.year>2035||t.round!==null&&![1,2,3].includes(t.round)||!Object.hasOwn(examStatus,t.written)||!Object.hasOwn(examStatus,t.practical)||!['unknown','confirmed','no'].includes(t.elig)||['writtenDate','practicalDate','workDate'].some(k=>t[k]&&!validDate(t[k]))))return false;
  for(let [id,u] of Object.entries(x.units)){if(!unitById.has(id)||!u||typeof u.mastered!=='boolean'||!Number.isInteger(u.attempts)||u.attempts<1||!Array.isArray(u.reviews)||u.reviews.length>6||u.reviews.some(d=>!validDate(d))||!validDate(u.firstDate)||!validDate(u.lastDate)||!validDate(u.due)||!Number.isInteger(u.correct)||u.correct<0||u.correct>2)return false}
  if(x.practiceV59!==undefined&&practiceReady()&&!P59.valid(x.practiceV59))return false;
+ if(x.assistantV531!==undefined&&(!x.assistantV531||!validDate(x.assistantV531.day)||!['started','deferred'].includes(x.assistantV531.choice)||x.assistantV531.result!==null&&(!Number.isSafeInteger(x.assistantV531.result)||x.assistantV531.result<1||x.assistantV531.result>1000000000)))return false;
  if(AD&&Object.values(x.units).some(r=>r.adaptive!==undefined&&!AD.valid(r.adaptive)))return false;
  if(WR&&Object.entries(x.units).some(([id,r])=>!validWrittenRecord(id,r)))return false;
  if(WR&&Array.isArray(x.learningLog)&&x.learningLog.some(r=>r?.writtenAssessment!==undefined&&!validWrittenRecord(r.uid,r)))return false;
@@ -425,6 +426,21 @@ function electricNext(x){
  }
  return {kind:'electric',mode:'start',title:step?.kind==='external'?'앱 내 100문항 모의시험 · 150분':step?.kind==='externalTopic'?'앱 내 과목별 확인시험':step?.kind==='reflect'?'자동 오답 분석 · 보완 학습':step?.label||(u?.title||day+'일차 · 실전 종합 훈련'),reason:step?.kind==='reteach'||step?.kind==='repair'?'독립 정답률이 부족한 유형을 다시 설명하고 다른 문제로 확인합니다.':step?.kind==='external'||step?.kind==='externalTopic'?'앱 안에서 문제를 풀고 자동 채점합니다. 외부 미풀이 실전 점수와는 별도로 관리합니다.':step?.kind==='reflect'?'기록된 성적과 오답을 분석하여 보완 수업을 배치합니다.':'현재 일차의 학습 순서와 저장된 단계에 맞추어 진행합니다.'};
 }
+/* Optional thinking work follows core priorities; the cap is not a study target. */
+function assistantExtra(date,p){
+ if(!practiceReady()||blocked||!p||!validDate(date)||date!==nowDay()||!availableOn(date)||state.assistantV531?.day===date||state.session||practiceData().active||Object.keys(state.pausedSessions||{}).length)return null;
+ const course=courseFor[p.g.id],stage=p.phase,deadline=assistantDeadline(p);
+ if(!course||p.t.elig==='no'||p.t.written==='failed'||p.t.practical==='failed'||p.overdue||!p.work?.total||!validDate(deadline)||daysBetween(date,deadline)<=14||p.g.id==='elec'&&p.t.written!=='passed')return null;
+ const now=Date.now(),v=practiceData();
+ if(v.history.some(s=>Number.isFinite(s.completed)&&s.completed<=now&&fmt(new Date(s.completed))===date))return null;
+ const remaining=p.work.remaining,trend=assistantTrend(p,date);
+ let available=0;
+ for(let d=date,end=datePlus(deadline,-7),i=0;d<end&&i<370;d=datePlus(d,1),i++)if(availableOn(d))available++;
+ if(remaining>0&&(!available||remaining>available||trend?.enough&&trend.recent<remaining*7/available))return null;
+ const todayPass=(state.learningLog||[]).some(r=>r.pass===true&&r.course===course&&unitById.get(r.uid)?.stage===stage&&r.date===date&&Number.isFinite(r.at)&&r.at<=now&&state.units[r.uid]?.mastered===true);
+ if(remaining>0&&!todayPass)return null;
+ return P59.assistantSupplement(v,state.units,course,stage,now,practiceExcluded(),state.assistantV531?.result??null);
+}
 function assistantAction(date=nowDay(),prio=goalPriority(date)){
  const x=readElec(),p=prio[0],reviews=unifiedReviews(date);
  if(blocked)return {kind:'records',title:'기존 학습 기록 복구',reason:'기록 손상을 막기 위해 새 학습 전에 저장 상태를 확인하세요.'};
@@ -444,6 +460,7 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
   const plan=coachPlansFor(courseFor[p.g.id],p.phase)[0];
   if(plan){const next=unitById.get(plan.next);if(next){const result=plan.action==='manual'?coachManualResult(next.id):null;return {kind:plan.action==='check'?'practice-check':result!==null?'practice-manual':'practice-repair',id:next.id,result,course:next.course,stage:next.stage,title:next.title+(plan.action==='check'?' · 근거 확인 문제':plan.action==='manual'?' · 서술형 자기 점검':' · 답안 근거 기반 보완'),reason:plan.reason}}}
   const rec=P59.recommend(practiceData(),courseFor[p.g.id],p.phase,state.units,state.learningLog,Date.now());if(rec?.mode==='mock')return {kind:'practice-mock',course:courseFor[p.g.id],stage:p.phase,title:p.g.name+' · 자체 종합시험',reason:rec.reason};
+  const extra=assistantExtra(date,p);if(extra)return {kind:'assistant-extra',title:extra.title,reason:extra.reason,extra};
  }
  if(ready&&p.t.elig!=='no'){
   const next=prio.slice(1).find(q=>q.t.year===p.t.year&&q.t.elig!=='no'&&!q.overdue&&q.t.written!=='failed'&&q.t.practical!=='failed'&&nextStudy(q.g.id)&&!(q.g.id==='elec'&&q.t.written!=='passed'));
@@ -454,12 +471,32 @@ function assistantAction(date=nowDay(),prio=goalPriority(date)){
  if(u){const p=personalPath(u.id);return {kind:'unit',id:u.id,title:u.title,reason:p?pathLabel(p)+' · '+p.reason:'현재 시험에 필요한 다음 기초 단원입니다.'}}
  return {kind:'goal',id:p.g.id,title:p.g.name+' · 다음 준비 단계 확인',reason:p.work.total?'기초 단원 학습이 끝났습니다. 독립 실전 점수와 응시 일정을 확인합니다.':'아직 앱에 해당 종목의 전체 학습 과정이 없습니다. 실제 준비 자료와 응시 계획을 확인하세요.'}
 }
+function deferAssistantExtra(){
+ const a=assistantAction();if(a.kind!=='assistant-extra'||blocked)return false;
+ state.assistantV531={day:nowDay(),choice:'deferred',result:state.assistantV531?.result??null};save();render();return true
+}
+function launchAssistantExtra(){
+ const a=assistantAction();if(a.kind!=='assistant-extra'||blocked)return false;
+ const x=a.extra;
+ if(x.kind==='session'){
+  const v=practiceData();if(v.active||!x.session||!P59.validSession(x.session,false)||x.session.id!==v.seq+1)return false;
+  state.practiceV59={...v,seq:x.session.id,active:x.session};view='practice';state.assistantV531={day:nowDay(),choice:'started',result:null};
+ }else{
+  if(!practiceData().history.some(s=>s.id===x.result))return false;
+  if(x.kind==='repair'){if(!unitById.has(x.uid)||practiceExcluded().includes(x.uid))return false;openPracticeRepair(x.uid)}
+  else if(x.kind==='result')openPracticeResult(x.result);
+  else return false;
+  state.assistantV531={day:nowDay(),choice:'started',result:x.result};
+ }
+ save();render();window.scrollTo(0,0);return true
+}
 function launchAssistant(){
  const a=assistantAction();
  if(a.kind==='electric')openElectric(a.mode,a.id??null);
  else if(a.kind==='review')startUnifiedReview(a.reviewKind,a.id);
  else if(a.kind==='unit')startUnit(a.id);
  else if(a.kind==='goal')openGoal(a.id);
+ else if(a.kind==='assistant-extra')launchAssistantExtra();
  else if(a.kind==='practice-resume')openPracticeActive();
  else if(a.kind==='practice-repair')openPracticeRepair(a.id);
  else if(a.kind==='practice-check')practiceStart(a.course,a.stage,'drill',a.id);
@@ -855,7 +892,7 @@ function todayPage(){
  const date=nowDay(),prio=goalPriority(date),p=prio[0],reviews=unifiedReviews(date),x=readElec(),e=elecSummary(),ev=assistantEvidence(date,x),a=assistantAction(date,prio);
  let brief=p?'우선 목표 · '+p.g.name+' '+p.phase:'활성 목표와 유지 복습 확인';
  let out='<div class="dash-welcome"><div><div class="eyebrow">PERSONAL STUDY ASSISTANT</div><h1>오늘의 학습</h1><p class="muted">'+esc(date)+' · '+esc(brief)+'</p></div></div>'+qualificationOverview(e);
- out+='<section class="dash-next"><div class="dash-next-head"><span class="dash-next-icon">'+dashIcon(a.kind==='records'?'chart':'target')+'</span><span>비서가 추천하는 지금 할 일</span></div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':'지금 공부 시작하기','launchAssistant()','primary wide')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일입니다. 원할 때만 공부하세요.</p>':'')+'</section>';
+ out+='<section class="dash-next"><div class="dash-next-head"><span class="dash-next-icon">'+dashIcon(a.kind==='records'?'chart':'target')+'</span><span>비서가 추천하는 지금 할 일</span></div><h2>'+esc(a.title)+'</h2><p>'+esc(a.reason)+'</p>'+(a.kind==='assistant-extra'?'<p class="footnote">정규 진도 확인 후의 선택형 사고 훈련 · 오늘 1회 이내</p>':'')+btn(a.kind==='goal'?'응시 계획 확인':a.kind==='records'||a.mode==='backup'?'기록 확인':a.kind==='study'?'목표 확인':'지금 공부 시작하기','launchAssistant()','primary wide')+(a.kind==='assistant-extra'?btn('오늘은 정규 학습만','deferAssistantExtra()','secondary wide'):'')+((!x||!x.done.length&&!x.history?.length&&!x.session)&&p?.g.id==='elec'?btn('기존 전기 기록 복원',"openView('records')",'secondary wide'):'')+(x&&x.done.length&&!x.session&&!blocked&&p?.g.id==='elec'&&p.t.written!=='passed'?btn('시간이 부족할 때 · 복습 5문제',"openElectric('micro')",'secondary wide'):'')+(!availableOn(date)?'<p class="muted">오늘은 학습 불가일입니다. 원할 때만 공부하세요.</p>':'')+'</section>';
  if(!x||!x.done.length&&!x.history?.length&&!x.session)out+='<div class="notice">이전 기록이 있다면 앱을 삭제하지 말고 JSON 백업을 가져오세요. Safari와 홈 화면 앱의 저장 공간이 다를 수 있습니다. '+btn('이전 기록 가져오기',"$('importFile').click()",'mini')+'</div>';
  out+='<div class="dash-activity" aria-label="오늘 학습 활동"><span><small>오늘 답안</small><b>'+ev.answers+'<small>개</small></b></span><span><small>기출 채점</small><b>'+ev.past+'<small>개</small></b></span><span><small>지금 복습</small><b>'+reviews.length+'<small>개</small></b></span></div>'+workspaceTools(reviews);
  let reviewContent=(reviews.length?unifiedReviewRows(reviews.slice(0,6))+btn('전체 복습 일정',"openView('reviews')",'wide'):'')+coachPanel()+weaknessPanel(x)+adaptiveLearningPanel(x);
@@ -1300,7 +1337,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v530-20261207';
+  f.src='/cert/electric.html?release=v531-20261207';
  });
  return electricLoading
 }
@@ -1334,7 +1371,7 @@ window.addEventListener('resize',fitElectric);
 let practiceCourse=null,practiceHubKind='all',practiceResultId=null,practiceRepairId=null;
 const practiceModes={drill:'적용 문제',calc:'수치 변형',repair:'개념 보완 확인',transfer:'지식 전이 훈련',explain:'스스로 설명하기',integrate:'개념 연결 · 통합 사고',hypothesis:'가설 수립 · 반례 검증',mock:'시간제한 자체 모의시험'};
 const practiceStatuses={correct:'정답',incorrect:'계산값 또는 선택 재확인',missing:'미응답',unit:'단위 누락','unit-or-format':'단위·입력 형식 확인',format:'입력 형식 확인',manual:'자기 확인 필요'};
-function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&typeof P59.metaProfile==='function'&&!!WR}
+function practiceReady(){return !!P59&&P59.counts.fixed===270&&P59.counts.templates===47&&P59.counts.written===48&&P59.transferCount===54&&P59.reasoningCount===24&&P59.integratedCount===20&&P59.hypothesisCount===15&&typeof P59.metaProfile==='function'&&typeof P59.assistantSupplement==='function'&&!!WR}
 function practiceData(){return state.practiceV59||P59?.fresh()}
 function practiceExcluded(){return [...new Set([state.session?.uid,...Object.keys(state.pausedSessions||{})].filter(Boolean))]}
 function practicePanel(c=null){
@@ -1613,7 +1650,7 @@ function atomicCert(fn){return function(...args){
 startUnit=atomicCert(startUnit);readBeforeQuiz=atomicCert(readBeforeQuiz);beginQuiz=atomicCert(beginQuiz);selectAnswer=atomicCert(selectAnswer);quizHelp=atomicCert(quizHelp);submitAnswer=atomicCert(submitAnswer);nextQuestion=atomicCert(nextQuestion);
 setWrittenField=atomicCert(setWrittenField);saveDraft=atomicCert(saveDraft);submitWritten=atomicCert(submitWritten);revealWritten=atomicCert(revealWritten);setRubricCheck=atomicCert(setRubricCheck);finishUnit=atomicCert(finishUnit);
 setTheme=atomicCert(setTheme);saveGoal=atomicCert(saveGoal);retryGoal=atomicCert(retryGoal);addGoal=atomicCert(addGoal);markRegistration=atomicCert(markRegistration);markDocs=atomicCert(markDocs);toggleUnavailable=atomicCert(toggleUnavailable);logMinutes=atomicCert(logMinutes);toggleOff=atomicCert(toggleOff);setTask=atomicCert(setTask);addMock=atomicCert(addMock);setPrefs=atomicCert(setPrefs);
-practiceStart=atomicCert(practiceStart);practiceChoose=atomicCert(practiceChoose);practiceInput=atomicCert(practiceInput);practiceConfidence=atomicCert(practiceConfidence);practiceLock=atomicCert(practiceLock);practiceMove=atomicCert(practiceMove);practiceSubmitMock=atomicCert(practiceSubmitMock);practiceExpire=atomicCert(practiceExpire);practiceReason=atomicCert(practiceReason);practiceSelfCheck=atomicCert(practiceSelfCheck);practiceCriterion=atomicCert(practiceCriterion);practiceHypothesisCommit=atomicCert(practiceHypothesisCommit);practiceJudgment=atomicCert(practiceJudgment);
+practiceStart=atomicCert(practiceStart);practiceChoose=atomicCert(practiceChoose);practiceInput=atomicCert(practiceInput);practiceConfidence=atomicCert(practiceConfidence);practiceLock=atomicCert(practiceLock);practiceMove=atomicCert(practiceMove);practiceSubmitMock=atomicCert(practiceSubmitMock);practiceExpire=atomicCert(practiceExpire);practiceReason=atomicCert(practiceReason);practiceSelfCheck=atomicCert(practiceSelfCheck);practiceCriterion=atomicCert(practiceCriterion);practiceHypothesisCommit=atomicCert(practiceHypothesisCommit);practiceJudgment=atomicCert(practiceJudgment);launchAssistantExtra=atomicCert(launchAssistantExtra);deferAssistantExtra=atomicCert(deferAssistantExtra);
 $('theme').addEventListener('click',setTheme);
 $('importFile').addEventListener('change',async e=>{let file=e.target.files?.[0];if(file){try{await restoreBackup(JSON.parse(await file.text()))}catch{notice='파일을 읽지 못했습니다.';render()}e.target.value=''}});
 window.addEventListener('online',()=>{render();if(certSyncMeta?.auto)scheduleCertSync()});window.addEventListener('offline',render);window.addEventListener('pageshow',render);window.addEventListener('storage',e=>{if(e.key===CERT_KEY&&e.newValue!==observedCertRaw&&!pendingRestore){if(!state.session){try{let next=JSON.parse(e.newValue||'null');if(stateValid(next)){state=next;observedCertRaw=e.newValue;render();return}}catch{}}try{localStorage.setItem(CERT_KEY+'-conflict',JSON.stringify(state))}catch{failedCandidateRaw=JSON.stringify(state)}blocked=true;storageOK=false;notice='다른 탭에서 통합 기록이 변경되었습니다. 덮어쓰지 않습니다.';render();return}if(e.key===ELEC_KEY&&!pendingRestore)scheduleCertSync();if(e.key===ELEC_KEY&&!pendingRestore&&['today','records','study','calendar'].includes(view)&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))render()});

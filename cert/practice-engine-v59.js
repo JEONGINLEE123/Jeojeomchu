@@ -127,7 +127,7 @@ function valid(v){
  let last=v.archived;for(const s of v.history)if(!validSession(s,true)||s.id!==++last)return false;
  return v.active===null?last===v.seq:validSession(v.active,false)&&v.active.id===last+1&&v.active.id===v.seq
 }
-function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
+function makeSession(v,course,stage,mode,uid,seed,now,avoid=[],onlyIds=null){
  if(!WR||!CALC||!valid(v)||v.active||v.seq>=1e9||!courseIds.has(course)||!['필기','실기'].includes(stage)||!modes.includes(mode)||!seedOK(seed)||!int(now,0,Number.MAX_SAFE_INTEGER)||mode==='repair'&&!uid||['mock','transfer','explain','integrate','hypothesis'].includes(mode)&&uid!==null)return null;
  if(uid!==null&&(!units.has(uid)||units.get(uid).course!==course||units.get(uid).stage!==stage))return null;
  let r=rng((seed+v.seq*7919)>>>0),allowed=[...units.values()].filter(u=>u.course===course&&u.stage===stage&&(uid===null||uid===u.id)&&!avoid.includes(u.id));if(!allowed.length)return null;
@@ -137,22 +137,23 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[]){
  const textRows=u=>shuffle([...written].filter(([,b])=>b.uid===u.id).map(([id])=>id),r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)));
  const addFixed=(id,kind)=>{if(id&&!selected.some(t=>t.id===id))selected.push({id,kind,seed:r(1000000001)})};
  const addCalc=id=>{if(!id)return;let seed=r(1000000001);while(seenCalc.has(id+':'+seed)||selected.some(t=>t.id===id&&t.seed===seed))seed=(seed+1)%1000000001;selected.push({id,kind:'calc',seed})};
+ const permit=id=>onlyIds===null||Array.isArray(onlyIds)&&onlyIds.includes(id);
  let order=shuffle(allowed,r);
  if(mode==='hypothesis'){
   const last=new Map();for(const h of v.history)if(h.mode==='hypothesis')for(const t of h.tasks)last.set(t.id,h.completed);
-  const ids=shuffle([...hypothesis].filter(([,q])=>allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
+  const ids=shuffle([...hypothesis].filter(([id,q])=>permit(id)&&allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
   if(ids.length)addFixed(ids[0],'text');
  }else if(mode==='integrate'){
   const last=new Map();for(const h of v.history)if(h.mode==='integrate')for(const t of h.tasks)last.set(t.id,h.completed);
-  const ids=shuffle([...integrated].filter(([,q])=>allowed.some(u=>u.id===q.uid)&&q.links.every(l=>!avoid.includes(l.id))).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
+  const ids=shuffle([...integrated].filter(([id,q])=>permit(id)&&allowed.some(u=>u.id===q.uid)&&q.links.every(l=>!avoid.includes(l.id))).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
   if(ids.length)addFixed(ids[0],'text');
  }else if(mode==='explain'){
   const last=new Map();for(const h of v.history)if(h.mode==='explain')for(const t of h.tasks)last.set(t.id,h.completed);
-  const ids=shuffle([...reasoning].filter(([,q])=>allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
+  const ids=shuffle([...reasoning].filter(([id,q])=>permit(id)&&allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
   for(const id of ids.slice(0,2))addFixed(id,'text');
  }else if(mode==='transfer'){
   const last=new Map();for(const h of v.history)if(h.mode==='transfer')for(const t of h.tasks)last.set(t.id,h.completed);
-  const ids=shuffle([...transfer].filter(([,q])=>allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
+  const ids=shuffle([...transfer].filter(([id,q])=>permit(id)&&allowed.some(u=>u.id===q.uid)).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
   for(const id of ids.slice(0,3))addFixed(id,'choice');
  }else if(mode==='calc'){let list=order.flatMap(variants);if(!list.length)return null;for(let i=0;i<5;i++)addCalc(list[i%list.length])}
  else if(mode==='mock'){
@@ -290,6 +291,44 @@ function metaRecommendation(profile,avoid=[]){
  for(const s of profile.signals||[]){const r=s.items.find(x=>!avoid.includes(x.uid));if(r)return {kind:'drill',uid:r.uid,course:r.course,stage:r.stage,result:r.session,title:s.title,reason:s.reason}}
  const m=profile.manualPending?.[0];if(m)return {kind:'result',result:m.session,title:'작성한 서술형 자기 점검',reason:'제출한 답안과 모형 답안을 비교하고 확인하지 않은 항목을 직접 평가하세요.'};
  const h=profile.hypPending?.[0];if(h)return {kind:'result',result:h.session,title:'가설 판단 변화 기록',reason:'처음 세운 가설을 유지했는지, 수정했는지, 판단을 보류했는지 스스로 기록하세요.'};
+ return null
+}
+/* v5.31: bounded optional advanced route. Recommendations never certify mastery. */
+const ASSISTANT_MODES=['transfer','explain','integrate','hypothesis'];
+function assistantSupplement(v,records,course,stage,now=Date.now(),avoid=[],priorResult=null){
+ if(!valid(v)||v.active||!courseIds.has(course)||!['필기','실기'].includes(stage)||!Number.isSafeInteger(now)||now<0)return null;
+ const usable=id=>records?.[id]?.mastered===true&&!avoid.includes(id);
+ const eligible=q=>!!q&&usable(q.uid)&&(!q.integrated||q.links.every(l=>usable(l.id)));
+ const same=s=>s.course===course&&s.stage===stage;
+ const latest=new Map(),seen=new Set();
+ for(const s of v.history){
+  if(!same(s))continue;
+  for(let i=0;i<s.tasks.length;i++){
+   const t=s.tasks[i];seen.add(t.id);if(!coachSafeAt(s.completed,now))continue;
+   const q=task(t);if(!eligible(q))continue;
+   const old=latest.get(t.id);if(!old||s.completed>=old.at)latest.set(t.id,{q,a:s.answers[i],at:s.completed,session:s.id,mode:s.mode});
+  }
+ }
+ const meta=metaProfile(v,now,course,stage),hist=v.history;
+ for(const signal of meta.signals){
+  const item=signal.items.find(r=>usable(r.uid)&&r.session!==priorResult&&!hist.some(s=>same(s)&&s.completed>r.at&&['drill','calc','repair'].includes(s.mode)&&s.tasks.some(t=>task(t)?.uid===r.uid)));
+  if(item)return {kind:'repair',uid:item.uid,result:item.session,title:signal.title,reason:signal.reason};
+ }
+ const pending=[...meta.manualPending,...meta.hypPending].find(r=>r.session!==priorResult&&usable(r.uid)&&eligible(task(hist.find(s=>s.id===r.session)?.tasks[r.index])));
+ if(pending)return {kind:'result',result:pending.session,title:pending.mode==='hypothesis'?'가설 판단·자기 점검 확인':'작성한 답안 자기 점검',reason:'이미 제출한 답안의 확인되지 않은 항목을 직접 점검합니다. 정규 숙달에는 반영하지 않습니다.'};
+ const success=mode=>[...latest.values()].some(r=>r.mode===mode&&answered(r.q,r.a)&&(mode==='transfer'?grade(r.q,r.a).correct===true&&!['불확실','추측'].includes(r.a.confidence):r.a.self===true));
+ const permitted={transfer:true,explain:success('transfer'),integrate:success('transfer')&&success('explain'),hypothesis:success('transfer')&&success('explain')&&success('integrate')};
+ const banks={transfer,explain:reasoning,integrate:integrated,hypothesis};
+ const labels={transfer:'새 상황으로 원리 적용',explain:'내 언어로 원리 설명',integrate:'여러 개념 연결',hypothesis:'가설 수립과 반례 검증'};
+ const why={transfer:'정규 확인을 마친 단원의 원리를 새로운 상황에 적용합니다.',explain:'이 과정의 적용 문제 정답 근거가 있으므로 선택지 없이 설명해 봅니다.',integrate:'적용 정답 및 설명형 자기 확인 기록이 있고 연결된 모든 단원에 숙달 기록이 있습니다.',hypothesis:'적용 정답·설명 및 통합 자기 확인 기록을 바탕으로 새 증거에 따른 판단을 연습합니다.'};
+ for(const mode of [...ASSISTANT_MODES].reverse()){
+  if(!permitted[mode])continue;
+  const ids=[...banks[mode]].filter(([id,q])=>!seen.has(id)&&eligible(q)&&units.get(q.uid).course===course&&units.get(q.uid).stage===stage).map(([id])=>id);
+  if(!ids.length)continue;
+  const excluded=[...new Set([...avoid,...[...units.keys()].filter(id=>!usable(id))])];
+  const session=makeSession(v,course,stage,mode,null,now%1000000001,now,excluded,[ids[0]]);
+  if(session&&session.tasks.length===1)return {kind:'session',mode,course,stage,taskId:ids[0],session,title:labels[mode],reason:why[mode]};
+ }
  return null
 }
 function diagnosis(v,course=null,stage=null){
@@ -840,5 +879,5 @@ function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}
  return validSession(s,false)?s:null
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
