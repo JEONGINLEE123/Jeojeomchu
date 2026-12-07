@@ -385,3 +385,28 @@ test('v5.27: prior v5.26 transfer record and its statistics reconstruct unchange
  const v=P.fresh(),s=start(v,'fire-core','필기','transfer',null);fill(s);s.answers[0].confidence='확실';assert.ok(P.finish(v,20000));assert.ok(P.valid(v));assert.equal(P.transferStats(v,'fire-core','필기').correct,1);
  assert.ok(v.history[0].answers.every(a=>a.reasoningChecks===undefined));assert.equal(P.reasoningStats(v,'fire-core','필기').observed,0);
 });
+
+/* v5.28: integrated concepts, separate evidence, all linked units excluded while pending. */
+test('v5.28: 20 multi-unit situations and course-stage coverage; old IDs unchanged',()=>{
+ assert.equal(P.integratedCount,20);assert.equal(P.reasoningCount,24);assert.equal(P.transferCount,54);assert.deepEqual(P.counts,{fixed:270,templates:47,written:48});
+ let total=0,cross=0;
+ for(const key of new Set(P.units.map(u=>u.course+'|'+u.stage))){const [course,stage]=key.split('|'),v=P.fresh(),n=P.integratedStats(v,course,stage).total;assert.equal(n,4);total+=n;const seen=new Set();let now=10000;
+  while(seen.size<n){const s=start(v,course,stage,'integrate',null,now,125);assert.equal(s.tasks.length,1);const t=s.tasks[0],q=P.task(t);assert.ok(q.integrated&&q.reasoning&&q.kind==='text'&&t.id.startsWith('z-'));assert.ok(!seen.has(t.id));seen.add(t.id);
+   assert.ok(q.links.length>=2&&q.links.some(l=>l.id===q.uid));assert.equal(new Set(q.links.map(l=>l.id)).size,q.links.length);assert.ok(q.links.every(l=>P.units.some(u=>u.id===l.id)&&l.role));if(q.links.some(l=>P.units.find(u=>u.id===l.id).course!==course))cross++;
+   assert.equal(P.task({...t,kind:'choice'}),null);const tamper=clone(s);tamper.mode='explain';assert.equal(P.validSession(tamper,false),false);
+   const linked=q.links.find(l=>l.id!==q.uid).id;assert.ok(P.integratedStats(P.fresh(),course,stage,[linked]).total<n);
+   const excluded=P.makeSession(P.fresh(),course,stage,'integrate',null,125,now,[linked]);if(excluded)assert.ok(excluded.tasks.every(t=>P.task(t).links.every(l=>l.id!==linked)));
+   fill(s);assert.ok(P.finish(v,now+1));const h=v.history.at(-1);assert.equal(P.grade(q,h.answers[0]).correct,null);for(let k=0;k<3;k++)assert.ok(P.setReasoningCheck(q,h.answers[0],k,true));assert.ok(P.valid(v));now+=100;
+  }
+  const stats=P.integratedStats(v,course,stage);assert.equal(stats.observed,n);assert.equal(stats.checked,n);assert.equal(stats.met,n);assert.equal(P.reasoningStats(v,course,stage).observed,0);assert.equal(P.transferStats(v,course,stage).observed,0);assert.deepEqual(P.diagnosis(v,course,stage),[]);assert.ok(P.units.every(u=>P.pathProfile(u.id,v,[],{},now).correctFamilies===0));
+  assert.equal(P.makeSession(v,course,stage,'integrate',null,125,now,P.units.map(u=>u.id)),null);
+ }assert.equal(total,20);assert.ok(cross>=6);
+});
+test('v5.28: actual app hides concept chain before submission, preserves draft and checks, and never changes mastery',()=>{
+ let b=boot();b.openPracticeHub('fire-core','drill');assert.match(b.practiceHubPage(),/개념 연결 · 통합 사고/);
+ b.practiceStart('fire-core','필기','integrate',null);let p=b.practiceCurrent();assert.ok(p.q.integrated);assert.doesNotMatch(b.practicePage(),/원리 연결도|모형 답안:|세 가지 자기 점검 기준/);
+ b.practiceInput('text','여러 원리를 연결한 초안');const saved=clone(b.state());b=boot(saved);b.openPracticeActive();assert.deepEqual(b.practiceCurrent().q,p.q);assert.equal(b.practiceCurrent().a.value,'여러 원리를 연결한 초안');
+ b.practiceInput('text',p.q.answer);b.practiceLock();assert.match(b.practicePage(),/원리 연결도/);assert.match(b.practicePage(),/readonly/);b.practiceMove(1);
+ const h=b.state().practiceV59.history.at(-1);assert.equal(h.mode,'integrate');assert.match(b.practiceResultPage(),/통합 사고 결과 해석/);b.practiceCriterion(h.id,0,0,true);b.practiceCriterion(h.id,0,1,false);b.practiceCriterion(h.id,0,2,true);
+ b=boot(clone(b.state()));b.openPracticeResult(h.id);assert.deepEqual(b.state().practiceV59.history.at(-1).answers[0].reasoningChecks,[true,false,true]);assert.equal(b.state().practiceV59.history.at(-1).answers[0].self,false);assert.deepEqual(b.state().units,{});assert.ok(b.stateValid(b.state()));
+});
