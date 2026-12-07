@@ -99,7 +99,8 @@ function validAnswer(q,a,done){
  if(!obj(a)||![null,'확실','불확실','추측'].includes(a.confidence)||typeof a.reason!=='string'||a.reason!==''&&!reasons.includes(a.reason)||typeof a.locked!=='boolean'||![null,true,false].includes(a.self)||a.self!==null&&(!done||q.kind!=='text'||!answered(q,a)))return false;
  if(q.hypothesis){
   if(typeof a.initial!=='string'||a.initial.length>500||typeof a.initialSealed!=='boolean'||!a.initialSealed&&(a.value!==''||a.locked||done||a.confidence!==null))return false;
- }else if(a.initial!==undefined||a.initialSealed!==undefined)return false;
+  if(a.judgment!==undefined&&(!done||!a.initial.trim()||!answered(q,a)||!['유지','수정','판단 보류'].includes(a.judgment)))return false;
+ }else if(a.initial!==undefined||a.initialSealed!==undefined||a.judgment!==undefined)return false;
  if(q.reasoning){
   const c=a.reasoningChecks;if(!Array.isArray(c)||c.length!==3||c.some(v=>![null,true,false].includes(v)))return false;
   if((!done||!answered(q,a))&&c.some(v=>v!==null))return false;
@@ -218,6 +219,78 @@ function sealHypothesis(q,a,skip=false){
 function setReasoningCheck(q,a,index,value){
  if(!q?.reasoning||!a?.locked||!answered(q,a)||!int(index,0,2)||![null,true,false].includes(value)||!Array.isArray(a.reasoningChecks)||a.reasoningChecks.length!==3)return false;
  a.reasoningChecks[index]=value;a.self=a.reasoningChecks.every(v=>v!==null)?a.reasoningChecks.every(Boolean):null;return true
+}
+/* v5.30: read-only observations, latest retained family within 30 days.
+ * Self-reported confidence is ordinal, not a probability. No psychometric score.
+ * Exclude incomplete/format answers and mocks from confidence comparisons.
+ * Group by kind + stable ID: legacy fixed-as-text and choice are not equivalent. */
+const META_DAYS=30,META_MIN=5;
+function setJudgment(q,a,value){
+ if(!q?.hypothesis||!a?.locked||!a.initialSealed||typeof a.initial!=='string'||!a.initial.trim()||!answered(q,a)||![null,'유지','수정','판단 보류'].includes(value))return false;
+ if(value===null)delete a.judgment;else a.judgment=value;return true
+}
+function metaProfile(v,now=Date.now(),course=null,stage=null){
+ const latest=new Map(),recent=Array.isArray(v?.history)?v.history:[];
+ for(const s of recent){
+  if(!coachSafeAt(s?.completed,now)||course&&s.course!==course||stage&&s.stage!==stage||!validSession(s,true))continue;
+  for(let i=0;i<s.tasks.length;i++){
+   const t=s.tasks[i],q=task(t),a=s.answers[i],key=t.kind+':'+t.id,old=latest.get(key);
+   if(old&&(old.at>s.completed||old.at===s.completed&&old.session>s.id))continue;
+   latest.set(key,{key,uid:q.uid,course:s.course,stage:s.stage,mode:s.mode,session:s.id,index:i,at:s.completed,q,a});
+  }
+ }
+ const rows=[...latest.values()].sort((a,b)=>b.at-a.at||b.session-a.session||a.index-b.index);
+ const objective={total:0,correct:0,wrong:0,missing:0,format:0,unreported:0,mock:0},confidence=Object.fromEntries(['확실','불확실','추측'].map(k=>[k,{n:0,correct:0,wrong:0}]));
+ const manual={total:0,submitted:0,missing:0,checked:0,met:0,notMet:0,unchecked:0,partial:0,criterionMet:0,criterionNotMet:0,criterionUnknown:0,byMode:{}};
+ const judgment={total:0,paired:0,initialOnly:0,revisionOnly:0,neither:0,maintain:0,revise:0,defer:0,unreported:0};
+ const wrongReasons=new Map(),wrongFocus=new Map(),highWrong=[],lowCorrect=[],formatRows=[],manualPending=[],hypPending=[];
+ const confSessions=new Set();
+ const evidence=r=>({uid:r.uid,course:r.course,stage:r.stage,session:r.session,index:r.index,at:r.at,focus:r.q.focus,key:r.key,mode:r.mode});
+ const group=(map,k,r)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(evidence(r))};
+ for(const r of rows){
+  const {q,a}=r,submitted=answered(q,a),g=grade(q,a);
+  if(q.kind==='text'){
+   manual.total++;
+   const m=manual.byMode[r.mode]??={total:0,submitted:0,checked:0,met:0,notMet:0,unchecked:0,partial:0};m.total++;
+   if(q.hypothesis){
+    judgment.total++;const initial=!!a.initial.trim();
+    if(initial&&submitted){judgment.paired++;if(a.judgment==='유지')judgment.maintain++;else if(a.judgment==='수정')judgment.revise++;else if(a.judgment==='판단 보류')judgment.defer++;else{judgment.unreported++;hypPending.push(evidence(r))}}
+    else if(initial)judgment.initialOnly++;else if(submitted)judgment.revisionOnly++;else judgment.neither++;
+   }
+   if(!submitted){manual.missing++;continue}manual.submitted++;m.submitted++;
+   if(a.self!==null){manual.checked++;m.checked++;if(a.self===true){manual.met++;m.met++}else{manual.notMet++;m.notMet++}}
+   else{manual.unchecked++;m.unchecked++;manualPending.push(evidence(r));if(q.reasoning&&a.reasoningChecks.some(x=>x!==null)){manual.partial++;m.partial++}}
+   if(q.reasoning)for(const c of a.reasoningChecks){if(c===true)manual.criterionMet++;else if(c===false)manual.criterionNotMet++;else manual.criterionUnknown++}
+   continue
+  }
+  objective.total++;
+  if(!submitted){objective.missing++;continue}
+  if(q.kind==='calc'&&g.rows.some(f=>['unit','unit-or-format','format','invalid'].includes(f.status))){objective.format++;formatRows.push(evidence(r));continue}
+  if(g.correct===true)objective.correct++;else{objective.wrong++;group(wrongFocus,q.focus,r);if(a.reason)group(wrongReasons,a.reason,r)}
+  if(r.mode==='mock'){objective.mock++;continue}
+  if(a.confidence===null){objective.unreported++;continue}
+  const c=confidence[a.confidence];if(!c)continue;
+  c.n++;if(g.correct===true)c.correct++;else c.wrong++;confSessions.add(r.session);
+  if(a.confidence==='확실'&&!g.correct)highWrong.push(evidence(r));
+  if(a.confidence!=='확실'&&g.correct)lowCorrect.push(evidence(r));
+ }
+ const explicit=Object.values(confidence).reduce((n,x)=>n+x.n,0);
+ function grouped(map){return [...map].map(([label,items])=>({label,count:items.length,sessions:new Set(items.map(r=>r.session)).size,items})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))}
+ const reasons=grouped(wrongReasons),focus=grouped(wrongFocus),signals=[];
+ const recurrent=items=>items.length>=2&&new Set(items.map(x=>x.session)).size>=2;
+ // A minimum sample is a conservative display rule, not statistical validation.
+ if(explicit>=META_MIN&&recurrent(highWrong))signals.push({type:'high-wrong',title:'확신한 답안에서 반복 오답 관측',count:highWrong.length,items:highWrong,reason:'서로 다른 문항군의 오답이 여러 제출에서 관측되었습니다. 문제 조건과 적용 공식의 전제를 먼저 비교하세요.'});
+ if(explicit>=META_MIN&&recurrent(lowCorrect))signals.push({type:'low-correct',title:'불확실·추측으로 표시한 답안에서 반복 정답 관측',count:lowCorrect.length,items:lowCorrect,reason:'정답이지만 확신이 낮았던 이유를 설명하고 다른 조건에서 다시 확인하세요.'});
+ for(const z of reasons.filter(x=>x.count>=2&&x.sessions>=2).slice(0,3))signals.push({type:'self-reason',title:'반복 자기 분류: '+z.label,count:z.count,items:z.items,reason:'직접 선택한 오답 원인입니다. 실제 인지적 원인으로 확정하지 않고 관련 풀이를 비교합니다.'});
+ if(recurrent(formatRows))signals.push({type:'format',title:'여러 계산 문항의 단위·입력 형식 신호',count:formatRows.length,items:formatRows,reason:'값의 정확성과 단위·형식 요구를 분리해 확인하세요.'});
+ return {days:META_DAYS,observed:rows.length,archived:Number.isSafeInteger(v?.archived)&&v.archived>=0?v.archived:0,objective,confidence,explicit,confidenceSessions:confSessions.size,confidenceLimited:explicit<META_MIN||confSessions.size<2,manual,judgment,reasons,focus,signals,manualPending,hypPending};
+}
+function metaRecommendation(profile,avoid=[]){
+ if(!profile)return null;
+ for(const s of profile.signals||[]){const r=s.items.find(x=>!avoid.includes(x.uid));if(r)return {kind:'drill',uid:r.uid,course:r.course,stage:r.stage,result:r.session,title:s.title,reason:s.reason}}
+ const m=profile.manualPending?.[0];if(m)return {kind:'result',result:m.session,title:'작성한 서술형 자기 점검',reason:'제출한 답안과 모형 답안을 비교하고 확인하지 않은 항목을 직접 평가하세요.'};
+ const h=profile.hypPending?.[0];if(h)return {kind:'result',result:h.session,title:'가설 판단 변화 기록',reason:'처음 세운 가설을 유지했는지, 수정했는지, 판단을 보류했는지 스스로 기록하세요.'};
+ return null
 }
 function diagnosis(v,course=null,stage=null){
  let by=new Map(),latest=new Set();
@@ -767,5 +840,5 @@ function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}
  return validSession(s,false)?s:null
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
