@@ -3,7 +3,7 @@ window.CERT_PRACTICE_V59=(()=>{
 'use strict';
 const V=1,MAX=80,BUDGET=180000,REVIEW_LIMIT=200000,WR=window.CERT_WRITTEN,CALC=window.CERT_CALC_V59,CS=window.CERT_COURSES||[],BANK=window.CERT_PRACTICE_BANK_V1||[],TEXT_BANK=window.CERT_PRACTICE_TEXT_V1||[];
 const units=new Map(CS.flatMap(c=>c.units.map(u=>[u.id,{id:u.id,title:u.title,stage:u.stage,course:c.id}])));
-const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),written=new Map(),transfer=new Map(),reasoning=new Map(),integrated=new Map(),hypothesis=new Map(),counts=Object.create(null),textCounts=Object.create(null);
+const courseIds=new Set(CS.map(c=>c.id)),fixed=new Map(),written=new Map(),transfer=new Map(),reasoning=new Map(),integrated=new Map(),examIntegrated=new Map(),hypothesis=new Map(),counts=Object.create(null),textCounts=Object.create(null);
 // Local study-area classification, not a claim of comprehensive official-subject coverage.
 const areaSets=[
  ['전력·부하·역률','ep01 ep03 ep11 ep16'],
@@ -56,6 +56,14 @@ for(const row of window.CERT_INTEGRATED_V528||[]){
  if(row.length!==8||!units.has(uid)||integrated.has(id)||[prompt,answer,c1,c2,c3,focus].some(x=>typeof x!=='string'||!x.trim())||new Set([c1,c2,c3]).size!==3||!Array.isArray(links)||links.length<2||links.length>4||links.some(x=>!Array.isArray(x)||x.length!==2||!units.has(x[0])||typeof x[1]!=='string'||!x[1].trim())||new Set(links.map(x=>x[0])).size!==links.length||!links.some(x=>x[0]===uid))throw Error('Invalid integrated bank '+uid);
  integrated.set(id,{uid,prompt,answer,focus,explain:'각 원리의 적용 조건과 그 사이의 연결을 직접 비교하세요. 다른 타당한 설명도 가능합니다.',rubric:true,criteria:[c1,c2,c3],reasoning:true,integrated:true,links:links.map(([id,role])=>({id,role}))});
 }
+// v5.38: explicitly targeted exam cases, isolated from legacy integration selection.
+for(const row of window.CERT_EXAM_CASES_V538||[]){
+ const [id,uid,links,title,diagram,prompt,answer,c1,c2,c3]=row;
+ if(row.length!==10||id!=='ec-'+uid+'-v538'||examIntegrated.has(id)||!units.has(uid)||!Array.isArray(links)||links.length<2||links.length>4||new Set(links.map(l=>l?.[0])).size!==links.length||!links.some(l=>l?.[0]===uid)||links.some(l=>!Array.isArray(l)||l.length!==2||!units.has(l[0])||typeof l[1]!=='string'||!l[1].trim())||[title,diagram,prompt,answer,c1,c2,c3].some(x=>typeof x!=='string'||!x.trim())||new Set([c1,c2,c3]).size!==3)throw Error('Invalid exam case '+uid);
+ examIntegrated.set(id,{uid,title,diagram,prompt,answer,focus:title,links:links.map(([id,role])=>({id,role})),explain:'도식은 문제의 가상 조건입니다. 계산 근거와 판단 범위를 비교하고 세 기준을 직접 확인하세요.',rubric:true,criteria:[c1,c2,c3],reasoning:true,integrated:true,examCase:true});
+}
+function examCaseOptions(course,stage,avoid=[]){return [...examIntegrated].filter(([,q])=>units.get(q.uid).course===course&&units.get(q.uid).stage===stage&&q.links.every(l=>!avoid.includes(l.id))).map(([id])=>id)}
+function examCalcOptions(course,stage,avoid=[]){return (CALC?.advancedIds||[]).filter(id=>{const u=units.get(CALC.uid(id));return u&&u.course===course&&u.stage===stage&&!avoid.includes(u.id)})}
 // v5.29: independent staged reasoning cases.
 for(const row of window.CERT_HYPOTHESIS_V529||[]){
  const [uid,prompt,evidence,answer,c1,c2,c3,focus]=row,id='h-'+uid+'-1';
@@ -72,6 +80,7 @@ function task(t){
  if(t.kind==='calc'){let q=CALC?.make(t.id,t.seed);return q?{...q,kind:t.kind}:null}
  if(t.kind==='text'&&hypothesis.has(t.id))return {...hypothesis.get(t.id),id:t.id,kind:'text'};
  if(t.kind==='text'&&integrated.has(t.id))return {...integrated.get(t.id),id:t.id,kind:'text'};
+ if(t.kind==='text'&&examIntegrated.has(t.id))return {...examIntegrated.get(t.id),id:t.id,kind:'text'};
  if(t.kind==='text'&&reasoning.has(t.id))return {...reasoning.get(t.id),id:t.id,kind:'text'};
  if(t.kind==='text'&&written.has(t.id))return {...written.get(t.id),id:t.id,kind:'text'};
  let b=fixed.get(t.id)||(t.kind==='choice'?transfer.get(t.id):null);if(!b)return null;if(t.kind==='text')return {...b,id:t.id,kind:'text'};
@@ -133,7 +142,7 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[],onlyIds=null){
  let r=rng((seed+v.seq*7919)>>>0),allowed=[...units.values()].filter(u=>u.course===course&&u.stage===stage&&(uid===null||uid===u.id)&&!avoid.includes(u.id));if(!allowed.length)return null;
  let selected=[],seenFixed=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind!=='calc').map(t=>t.id))),seenCalc=new Set(v.history.flatMap(s=>s.tasks.filter(t=>t.kind==='calc').map(t=>t.id+':'+t.seed)));
  const rows=u=>shuffle([...fixed].filter(([,b])=>b.uid===u.id).map(([id])=>id),r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)));
- const variants=u=>shuffle(CALC.ids.filter(id=>CALC.uid(id)===u.id),r);
+ const variants=u=>shuffle((mode==='calc'&&onlyIds!==null?[...CALC.ids,...(CALC.advancedIds||[])]:CALC.ids).filter(id=>CALC.uid(id)===u.id&&(mode!=='calc'||permit(id))),r);
  const textRows=u=>shuffle([...written].filter(([,b])=>b.uid===u.id).map(([id])=>id),r).sort((a,b)=>Number(seenFixed.has(a))-Number(seenFixed.has(b)));
  const addFixed=(id,kind)=>{if(id&&!selected.some(t=>t.id===id))selected.push({id,kind,seed:r(1000000001)})};
  const addCalc=id=>{if(!id)return;let seed=r(1000000001);while(seenCalc.has(id+':'+seed)||selected.some(t=>t.id===id&&t.seed===seed))seed=(seed+1)%1000000001;selected.push({id,kind:'calc',seed})};
@@ -145,7 +154,7 @@ function makeSession(v,course,stage,mode,uid,seed,now,avoid=[],onlyIds=null){
   if(ids.length)addFixed(ids[0],'text');
  }else if(mode==='integrate'){
   const last=new Map();for(const h of v.history)if(h.mode==='integrate')for(const t of h.tasks)last.set(t.id,h.completed);
-  const ids=shuffle([...integrated].filter(([id,q])=>permit(id)&&allowed.some(u=>u.id===q.uid)&&q.links.every(l=>!avoid.includes(l.id))).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
+  const ids=shuffle((onlyIds===null?[...integrated]:[...integrated,...examIntegrated]).filter(([id,q])=>permit(id)&&allowed.some(u=>u.id===q.uid)&&q.links.every(l=>!avoid.includes(l.id))).map(([id])=>id),r).sort((a,b)=>(last.get(a)??-1)-(last.get(b)??-1));
   if(ids.length)addFixed(ids[0],'text');
  }else if(mode==='explain'){
   const last=new Map();for(const h of v.history)if(h.mode==='explain')for(const t of h.tasks)last.set(t.id,h.completed);
@@ -884,5 +893,5 @@ function makePathSession(v,course,stage,uid,seed,now,avoid=[],logs=[],records={}
  return validSession(s,false)?s:null
 }
 
-return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,retentionInfo,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
+return {version:V,fresh,valid,validSession,task,gradeField,grade,answered,emptyAnswer,makeSession,finish,retentionInfo,summary,expired,diagnosis,previousSignals,recommend,area,coverage,coachEvidence,coachLinks,coachRoute,coachPlans,pathProfile,pathProfiles,makePathSession,transferStats,transferCount:transfer.size,reasoningCount:reasoning.size,reasoningStats,integratedCount:integrated.size,integratedStats,examCaseOptions,examCalcOptions,examCaseCount:examIntegrated.size,examCalcCount:CALC?.advancedIds?.length||0,examCaseStats:(v,course,stage,avoid=[])=>rubricStats(v,course,stage,avoid,examIntegrated,'integrate'),hypothesisCount:hypothesis.size,hypothesisStats,sealHypothesis,setReasoningCheck,setJudgment,metaProfile,metaRecommendation,assistantSupplement,units:[...units.values()],reasons,counts:{fixed:fixed.size,templates:CALC?.ids.length||0,written:written.size},numericUnits:[...new Set((CALC?.ids||[]).map(id=>CALC.uid(id)))]};
 })();
