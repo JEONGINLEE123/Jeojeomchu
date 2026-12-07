@@ -576,8 +576,269 @@ function dashGroup(title,description,icon,content,kind='plain',opened=false){
  if(!content)return '';
  return '<details class="dash-group dash-group-'+kind+'"'+(opened?' open':'')+'><summary><span class="dash-group-icon">'+dashIcon(icon)+'</span><span>'+esc(title)+'<small>'+esc(description)+'</small></span></summary><div class="dash-group-body">'+content+'</div></details>'
 }
+/* v5.22: scope navigation; topic mapping is not official completeness or mastery. */
+const COVERAGE_GUIDE=[
+ {
+  "id": "elec-theory",
+  "title": "전기산업기사 필기",
+  "period": "2027~2029년",
+  "official": "https://www.q-net.or.kr/crf005.do?id=crf00501&jmCd=2140&jobSearch=N",
+  "evidence": "과목·게시 기간·검정형식 공식 확인. 주요항목은 공개 2차 요약과 대조.",
+  "secondary": "https://exam.martius.kr/licenses/electrical-industrial-engineer/study",
+  "rows": [
+   [
+    "회로이론",
+    [
+     0,
+     6,
+     9,
+     13,
+     14,
+     15
+    ],
+    "기초 전기, 회로 해석, 교류·과도·고조파·대칭좌표·단자망. 세부 공식·문항 전수 대조 필요."
+   ],
+   [
+    "전기자기학",
+    [
+     16,
+     17,
+     19,
+     21,
+     22,
+     23
+    ],
+    "정전·자기·유도·전자계. 특수 해법과 경계조건 문제의 범위 확인 필요."
+   ],
+   [
+    "전기기기",
+    [
+     24,
+     26,
+     28,
+     30,
+     31,
+     32
+    ],
+    "직류·변압·유도·동기·전력변환·제어. 교류정류자기 등 별도 기종 보강 필요."
+   ],
+   [
+    "전력공학",
+    [
+     33,
+     35,
+     37,
+     38,
+     39,
+     40,
+     41
+    ],
+    "발변전·송배전·보호·배선. 개별 개폐기 및 운용 세부범위 확인 필요."
+   ],
+   [
+    "전기설비기술기준",
+    [
+     42,
+     43,
+     44,
+     46,
+     48,
+     49,
+     50
+    ],
+    "총칙·저압·고압·철도·분산전원. 법정 수치·표·예외·시행일 전수 확인 필요."
+   ]
+  ]
+ },
+ {
+  "id": "elec-practical",
+  "title": "전기산업기사 실기",
+  "period": "2027~2029년",
+  "official": "https://www.q-net.or.kr/crf005.do?id=crf00501&jmCd=2140&jobSearch=N",
+  "evidence": "공식: 전기설비설계 및 관리, 필답형 2시간. 아래는 2차 공개 주요항목을 기준으로 연결한 자체 학습 지도.",
+  "secondary": "https://exam.martius.kr/licenses/electrical-industrial-engineer/study",
+  "rows": [
+   [
+    "전기계획",
+    [
+     "ep03",
+     "ep16"
+    ],
+    "수요와 용량·경제성, 예비전원 및 저장장치 범위 보강."
+   ],
+   [
+    "전기설계",
+    [
+     "ep01",
+     "ep02",
+     "ep09",
+     "ep10",
+     "ep12",
+     "ep13"
+    ],
+    "계산·도면·피뢰 개념 보강. 실제 설계도서와 법규 세부 조건 미검증."
+   ],
+   [
+    "자동제어 운용",
+    [
+     "ep14",
+     "ep15"
+    ],
+    "유접점·PLC 비교 및 전동기. 실제 프로그램 설계·법정 안전 요건 미검증."
+   ],
+   [
+    "전기설비 운용 및 유지관리",
+    [
+     "ep04",
+     "ep05",
+     "ep06",
+     "ep07",
+     "ep08",
+     "ep11",
+     "ep16"
+    ],
+    "변압·보호·계측·역률·유지관리·예비전원. 설비별 실제 절차 및 검사 기준 미검증."
+   ],
+   [
+    "감리: 계획·여건조사·행정·안전·기성준공·설계검토",
+    [
+     "ep02",
+     "ep08",
+     "ep12"
+    ],
+    "감리 업무 개념과 문서 일치·상태 관측 보강. 업무별 법정 권한·시점·서식·적용 기준은 전수 검토 필요."
+   ]
+  ]
+ },
+ {
+  "id": "safety-core",
+  "title": "산업안전산업기사",
+  "period": "2027~2029년",
+  "official": "https://www.q-net.or.kr/crf005.do?id=crf00503s02&jmCd=2381&jmInfoDivCcd=B0",
+  "evidence": "공식: 출제기준 게시 기간 및 필답형+작업형 확인. 공개 2차 자료들은 2027년 기계·건설 통합 및 80문항·120분을 안내하지만, 공식 첨부와 해당 연도 시행 법령을 직접 대조하지 못해 시험 형식은 확정 반영하지 않음.",
+  "secondary": "https://ecbt.kr/cert/industrial-engineer-industrial-safety/revision-2027",
+  "rows": [
+   [
+    "산업재해 예방 및 안전보건교육",
+    [
+     "sa01",
+     "sa03",
+     "sa04",
+     "sa16"
+    ],
+    "조직·재해통계·교육·보호구·표지·산업심리 보강. 세부 법규와 수치 미검증."
+   ],
+   [
+    "인간공학 및 위험성 평가·관리",
+    [
+     "sa02",
+     "sa05",
+     "sa06",
+     "sa15"
+    ],
+    "인간공학·위험 평가·FTA·노출 및 Work Sampling 보강."
+   ],
+   [
+    "기계·기구 및 건설 안전",
+    [
+     "sa07",
+     "sa08",
+     "sa14"
+    ],
+    "기계·운반·가시설·비파괴검사·안전관리비 개념 보강. 과목 통합은 2차 자료 안내."
+   ],
+   [
+    "전기 및 화학설비 안전",
+    [
+     "sa09",
+     "sa10",
+     "sa11",
+     "sa12",
+     "sa13"
+    ],
+    "감전·과전류·정전기·방폭·SDS·밀폐·연소. 설비별 법정 기준과 안전 실무 전수 대조 필요."
+   ],
+   [
+    "실기: 산업안전 실무",
+    [
+     "sa17",
+     "sa18",
+     "sa19",
+     "sa20"
+    ],
+    "자체 가상 상황 및 필답형 연습. 공식 영상 작업형·채점표·전체 범위를 대체하지 않음."
+   ]
+  ]
+ },
+ {
+  "id": "fire-core",
+  "title": "소방설비산업기사(전기)",
+  "period": "2026~2027년",
+  "official": "https://www.q-net.or.kr/crf005.do?id=crf00503s02&jmCd=2910&jmInfoDivCcd=B0",
+  "evidence": "공식: 필기 4과목, 실기 소방전기시설설계 및 시공 실무, 필답형 2시간 30분. 아래 단원 연결은 자체 분류.",
+  "secondary": null,
+  "rows": [
+   [
+    "소방원론",
+    [
+     "fi01",
+     "fi02",
+     "fi03"
+    ],
+    "연소·열전달·약제·건축방화와 연기 원리 보강. 세부항목 확인 필요."
+   ],
+   [
+    "소방전기일반",
+    [
+     "fi04",
+     "fi05",
+     "fi06",
+     "fi07",
+     26,
+     31
+    ],
+    "회로·전력·릴레이·전압강하·변압기·전력변환 연계. 전자회로 세부 범위 보강 필요."
+   ],
+   [
+    "소방관계법규",
+    [
+     "fi08"
+    ],
+    "법령 체계·적용 시점. 개별 법률·하위법령·수치·예외는 공식 원문 확인 필요."
+   ],
+   [
+    "소방전기시설의 구조 및 원리",
+    [
+     "fi09",
+     "fi10",
+     "fi11",
+     "fi12",
+     "fi13",
+     "fi14"
+    ],
+    "감지·속보·누전경보·비상전력·통신보조·연동 개념 보강. 설비별 상세 NFPC/NFTC 미검증."
+   ],
+   [
+    "실기: 설계 및 시공 실무",
+    [
+     "fi15",
+     "fi16",
+     "fi17",
+     "fi18"
+    ],
+    "회로·축전지·도면·물량·공량 개념. 설계도서와 감리·준공·점검의 세부 요구 미검증."
+   ]
+  ]
+ }
+];
+function coveragePanel(course=null){
+ const items=COVERAGE_GUIDE.filter(g=>!course||g.id===course);
+ if(!items.length)return '';
+ return '<section class="panel coverage-guide"><div class="eyebrow">EXAM SCOPE · 2026.12.07 확인</div><h3>출제범위 지도와 보완 교재</h3><p class="muted">단원 105개 심층화와 공식 출제기준 충족은 다른 판단입니다. 이 지도는 학습 연결과 남은 검증 항목을 표시하며, 실제 숙달·합격률을 계산하지 않습니다. 첨부 기준 세부항목 전수 대조는 미완료입니다.</p>'+items.map(g=>'<details class="section coverage-course"><summary><b>'+esc(g.title)+' · '+esc(g.period)+'</b></summary><p class="footnote">'+esc(g.evidence)+'</p><p><a class="source" href="'+esc(g.official)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 종목 정보 및 출제기준</a>'+(g.secondary?' · <a class="source" href="'+esc(g.secondary)+'" target="_blank" rel="noopener noreferrer">주요항목 참고(2차 자료)</a>':'')+'</p>'+g.rows.map(([topic,ids,note])=>'<div class="section coverage-row"><b>'+esc(topic)+'</b><p class="muted">'+esc(note)+'</p><div class="row wrap">'+ids.map(id=>{const unit=typeof id==='number'?ELECTRIC_UNITS.get(id):unitById.get(id);if(!unit)return '';return btn((typeof id==='number'?'전기 필기 · ':'')+unit.title,typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')}).join('')+'</div></div>').join('')+'</details>').join('')+'</section>';
+}
+
 function libraryPage(){
- return '<div class="eyebrow">REFERENCE LIBRARY</div><h1>교재와 개념 검색</h1><p class="muted">공식 유도·원리·단계별 예제를 다시 읽습니다. 정규 학습 기록은 바뀌지 않습니다.</p>'+knowledgeSummary()+textbookPanel()+CS.map(c=>'<section class="panel dash-library-course"><h3>'+esc(c.title)+'</h3>'+(PRACTICAL_VIEW?.referenceList(c,btn)||btn('수업 목록 보기',"openCourse('"+c.id+"')",'wide'))+'</section>').join('')+btn('학습으로 돌아가기',"openView('study')",'wide')
+ return '<div class="eyebrow">REFERENCE LIBRARY</div><h1>교재와 개념 검색</h1><p class="muted">공식 유도·원리·단계별 예제를 다시 읽습니다. 정규 학습 기록은 바뀌지 않습니다.</p>' +coveragePanel()+knowledgeSummary()+textbookPanel()+CS.map(c=>'<section class="panel dash-library-course"><h3>'+esc(c.title)+'</h3>'+(PRACTICAL_VIEW?.referenceList(c,btn)||btn('수업 목록 보기',"openCourse('"+c.id+"')",'wide'))+'</section>').join('')+btn('학습으로 돌아가기',"openView('study')",'wide')
 }
 function reviewsPage(){
  const due=unifiedReviews(),all=unifiedReviews(nowDay(),true);
@@ -719,7 +980,7 @@ function coursePage(){
   }).join('')+'</div></section>'
  }
  out+='<section class="dash-tools"><div class="dash-section-heading"><div><h2>이 과정 학습 도구</h2><p>교재와 보충 연습은 정규 진도와 별개입니다.</p></div></div><div class="dash-tool-grid course-tool-grid">'+dashTool('calc','문제 풀이','변형·계산',"openPracticeHub('"+c.id+"','drill')",'calc')+dashTool('exam','모의시험','시간제한',"openPracticeHub('"+c.id+"','mock')",'exam')+'</div></section>';
- out+=(PRACTICAL_VIEW?.referenceList(c,btn)||'')+practicePanel(c)+dashGroup('과정 안내와 공식 종목 정보','공식 출제기준과 자체 자료 구분','book','<p>'+esc(c.desc)+'</p><p class="footnote">각 단원: 개념 → 예제 → 객관식 2문항 → 필답형 자동 계산 채점 또는 서술형 핵심 기준 첨삭. 모든 단원은 기초 콘텐츠이며 실전 합격 보장이 아닙니다.</p><p class="footnote">공식 종목 정보: <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">큐넷</a>. 자체 문제·모형 답안입니다. 공식 출제기준 세부항목 전수 감수 및 기출 난도 검증은 완료하지 않았습니다.</p>','plain')+btn('학습 메뉴로',"openView('study')",'wide');
+ out+=coveragePanel(c.id)+(PRACTICAL_VIEW?.referenceList(c,btn)||'')+practicePanel(c)+dashGroup('과정 안내와 공식 종목 정보','공식 출제기준과 자체 자료 구분','book','<p>'+esc(c.desc)+'</p><p class="footnote">각 단원: 개념 → 예제 → 객관식 2문항 → 필답형 자동 계산 채점 또는 서술형 핵심 기준 첨삭. 모든 단원은 기초 콘텐츠이며 실전 합격 보장이 아닙니다.</p><p class="footnote">공식 종목 정보: <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">큐넷</a>. 자체 문제·모형 답안입니다. 공식 출제기준 세부항목 전수 감수 및 기출 난도 검증은 완료하지 않았습니다.</p>','plain')+btn('학습 메뉴로',"openView('study')",'wide');
  return out
 }
 function startUnit(id,review=false){
@@ -1012,7 +1273,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v521-20261207';
+  f.src='/cert/electric.html?release=v522-20261207';
  });
  return electricLoading
 }
@@ -1071,11 +1332,11 @@ function practiceHubPage(){
  if(hints.length&&practiceHubKind!=='mock')out+='<section class="panel dash-review-panel"><h3>답안 근거 기반 보완 후보</h3><p class="muted">선택지·단위·수치와 직접 분류한 오류를 근거로 합니다. 실제 사고 원인을 확정하지 않습니다.</p>'+hints.slice(0,6).map(h=>'<div class="list-row"><div class="grow"><b>'+esc(h.title)+'</b><small class="source-sub">'+esc(h.signals[0].category)+'</small></div>'+btn('보완',"openPracticeRepair('"+h.uid+"')",'mini')+'</div>').join('')+'</section>';
  if(practiceCourse)out+=btn('전체 종목 보기','openPracticeHub(null,'+JSON.stringify(practiceHubKind)+')','wide');
  else out+='<section class="panel"><h3>전기산업기사 필기</h3><p>기존 전기 전용 문제은행 '+EC.bankCount+'문항 · 기출 유형 '+EC.pastCount+'문항 · 36개 개념의 수치 변형. 원래 엔진과 진도 그대로 이용합니다.</p>'+(practiceHubKind!=='mock'?btn('기존 필기 학습·문제은행',"openElectric('assistant')",'wide')+btn('수치 변형·취약 개념',"openKnowledgeMap()",'wide'):'')+(practiceHubKind!=='drill'?btn('기존 100문항·150분 자체 모의시험',"openElectric('mock')",'primary wide'):'')+'</section>';
- const scope={'elec-practical':'Q-Net 출제기준 게시: 2027~2029년 · 전기설비설계 및 관리, 실기 필답형 2시간.','safety-core':'Q-Net 출제기준 게시: 2027~2029년 · 안전보건교육, 위험성 평가·인간공학, 기계 안전, 전기·화학설비 안전, 건설 안전. 실기는 필답형+작업형이며 앱은 영상 대신 텍스트 상황을 연습합니다.','fire-core':'Q-Net 출제기준 게시: 2026~2027년 · 소방원론, 소방전기일반, 소방관계법규, 소방전기시설 구조·원리. 실기 필답형 2시간 30분.'};
+ const scope={'elec-practical':'Q-Net 출제기준 게시: 2027~2029년 · 전기설비설계 및 관리, 실기 필답형 2시간.','safety-core':'Q-Net 출제기준 게시: 2027~2029년. 기계·건설 통합 안내는 2차 자료 확인, 공식 첨부 원문과 시행 법령 대조 필요. 실기는 필답형+작업형이며 앱은 영상 대신 텍스트 상황을 연습합니다.','fire-core':'Q-Net 출제기준 게시: 2026~2027년 · 소방원론, 소방전기일반, 소방관계법규, 소방전기시설 구조·원리. 실기 필답형 2시간 30분.'};
  for(let c of list)for(let stage of ['필기','실기']){
   let us=c.units.filter(u=>u.stage===stage);if(!us.length)continue;
   let available=us.filter(u=>!avoid.includes(u.id)),calc=available.filter(u=>P59.numericUnits.includes(u.id)),call=mode=>"practiceStart('"+c.id+"','"+stage+"','"+mode+"',null)";
-  out+='<section class="panel practice-category '+(practiceHubKind==='mock'?'practice-category-mock':'practice-category-drill')+'"><div class="eyebrow">자체 문제 · '+esc(stage)+'</div><h3>'+esc(c.title)+'</h3><p class="footnote">'+esc(scope[c.id]||'')+' <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">공식 종목 정보·출제기준</a></p><p>적용문항 '+(us.length*2)+'개 · 계산 가능 단원 '+us.filter(u=>P59.numericUnits.includes(u.id)).length+'개</p><details><summary>현재 학습 영역별 문제 구성</summary>'+P59.coverage(c.id,stage).map(z=>'<div class="list-row"><div class="grow">'+esc(z.name)+'</div><small>자체 '+z.fixed+'문항 · 변형 '+z.templates+'종</small></div>').join('')+'<p class="footnote">교재에 있는 영역의 구성입니다. 공식 출제기준 전수 대응표나 공식 과목별 배점이 아닙니다.</p></details>'+
+  out+='<section class="panel practice-category '+(practiceHubKind==='mock'?'practice-category-mock':'practice-category-drill')+'"><div class="eyebrow">자체 문제 · '+esc(stage)+'</div><h3>'+esc(c.title)+'</h3><p class="footnote">'+esc(scope[c.id]||'')+' <a class="source" href="'+esc(c.source)+'" target="_blank" rel="noopener">공식 종목 정보·출제기준</a></p><p>적용문항 '+(P59.coverage(c.id,stage).reduce((n,z)=>n+z.fixed,0))+'개 · 계산 가능 단원 '+us.filter(u=>P59.numericUnits.includes(u.id)).length+'개</p><details><summary>현재 학습 영역별 문제 구성</summary>'+P59.coverage(c.id,stage).map(z=>'<div class="list-row"><div class="grow">'+esc(z.name)+'</div><small>자체 '+z.fixed+'문항 · 변형 '+z.templates+'종</small></div>').join('')+'<p class="footnote">교재에 있는 영역의 구성입니다. 공식 출제기준 전수 대응표나 공식 과목별 배점이 아닙니다.</p></details>'+
    (available.length?(practiceHubKind!=='mock'?btn('혼합 적용 문제 5개 이내',call('drill'),'wide')+(calc.length?btn('새 수치 계산 5문제',call('calc'),'wide'):''):'')+(practiceHubKind!=='drill'?btn('시간제한 자체 소형 모의시험',call('mock'),'primary wide'):''):'<p class="muted">진행 중인 정규 수업을 먼저 마무리하세요.</p>')+
    '<p class="footnote">필기 자체 시험은 객관식, 실기 자체 시험은 계산 및 서술형으로 구성됩니다. 단원 수에 따라 최대 20문항이며 공식 시험 시간·난도·배점과 다릅니다. 서술형은 제출 후 자기 확인합니다.</p>'+(practiceHubKind==='mock'?'':'<details><summary>단원별 적용 문제 및 계산 연습</summary>'+available.map(u=>'<div class="list-row"><div class="grow"><b>'+esc(u.title)+'</b><small class="source-sub">'+esc(u.id)+'</small></div>'+btn('적용',"practiceStart('"+c.id+"','"+stage+"','drill','"+u.id+"')",'mini')+(P59.numericUnits.includes(u.id)?btn('계산',"practiceStart('"+c.id+"','"+stage+"','calc','"+u.id+"')",'mini'):'')+'</div>').join('')+'</details>')+'</section>';
  }

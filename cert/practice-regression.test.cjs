@@ -218,3 +218,15 @@ test('v5.21: independent expected answers for all 76 new safety and fire items, 
  assert.equal(n,76);
  for(const u of P.units){assert.equal([1,2,3,4].filter(i=>P.task({id:'q-'+u.id+'-'+i,kind:'choice',seed:1})).length,4)}
 });
+
+test('v5.22: scope map and practice counts reflect current data without progress writes',()=>{
+ const b=boot(),before=JSON.stringify(b.state()),raw=b.local.getItem('cert-studio-v1');
+ const h=b.libraryPage();assert.match(h,/출제범위 지도와 보완 교재/);assert.match(h,/첨부 기준 세부항목 전수 대조는 미완료/);assert.match(h,/2차 자료/);
+ assert.equal((h.match(/class="section coverage-course"/g)||[]).length,4);
+ for(const c of ['elec-practical','safety-core','fire-core']){
+  b.openPracticeHub(c,'drill');const actual=[...b.practiceHubPage().matchAll(/적용문항 (\d+)개 · 계산 가능 단원/g)].map(m=>Number(m[1]));
+  const expected=['필기','실기'].filter(stage=>P.units.some(u=>u.course===c&&u.stage===stage)).map(stage=>P.coverage(c,stage).reduce((n,z)=>n+z.fixed,0));
+  assert.deepEqual(actual,expected);b.openCourse(c);assert.equal((b.coursePage().match(/class="section coverage-course"/g)||[]).length,1);
+ }
+ assert.equal(JSON.stringify(b.state()),before);assert.equal(b.local.getItem('cert-studio-v1'),raw);
+});
