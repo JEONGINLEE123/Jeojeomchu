@@ -1090,6 +1090,12 @@ function scopeV537Panel(course){
  if(!rows.length)return '';
  return '<section class="section"><h4>세부 범위 보완 · '+rows.length+'개 자체 응용</h4><p class="footnote">이 목록은 누락 가능성 및 심화 연습을 점검하기 위한 자체 교재입니다. 공식 첨부 원문의 완전 대조·실제 기출 난도 보정은 아직 수행하지 않았습니다. 진도·점수에 영향을 주지 않습니다.</p>'+rows.map(([g,id,t,why,q,a,limit])=>'<details class="section panel"><summary><b>'+esc(t)+'</b></summary><p>'+esc(why)+'</p><p><b>혼자 풀기:</b> '+esc(q)+'</p><details><summary>풀이와 검산</summary><p>'+esc(a)+'</p></details><p class="footnote">'+esc(limit)+'</p>'+btn('관련 정규 단원',typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')+'</details>').join('')+'</section>';
 }
+function coveragePanel(course=null){
+ const items=COVERAGE_GUIDE.filter(g=>!course||g.id===course);
+ if(!items.length)return '';
+ return '<section class="panel coverage-guide"><div class="eyebrow">EXAM SCOPE · 2026.12.07 확인</div><h3>출제범위 지도와 보완 교재</h3><p class="muted">단원 105개 심층화와 공식 출제기준 충족은 다른 판단입니다. 이 지도는 학습 연결과 남은 검증 항목을 표시하며, 실제 숙달·합격률을 계산하지 않습니다. 정규 105단원 전체를 주제에 연결했으며, 세부 범위 보완 교재를 추가했습니다. 공식 첨부 기준 세부항목 전수 대조는 미완료입니다.</p>'+items.map(g=>'<details class="section coverage-course"><summary><b>'+esc(g.title)+' · '+esc(g.period)+'</b></summary><p class="footnote">'+esc(g.evidence)+'</p><p><a class="source" href="'+esc(g.official)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 종목 정보 및 출제기준</a>'+(g.secondary?' · <a class="source" href="'+esc(g.secondary)+'" target="_blank" rel="noopener noreferrer">주요항목 참고(2차 자료)</a>':'')+'</p>'+g.rows.map(([topic,ids,note])=>'<div class="section coverage-row"><b>'+esc(topic)+'</b><p class="muted">'+esc(note)+'</p><div class="row wrap">'+ids.map(id=>{const unit=typeof id==='number'?ELECTRIC_UNITS.get(id):unitById.get(id);if(!unit)return '';return btn((typeof id==='number'?'전기 필기 · ':'')+unit.title,typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')}).join('')+'</div></div>').join('')+scopeV537Panel(g.id)+'</details>').join('')+'</section>';
+}
+
 function sourceAuditPanel(){
  if(!QUALITY)return '';
  const rows=QUALITY.scopeAudit(COVERAGE_GUIDE,EC,CS);
@@ -1121,12 +1127,6 @@ function qualityPlanPanel(prio,date){
  if(trend?.enough)out+='<p>최근 7일 첫 독립 확인 '+trend.recent+'개 단원 (보존 이력 기준)</p>';
  return out+'<p class="footnote">복습 예정에 따라 새 진도 상대 가중치를 최대 절반으로 낮추는 계획 휴리스틱입니다. 실제 시간이나 합격률 예측이 아니며, 중단 수업·기존 복습일·숙달 판정을 변경하지 않습니다. 비서의 현재 추천을 먼저 진행하세요.</p>'+btn('학습 달력 보기',"openCal(nowDay())",'secondary wide')+'</section>'
 }
-function coveragePanel(course=null){
- const items=COVERAGE_GUIDE.filter(g=>!course||g.id===course);
- if(!items.length)return '';
- return '<section class="panel coverage-guide"><div class="eyebrow">EXAM SCOPE · 2026.12.07 확인</div><h3>출제범위 지도와 보완 교재</h3><p class="muted">단원 105개 심층화와 공식 출제기준 충족은 다른 판단입니다. 이 지도는 학습 연결과 남은 검증 항목을 표시하며, 실제 숙달·합격률을 계산하지 않습니다. 정규 105단원 전체를 주제에 연결했으며, 세부 범위 보완 교재를 추가했습니다. 공식 첨부 기준 세부항목 전수 대조는 미완료입니다.</p>'+items.map(g=>'<details class="section coverage-course"><summary><b>'+esc(g.title)+' · '+esc(g.period)+'</b></summary><p class="footnote">'+esc(g.evidence)+'</p><p><a class="source" href="'+esc(g.official)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 종목 정보 및 출제기준</a>'+(g.secondary?' · <a class="source" href="'+esc(g.secondary)+'" target="_blank" rel="noopener noreferrer">주요항목 참고(2차 자료)</a>':'')+'</p>'+g.rows.map(([topic,ids,note])=>'<div class="section coverage-row"><b>'+esc(topic)+'</b><p class="muted">'+esc(note)+'</p><div class="row wrap">'+ids.map(id=>{const unit=typeof id==='number'?ELECTRIC_UNITS.get(id):unitById.get(id);if(!unit)return '';return btn((typeof id==='number'?'전기 필기 · ':'')+unit.title,typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')}).join('')+'</div></div>').join('')+scopeV537Panel(g.id)+'</details>').join('')+'</section>';
-}
-
 function libraryPage(){
  return '<div class="eyebrow">REFERENCE LIBRARY</div><h1>교재와 개념 검색</h1><p class="muted">공식 유도·원리·단계별 예제를 다시 읽습니다. 정규 학습 기록은 바뀌지 않습니다.</p>' +sourceAuditPanel()+coveragePanel()+knowledgeSummary()+textbookPanel()+CS.map(c=>'<section class="panel dash-library-course"><h3>'+esc(c.title)+'</h3>'+(PRACTICAL_VIEW?.referenceList(c,btn)||btn('수업 목록 보기',"openCourse('"+c.id+"')",'wide'))+'</section>').join('')+btn('학습으로 돌아가기',"openView('study')",'wide')
 }

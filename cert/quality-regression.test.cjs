@@ -38,3 +38,29 @@ test('calendar preserves unit order, unavailable days and due dates; duplicate r
 test('beginner bridge present in primary reading',()=>{
  const html=read('elec/index.html');assert.ok(html.includes('BEGINNER_BRIDGE_V542'));assert.ok(html.includes('이상 회로와 양단'));assert.ok(html.includes('전기장에 에너지를 저장한다는 말'));assert.ok(html.includes('0부터 Q까지'));
 });
+
+test('scope supplemental renderer remains isolated from state after quality UI integration',()=>{
+ const begin=app.indexOf('function scopeV537Panel'),end=app.indexOf('function coveragePanel');
+ assert.ok(begin>=0&&end>begin);assert.doesNotMatch(app.slice(begin,end),/localStorage|saveState|state\./);
+ assert.ok(app.indexOf('function sourceAuditPanel')>end);
+});
+test('731 existing objective questions: distinct IDs and choices, valid answers and no conflicting identical questions',()=>{
+ const h=read('elec/index.html'),embedded=[...h.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].find(x=>x[1].includes('application/json')),d=JSON.parse(embedded[2]);
+ const sets=[d.bank,d.pastSets,CS.flatMap(c=>c.units.flatMap(u=>u.quiz))],norm=s=>String(s).normalize('NFKC').replace(/\s+/g,'').replaceAll('−','-');
+ assert.deepEqual(sets.map(a=>a.length),[568,55,108]);
+ for(const qs of sets){const ids=new Set(),keys=new Map();for(const q of qs){assert.ok(q.id&&!ids.has(q.id)&&q.q&&q.e,q.id);ids.add(q.id);assert.equal(q.o.length,4,q.id);assert.equal(new Set(q.o.map(norm)).size,4,q.id);assert.ok(Number.isInteger(q.a)&&q.a>=0&&q.a<4,q.id);const key=norm(q.q)+'|'+q.o.map(norm).sort().join('|'),ans=norm(q.o[q.a]);if(keys.has(key))assert.equal(keys.get(key),ans,q.id);keys.set(key,ans);}}
+});
+test('independently recomputed 39 original objective calculation answers and units',()=>{
+ const map=new Map(CS.flatMap(c=>c.units.flatMap(u=>u.quiz)).map(q=>[q.id,q])),norm=s=>String(s).normalize('NFKC').replace(/\s+/g,'');
+ const fixtures=[
+ ['ep01-0',Math.sqrt(3)*200*10*.8/1000,'kW',.01],['ep01-1',6/.75,'kW',1e-5],
+ ['ep03-0',48/80*100,'%',1e-5],['ep03-1',40/.8,'kVA',1e-5],['ep04-0',2200/220,'',1e-5],['ep04-1',25000/250,'A',1e-5],
+ ['ep05-0',Math.sqrt(200/800)*100,'%',1e-5],['ep05-1',(230-220)/220*100,'%',.01],['ep06-0',160*5/400,'A',1e-5],['ep06-1',3000*100/6000,'V',1e-5],
+ ['ep07-0',300/.06,'A',1e-5],['ep07-1',5/.10,'MVA',1e-5],['ep08-1',Math.sqrt(3)*20*5,'MVA',.02],['ep09-1',1.45*32,'A',1e-5],
+ ['ep10-0',2*.2*10,'V',1e-5],['ep10-1',Math.sqrt(3)*10*.5,'V',.01],['ep11-0',100*(.8-.3),'kvar',1e-5],['ep11-1',Math.hypot(8,6),'kVA',1e-5],
+ ['ep12-0',1000*Math.sqrt(1)/100,'mm²',1e-5],['ep13-0',1000/10,'lx',1e-5],['ep15-0',120*50/4,'rpm',1e-5],['ep15-1',(1800-1746)/1800*100,'%',1e-5],['ep16-0',720/24,'kW',1e-5],['ep16-1',30/50*100,'%',1e-5],
+ ['sa02-1',2*5,'',1e-5],['sa03-0',3*1e6/600000,'',1e-5],['sa03-1',100*1000/500000,'',1e-5],['sa06-1',.2*.3,'',1e-5],['sa10-0',3**2,'배',1e-5],
+ ['fi04-0',24/8,'A',1e-5],['fi04-1',1/(1/6+1/6),'Ω',1e-5],['fi05-0',220*2*.5,'W',1e-5],['fi05-1',50*2,'Wh',1e-5],['fi07-0',2*2*.5,'V',1e-5],['fi13-0',3*2,'Ah',1e-5],['fi15-0',.2*4,'A',1e-5],['fi15-1',24-2,'V',1e-5],['fi16-0',1*3+4*15/60,'Ah',1e-5],['fi16-1',4*1.25,'Ah',1e-5]];
+ assert.equal(fixtures.length,39);
+ for(const [id,n,unit,tol] of fixtures){const q=map.get(id);assert.ok(q,id);const ans=q.o[q.a].replace(/약\s*/g,'').replace(/,/g,'').trim(),m=/^(-?\d+(?:\.\d+)?)\s*(.*)$/.exec(ans);assert.ok(m,id);assert.ok(Math.abs(Number(m[1])-n)<=tol,id);assert.equal(norm(m[2]),norm(unit),id);}
+});
