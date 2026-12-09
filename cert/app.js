@@ -2,6 +2,7 @@
 const RD=window.CERT_ROADMAP,CS=window.CERT_COURSES,EC=window.CERT_ELECTRIC,KNOW=window.CERT_KNOWLEDGE||null,AD=window.CERT_ADAPTIVE||null,WR=window.CERT_WRITTEN||null;
 const PRACTICAL_VIEW=window.CERT_PRACTICAL_VIEW||null;
 const P59=window.CERT_PRACTICE_V59||null;
+const QUALITY=window.CERT_QUALITY_V545||null;
 const TEACHER=Object.assign({},window.CERT_TEACHER_A||{},window.CERT_TEACHER_B||{},window.CERT_TEACHER_C||{},window.CERT_TEACHER_D||{});
 const DEEP=Object.assign({},window.CERT_DEEP_A||{},window.CERT_DEEP_B||{},window.CERT_DEEP_C||{});
 const INQUIRY=Object.assign({},window.CERT_INQUIRY_A||{},window.CERT_INQUIRY_B||{},window.CERT_INQUIRY_C||{},window.CERT_INQUIRY_D||{},window.CERT_INQUIRY_E||{},window.CERT_INQUIRY_F||{},window.CERT_INQUIRY_G||{},window.CERT_INQUIRY_H||{},window.CERT_INQUIRY_I||{},window.CERT_INQUIRY_J||{});
@@ -113,6 +114,7 @@ function scheduledUnits(g,t,date,phase){
  let last=datePlus(end,-7);if(last<start)last=end;
  if(date>last)return [];
  let units=pendingUnits(g.id,t),n=units.length;if(!n)return [];
+ if(QUALITY){const a=QUALITY.allocation({start,end:last,units,reviews:unifiedReviews(nowDay(),true),available:availableOn,weight:d=>state.off[d]?state.prefs.rest:state.prefs.work});return a.days.find(d=>d.date===date)?.units||[]}
  let cap=0,before=0,on=0;
  for(let d=start,guard=0;d<=last&&guard<370;d=datePlus(d,1),guard++){
   let minutes=availableOn(d)?(state.off[d]?state.prefs.rest:state.prefs.work):0;
@@ -1094,8 +1096,39 @@ function coveragePanel(course=null){
  return '<section class="panel coverage-guide"><div class="eyebrow">EXAM SCOPE · 2026.12.07 확인</div><h3>출제범위 지도와 보완 교재</h3><p class="muted">단원 105개 심층화와 공식 출제기준 충족은 다른 판단입니다. 이 지도는 학습 연결과 남은 검증 항목을 표시하며, 실제 숙달·합격률을 계산하지 않습니다. 정규 105단원 전체를 주제에 연결했으며, 세부 범위 보완 교재를 추가했습니다. 공식 첨부 기준 세부항목 전수 대조는 미완료입니다.</p>'+items.map(g=>'<details class="section coverage-course"><summary><b>'+esc(g.title)+' · '+esc(g.period)+'</b></summary><p class="footnote">'+esc(g.evidence)+'</p><p><a class="source" href="'+esc(g.official)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 종목 정보 및 출제기준</a>'+(g.secondary?' · <a class="source" href="'+esc(g.secondary)+'" target="_blank" rel="noopener noreferrer">주요항목 참고(2차 자료)</a>':'')+'</p>'+g.rows.map(([topic,ids,note])=>'<div class="section coverage-row"><b>'+esc(topic)+'</b><p class="muted">'+esc(note)+'</p><div class="row wrap">'+ids.map(id=>{const unit=typeof id==='number'?ELECTRIC_UNITS.get(id):unitById.get(id);if(!unit)return '';return btn((typeof id==='number'?'전기 필기 · ':'')+unit.title,typeof id==='number'?"openElectric('reference',"+id+")":"knowledgeCourseOpen('"+id+"')",'mini')}).join('')+'</div></div>').join('')+scopeV537Panel(g.id)+'</details>').join('')+'</section>';
 }
 
+function sourceAuditPanel(){
+ if(!QUALITY)return '';
+ const rows=QUALITY.scopeAudit(COVERAGE_GUIDE,EC,CS);
+ return '<section class="panel quality-scope"><h3>출제기준 검증 장부 · 2026.12.08</h3><p class="footnote">공식 게시 기간과 교육용 단원 연결을 확인했습니다. 공식 범위 충족률은 미산정이며 첨부 원문 SHA-256 및 세부항목 대조는 원문 확보 후에만 기록합니다.</p>'+QUALITY.sourceRegistry.map(s=>'<div class="list-row"><div class="grow"><b>'+esc(s.name)+'</b><small class="source-sub">'+esc(s.from+' ~ '+s.to)+'</small><p>'+esc(s.notes)+'</p><a class="source" href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">Q-Net 공식 게시 위치</a></div>'+badge('원문 미확보')+'</div>').join('')+rows.map(r=>'<p>'+esc(COVERAGE_GUIDE.find(g=>g.id===r.id)?.title||r.id)+' · 내부 연결 '+r.linked+'/'+r.total+' 단원'+(r.cross.length?' · 다른 과정 참고 '+r.cross.length+'개':'')+(r.missing.length?' · 연결 누락 '+r.missing.length+'개':'')+'</p>').join('')+'</section>'
+}
+function qualityEvidencePanel(){
+ if(!QUALITY||blocked||!practiceReady())return '';
+ const q=QUALITY.evidence({courses:CS,electric:readElec(),records:state.units,logs:state.learningLog,practice:practiceData(),engine:P59,today:nowDay(),groups:TRANSFER_GROUPS});
+ const has=r=>Object.values(r.regular).some(Boolean)||Object.values(r.practice).some(Boolean)||Object.values(r.transfer).some(Boolean)||Object.values(r.manual).some(Boolean)||r.retentionDates;
+ const rows=q.rows.filter(has);
+ let out='<section class="panel quality-evidence"><h3>개념별 학습 근거</h3><p class="footnote">최근 30일 정규 최신 완료 답안과 보충 문항군, 전이 유형 보존 기록 내 첫/최신 결과를 구분합니다. 이해력·지능 점수나 오답 원인으로 합산하지 않습니다.</p>';
+ if(q.archived)out+='<p class="footnote">장기 보관으로 이동한 '+q.archived+'회는 현재 분석에서 제외됩니다.</p>';
+ if(!rows.length)out+='<p>정규 또는 보충 연습에서 비교할 답안 근거가 아직 없습니다.</p>';
+ for(const r of rows){const u=unitById.get(r.id);if(!u)continue;const t=r.transfer,m=r.manual,p=r.practice,l=r.regular;
+ out+='<details class="section"><summary><b>'+esc(u.title)+'</b> · '+esc(courseById.get(r.course)?.title||r.course)+'</summary><p>정규 객관식: 독립 정답 '+l.correct+' · 오답 '+l.wrong+' · 도움 '+l.helped+' · 미응답 '+l.missing+' · 도움 여부 미기록 '+l.unknown+'</p><p>보충 객관 채점: 정답 '+p.correct+' · 오답 '+p.wrong+' · 단위/형식 '+p.format+' · 미응답 '+p.missing+'</p><p>전이 유형: 보존 첫 시도 '+t.firstCorrect+'/'+(t.firstCorrect+t.firstWrong+t.firstMissing)+' · 최신 '+t.latestCorrect+'/'+(t.latestCorrect+t.latestWrong+t.latestMissing)+' · 반복 '+t.repeat+'개 문항군</p><p>서술 자기 점검: 충족 '+m.met+' · 부족 '+m.notMet+' · 미확인 '+m.unchecked+' · 미응답 '+m.missing+'</p><p>저장된 간격 복습 성공일 '+r.retentionDates+'일 (채점 방식 혼재)</p>'+btn('관련 교재 확인',"knowledgeCourseOpen('"+r.id+"')",'mini')+'</details>'}
+ const electric=q.electricDates.filter(r=>r.dates>0);
+ out+='<p class="muted">전기 필기: 간격 복습 성공일 기록 '+electric.length+'개 개념 · 4일 이상 '+electric.filter(r=>r.dates>=4).length+'개. 최초 인출과 구별합니다.</p>';
+ if(q.overlaps.length)out+='<h4>여러 단원에 걸친 오답 관측</h4>'+q.overlaps.slice(0,6).map(g=>'<p>'+esc(g.map(id=>unitById.get(id)?.title||id).join(' / '))+'</p>').join('')+'<p class="footnote">연결된 단원에 오답이 함께 관측된 것이며 공통 원인을 확정하지 않습니다.</p>';
+ return out+'</section>'
+}
+function qualityPlanPanel(prio,date){
+ if(!QUALITY||blocked)return '';
+ const p=prio[0],deadline=assistantDeadline(p);if(!p||!deadline||!p.work.total||deadline<=date)return '';
+ let end=datePlus(deadline,-7);if(end<date)end=deadline;
+ const pending=pendingUnits(p.g.id,p.t),reviews=unifiedReviews(date,true),a=QUALITY.allocation({start:date,end,units:pending,reviews,available:availableOn,weight:d=>state.off[d]?state.prefs.rest:state.prefs.work}),first=a.days[0],due=unifiedReviews(date),trend=assistantTrend(p,date);
+ let out='<section class="panel quality-plan"><h3>복습을 반영한 남은 학습 계획</h3><p>지금 복습 '+due.length+'개 · 남은 기초 단원 '+pending.length+'개 · '+a.days.length+'일 학습 가능</p>';
+ if(first)out+='<p><b>'+esc(first.date===date?'오늘':first.date)+'</b> · 복습 계획 '+first.reviews+'개 · 새로 확인할 단원 '+first.units.length+'개</p>'+first.units.slice(0,4).map(u=>'<p>· '+esc(u.title)+'</p>').join('');
+ if(a.unallocated||a.unplacedReviews)out+='<p class="notice warn">기간 내 배치하지 못한 새 단원 '+a.unallocated+'개 · 복습 '+a.unplacedReviews+'개. 일정 확인이 필요합니다.</p>';
+ if(trend?.enough)out+='<p>최근 7일 첫 독립 확인 '+trend.recent+'개 단원 (보존 이력 기준)</p>';
+ return out+'<p class="footnote">복습 예정에 따라 새 진도 상대 가중치를 최대 절반으로 낮추는 계획 휴리스틱입니다. 실제 시간이나 합격률 예측이 아니며, 중단 수업·기존 복습일·숙달 판정을 변경하지 않습니다. 비서의 현재 추천을 먼저 진행하세요.</p>'+btn('학습 달력 보기',"openCal(nowDay())",'secondary wide')+'</section>'
+}
 function libraryPage(){
- return '<div class="eyebrow">REFERENCE LIBRARY</div><h1>교재와 개념 검색</h1><p class="muted">공식 유도·원리·단계별 예제를 다시 읽습니다. 정규 학습 기록은 바뀌지 않습니다.</p>' +coveragePanel()+knowledgeSummary()+textbookPanel()+CS.map(c=>'<section class="panel dash-library-course"><h3>'+esc(c.title)+'</h3>'+(PRACTICAL_VIEW?.referenceList(c,btn)||btn('수업 목록 보기',"openCourse('"+c.id+"')",'wide'))+'</section>').join('')+btn('학습으로 돌아가기',"openView('study')",'wide')
+ return '<div class="eyebrow">REFERENCE LIBRARY</div><h1>교재와 개념 검색</h1><p class="muted">공식 유도·원리·단계별 예제를 다시 읽습니다. 정규 학습 기록은 바뀌지 않습니다.</p>' +sourceAuditPanel()+coveragePanel()+knowledgeSummary()+textbookPanel()+CS.map(c=>'<section class="panel dash-library-course"><h3>'+esc(c.title)+'</h3>'+(PRACTICAL_VIEW?.referenceList(c,btn)||btn('수업 목록 보기',"openCourse('"+c.id+"')",'wide'))+'</section>').join('')+btn('학습으로 돌아가기',"openView('study')",'wide')
 }
 function reviewsPage(){
  const due=unifiedReviews(),all=unifiedReviews(nowDay(),true);
@@ -1114,13 +1147,13 @@ function todayPage(){
  if(!x||!x.done.length&&!x.history?.length&&!x.session)out+='<div class="notice">이전 기록이 있다면 앱을 삭제하지 말고 JSON 백업을 가져오세요. Safari와 홈 화면 앱의 저장 공간이 다를 수 있습니다. '+btn('이전 기록 가져오기',"$('importFile').click()",'mini')+'</div>';
  out+='<div class="dash-activity" aria-label="오늘 학습 활동"><span><small>오늘 답안</small><b>'+ev.answers+'<small>개</small></b></span><span><small>기출 채점</small><b>'+ev.past+'<small>개</small></b></span><span><small>지금 복습</small><b>'+reviews.length+'<small>개</small></b></span></div>'+workspaceTools(reviews);
  let reviewContent=(reviews.length?unifiedReviewRows(reviews.slice(0,6))+btn('전체 복습 일정',"openView('reviews')",'wide'):'')+rootReviewPanel(null,null,true)+coachPanel()+weaknessPanel(x)+adaptiveLearningPanel(x);
- out+=dashGroup('사고 패턴 · 자기 이해','확신도 · 반복 신호 · 판단 변화','chart',metaPanel(null,true),'plain');
+ out+=dashGroup('사고 패턴 · 자기 이해','확신도 · 반복 신호 · 판단 변화','chart',metaPanel(null,true)+qualityEvidencePanel(),'plain');
  out+=dashGroup('복습과 취약 개념',reviews.length?'복습 '+reviews.length+'개 대기':'기억 관리 및 보완 근거','repeat',reviewContent,'review');
  out+=dashGroup('교재·실전 훈련 상세','개념 검색 · 연습 기록 · 자체 시험','book',practicePanel()+textbookPanel(x)+knowledgeSummary(x)+internalEvidencePanel(),'book');
  const upcoming=nextEvents(date).slice(0,3),warn=conflicts();
  out+='<section class="dash-calendar"><div class="dash-section-heading"><div><h2>다가오는 시험 일정</h2><p>접수·시험·개인 일정</p></div>'+btn('달력','openCal(nowDay())','mini')+'</div>'+eventRows(upcoming)+'</section>';
  if(warn.length)out+='<section class="dash-alerts"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>';
- out+=dashGroup('시험 준비 점검','남은 기초 숙달·응시자격·학습 속도','calendar',adminPanel(date)+assistantPlan(prio,date,ev),'exam');
+ out+=dashGroup('시험 준비 점검','남은 기초 숙달·응시자격·학습 속도','calendar',adminPanel(date)+assistantPlan(prio,date,ev)+qualityPlanPanel(prio,date),'exam');
  let paused=Object.keys(state.pausedSessions||{});
  if(paused.length)out+=dashGroup('중단 수업',paused.length+'개 이어하기','book',paused.map(id=>'<div class="list-row"><div class="grow">'+esc(unitById.get(id)?.title||id)+'</div>'+btn('이어하기',"startUnit('"+id+"')",'mini')+'</div>').join(''),'book');
  out+=futureGoalsPanel()+dashGroup('일정 조정','공부하기 어려운 날 반영','calendar','<p class="muted">공부할 수 없는 날만 알려주세요. 쉬는 날에도 원하면 공부할 수 있습니다.</p>'+btn(availableOn(date)?'오늘은 공부하기 어려워요':'오늘 학습 가능으로 변경',"toggleUnavailable('"+date+"')",'wide')+btn('다른 날짜 조정','openCal(nowDay())','wide'),'plain');
@@ -1762,7 +1795,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v540-20261207';
+  f.src='/cert/electric.html?release=v545-20261208';
  });
  return electricLoading
 }

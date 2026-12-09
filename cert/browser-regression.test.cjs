@@ -3,7 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
 const {chromium,webkit}=require('playwright');
 const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_OLD_ROOT||process.env.CERT_V57_ROOT,OLD_LABEL=process.env.CERT_OLD_LABEL||'v5.7',delay=ms=>new Promise(r=>setTimeout(r,ms));
-const EXPECTED_RELEASE='v540-20261207',EXPECTED_HEADER='v5.40',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
+const EXPECTED_RELEASE='v545-20261208',EXPECTED_HEADER='v5.45',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
@@ -343,5 +343,18 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.evaluate(()=>startUnit('ep01',false,'full'));const action=page.getByRole('button',{name:'확인 문제 단계로 이동',exact:true});await action.waitFor();assert.ok(await action.evaluate(e=>e.getBoundingClientRect().top<550));
   const old=await page.evaluate(()=>JSON.stringify(state.units));await action.click();assert.equal(await page.evaluate(()=>state.session.phase),'quiz');assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),old);
   const saved=await page.evaluate(()=>localStorage.getItem('cert-studio-v1'));await page.getByRole('button',{name:'오늘의 학습으로 돌아가기',exact:true}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('cert-studio-v1')),saved);await page.evaluate(()=>launchAssistant());assert.equal(await page.evaluate(()=>state.session.uid),'ep01');assert.equal(await page.evaluate(()=>state.session.phase),'quiz');
+ }finally{await context?.close();await browser?.close();await stop(server)}
+});
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+' v5.45 candidate: quality evidence and offline resume',{timeout:90000},async()=>{
+ const port=await freePort(),base='http://127.0.0.1:'+port;let server,browser,context;
+ try{
+  server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
+  await page.evaluate(()=>openView('library'));await page.locator('.quality-scope').waitFor();assert.match(await page.locator('.quality-scope').innerText(),/원문 미확보/);
+  await page.evaluate(()=>startUnit('ep01',false,'full'));const raw=await page.evaluate(()=>localStorage.getItem('cert-studio-v1'));
+  if(name==='Chromium')await context.setOffline(true);await stop(server);server=null;await page.reload();
+  const result=await page.evaluate(()=>({quality:!!window.CERT_QUALITY_V545,source:sourceAuditPanel().includes('공식 범위 충족률은 미산정'),evidence:qualityEvidencePanel().includes('답안 근거가 아직 없습니다'),same:localStorage.getItem('cert-studio-v1')}));
+  assert.equal(result.quality,true);assert.equal(result.source,true);assert.equal(result.evidence,true);assert.equal(result.same,raw);
+  await page.evaluate(()=>launchAssistant());assert.equal(await page.evaluate(()=>state.session.uid),'ep01');assert.equal(await page.evaluate(()=>state.session.phase),'read');
  }finally{await context?.close();await browser?.close();await stop(server)}
 });

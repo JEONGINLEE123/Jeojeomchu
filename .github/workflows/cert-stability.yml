@@ -43,6 +43,8 @@ jobs:
           node --check server.js
       - name: Existing regression suite
         run: node cert/assistant.test.cjs
+      - name: Educational quality and planning regression
+        run: node --test cert/quality-regression.test.cjs
       - name: Supplemental practice regression
         run: node --test cert/practice-regression.test.cjs
       - name: Independent fault-injection suite
@@ -58,7 +60,7 @@ jobs:
           node --test .italyguksi/workflows.test.cjs
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -226,3 +228,8 @@ jobs:
         run: git worktree add --detach "$RUNNER_TEMP/cert-v539" d235f29af4167a9e55e7470aaf5a1b72b59d13d6
       - name: Upgrade from integrated v5.39 release candidate
         run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v539" CERT_OLD_LABEL=v5.39 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
+
+      - name: Get deployed v5.40
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v540" 6cbc07bb72e176c0fbc61885aed23d2c39190193
+      - name: Upgrade from deployed v5.40
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v540" CERT_OLD_LABEL=v5.40 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
