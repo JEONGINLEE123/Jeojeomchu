@@ -1,0 +1,63 @@
+/* Candidate-only regression. Run from repository root: node tests/cert-v551-candidate.cjs
+ * Compares immutable base blobs against the candidate working tree. No browser or storage writes.
+ */
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {execFileSync}=require('node:child_process');
+const base='89b86dd200ce8a7621a3e136e0d243752db3cd6a';
+const expected={'teacher-inquiry-b-v513.js':6,'teacher-inquiry-c-v514.js':4,'teacher-inquiry-f-v515.js':4,'teacher-inquiry-g-v516.js':2,'teacher-inquiry-h-v516.js':2,'teacher-inquiry-i-v517.js':1,'teacher-inquiry-j-v517.js':2,'teacher-practical-v58.js':13};
+const old=p=>execFileSync('git',['show',base+':'+p],{encoding:'utf8',maxBuffer:16*1024*1024});
+const now=p=>fs.readFileSync(p,'utf8');
+const parse=s=>JSON.parse(s.slice(s.indexOf('{',s.indexOf('window.')),s.lastIndexOf('}')+1));
+const str=s=>typeof s==='string'&&s.trim().length>0;
+let sections=0,units=0,prefixChecks=0;
+for(const [name,count] of Object.entries(expected)){
+ const path='cert/'+name,a=parse(old(path)),b=parse(now(path)),practical=!!a.units,A=practical?a.units:a,B=practical?b.units:b;
+ assert.deepEqual(Object.keys(A),Object.keys(B),name);
+ if(practical)for(const k of Object.keys(a))if(k!=='units')assert.deepEqual(b[k],a[k],k);
+ let added=0;
+ for(const [id,u] of Object.entries(A)){
+  const v=B[id],allowed=practical?['sections','examples','checks','diagrams']:['sections','terms','thoughts'];
+  assert.deepEqual(Object.keys(u),Object.keys(v),id);
+  for(const k of Object.keys(u)){if(allowed.includes(k)){assert.deepEqual(v[k].slice(0,u[k].length),u[k],id+':'+k);prefixChecks++;}else assert.deepEqual(v[k],u[k],id+':'+k);}
+  const n=v.sections.length-u.sections.length;assert(n>=0);added+=n;units+=n>0?1:0;
+  for(const x of v.sections.slice(u.sections.length)){const [t,ps]=practical?[x.title,x.paragraphs]:x;assert(str(t)&&Array.isArray(ps)&&ps.length&&ps.every(str),id+' section');}
+  if(practical){
+   assert.equal(v.examples.length-u.examples.length,n);assert.equal(v.checks.length-u.checks.length,n);
+   for(const e of v.examples.slice(u.examples.length))assert(str(e.title)&&str(e.q)&&e.steps.length&&e.steps.every(str),id+' example');
+   for(const c of v.checks.slice(u.checks.length))assert(str(c.q)&&str(c.a),id+' check');
+   for(const d of v.diagrams.slice(u.diagrams.length))assert(str(d.title)&&str(d.text)&&Number.isInteger(d.afterSection)&&d.afterSection>=u.sections.length&&d.afterSection<v.sections.length,id+' diagram');
+  }else {
+   assert.equal(v.thoughts.length-u.thoughts.length,n);
+   for(const t of v.thoughts.slice(u.thoughts.length))assert(t.length===4&&t.every(str),id+' thought');
+   for(const t of v.terms.slice(u.terms.length))assert(t.length===2&&t.every(str),id+' term');
+  }
+ }
+ assert.equal(added,count,name);sections+=added;
+}
+const protectedFiles=['courses.js','electric-catalog.js','written-v57.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js','app.js','service-worker.js','index.html','quality-v545.js'];
+for(const name of protectedFiles)assert.equal(now('cert/'+name),old('cert/'+name),name+' must remain unchanged');
+for(const path of ['elec/index.html','elec/service-worker.js','server.js','.cert-sync.js'])assert.equal(now(path),old(path),path+' must remain unchanged');
+// Independently recompute selected new examples; does not substitute for professional fact review.
+const samples=[
+ ['resonance',1/(2*Math.PI*Math.sqrt(.1*100e-6)),50.33,.01],
+ ['Q',Math.sqrt(1/(.1*100e-6))*.1/10,3.162,.001],
+ ['bandwidth',10/(2*Math.PI*.1),15.92,.01],
+ ['neutral',Math.hypot(10+10*Math.cos(-2*Math.PI/3),10*Math.sin(-2*Math.PI/3)),10,1e-8],
+ ['damping',Math.sqrt(1/(1*.25)-(2/(2*1))**2),1.732,.001],
+ ['form factor',Math.PI/(2*Math.sqrt(2)),1.111,.001],
+ ['dielectric',1/(.5+.5/2),4/3,1e-9],
+ ['synchronous power',3*200*240/4*Math.sin(Math.PI/6),18000,1e-8],
+ ['rectifier',2*100/Math.PI*Math.cos(Math.PI/3),31.83,.01],
+ ['sag',10*100**2/(8*12500),1,1e-8],
+ ['ground fault',3*1000/(1+1+4),500,1e-8],
+ ['quantity',90/120*100,75,1e-8],
+ ['derating',50*.8*.75,30,1e-8],
+ ['illuminance',800*Math.cos(Math.PI/3)/4**2,25,1e-8],
+ ['ESS',6*2/(.9*.8),16.67,.01],
+ ['Y starting current',90/3,30,1e-8],
+ ['Y starting torque',120/3,40,1e-8]
+];
+for(const [n,x,y,tol] of samples)assert(Math.abs(x-y)<=tol,n);
+assert.equal(sections,34);assert.equal(units,28);
+console.log(JSON.stringify({sections,units,prefixChecks,protectedFiles:protectedFiles.length,selectedNumericalChecks:samples.length,pass:true}));

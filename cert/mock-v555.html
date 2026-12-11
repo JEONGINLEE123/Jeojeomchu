@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>전기산업기사 모의시험 · v5.55 후보</title><style>
+:root{color-scheme:light dark;font:16px/1.65 system-ui,sans-serif}*{box-sizing:border-box}body{max-width:780px;margin:auto;padding:16px 18px 48px}h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.2rem}p{margin:8px 0}button,select,textarea{font:inherit}button,select{border:1px solid #888;border-radius:8px;background:Canvas;color:CanvasText;padding:10px 14px;cursor:pointer}button:disabled{opacity:.4;cursor:default}button.primary{background:#195fa9;color:white;border-color:#195fa9}button[aria-pressed=true]{border:2px solid #195fa9;background:rgba(25,95,169,.14)}.muted{opacity:.8;font-size:.9rem}.box{border:1px solid #8886;border-radius:12px;padding:14px;margin:14px 0}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.spread{justify-content:space-between}.choices{display:grid;gap:8px;margin:12px 0}.choices button{text-align:left;min-height:48px}.nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:6px;margin:10px 0}.nav button{padding:8px 4px}.nav button.done{border-color:#22865e}.nav button.current{outline:2px solid #195fa9}.timer{font-variant-numeric:tabular-nums;font-size:1.2rem;font-weight:650}.notice{border-left:3px solid #c18b27;padding:8px 12px;margin:12px 0}textarea{width:100%;min-height:160px;background:Canvas;color:CanvasText;border:1px solid #888;border-radius:8px;padding:10px;resize:vertical}pre{white-space:pre;overflow:auto;padding:10px;border:1px solid #8886;border-radius:8px;font-size:.85rem;line-height:1.6}details{border-bottom:1px solid #8885;padding:10px 0}summary{cursor:pointer}.correct{color:#22865e}.wrong{color:#bd5b35}label{display:block;margin:12px 0}a{color:LinkText}
+</style></head><body><header><div class="muted">JE OJEOMCHU · 독립 모의시험 후보</div><h1>전기산업기사 모의시험</h1><p class="muted">자체 제작 문항 · 공식 기출 및 검정된 모의시험 아님</p></header><main id="root"></main><script src="./mock-theory-v555.js"></script><script src="./mock-practical-v555.js"></script><script src="./mock-engine-v555.js"></script><script>
+'use strict';
+(()=>{
+const E=window.CERT_MOCK_V555,T=window.CERT_MOCK_THEORY_V555,P=window.CERT_MOCK_PRACTICAL_V555;
+const root=document.getElementById('root');
+let mode=null,list=[],answers=Object.create(null),points=Object.create(null),pos=0,start=0,finished=false,clock=null,filter='all';
+const el=(tag,text,cls)=>{let n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+function btn(text,action,cls){let b=el('button',text,cls);b.type='button';b.addEventListener('click',action);return b;}
+function add(parent,...nodes){parent.append(...nodes);return parent;}
+function stop(){if(clock!==null){clearInterval(clock);clock=null;}}
+function home(){stop();mode=null;root.replaceChildren();add(root,el('div','현재 후보는 기존 학습 진도·정답·저장소와 연결하지 않습니다. 답안은 이 페이지를 열어 둔 동안만 유지되며 새로고침·종료하면 사라집니다.','notice'),el('p','공식 출제범위의 세세항목 및 법규 전체가 아직 검증되지 않았습니다. 법규 과목은 가상 조건과 독해 중심이며 합격 예측에 사용할 수 없습니다.','muted'));
+ const box=el('section',undefined,'box');add(box,el('h2','필기 · 100문항 / 150분'),el('p','5과목 각 20문항. 과목별 40점 이상, 평균 60점 이상이라는 시험 점수 규칙을 적용한 참고 결과.'),btn('필기 시작',()=>begin('theory'),'primary'));root.append(box);
+ const b=el('section',undefined,'box');add(b,el('h2','실기 · 12문항 / 120분'),el('p','계산·도면 해석·서술. 총 100점의 자체 채점 기준으로 시험 종료 후 직접 부분점수를 기록합니다.'),btn('실기 시작',()=>begin('practical'),'primary'));root.append(b);
+}
+function begin(m){mode=m;list=m==='theory'?T:P;answers=Object.create(null);points=Object.create(null);pos=0;finished=false;filter='all';start=Date.now();render();clock=setInterval(tick,250);}
+function answered(q){const a=answers[q.id];return mode==='theory'?Number.isInteger(a):typeof a==='string'&&a.trim().length>0;}
+function tick(){if(finished||!mode)return;const sec=E.remaining(start,E.duration[mode],Date.now());const c=document.getElementById('mock-timer');if(c)c.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');if(sec===0)finish(true);}
+function go(i){if(finished||i<0||i>=list.length)return;pos=i;render();window.scrollTo(0,0);}
+function render(){
+ if(finished)return;root.replaceChildren();
+ const head=el('div',undefined,'bar spread');const time=el('span','', 'timer');time.id='mock-timer';time.setAttribute('aria-label','남은 시간');
+ const progress=el('span',list.filter(answered).length+' / '+list.length+' 응답','muted');progress.id='mock-progress';
+ add(head,el('span',mode==='theory'?'필기 모의시험':'실기 모의시험'),time,progress);root.append(head);
+ const nav=el('details');add(nav,el('summary','문항 이동 / 응답 현황'));const grid=el('div',undefined,'nav');list.forEach((q,i)=>{const b=btn(String(i+1),()=>go(i),(answered(q)?'done ':'')+(i===pos?'current':''));b.id='nav-'+i;b.setAttribute('aria-label',(i+1)+'번'+(answered(q)?' 응답함':' 미응답'));if(i===pos)b.setAttribute('aria-current','step');grid.append(b);});nav.append(grid);root.append(nav);
+ const q=list[pos],box=el('section',undefined,'box');add(box,el('p',mode==='theory'?q.subject+' · '+(pos+1)+'번':(pos+1)+'번 · '+q.points+'점','muted'),el('h2',q.q));if(q.diagram)box.append(el('pre',q.diagram));
+ if(mode==='theory'){
+  const choices=el('div',undefined,'choices');q.options.forEach((v,i)=>{const b=btn(String(i+1)+'. '+v,()=>{if(finished)return;answers[q.id]=i;for(const [j,node] of Array.from(choices.children).entries())node.setAttribute('aria-pressed',String(j===i));refreshProgress();});b.setAttribute('aria-pressed',String(answers[q.id]===i));choices.append(b);});box.append(choices);box.append(btn('응답 지우기',()=>{delete answers[q.id];render();}));
+ }else{const label=el('label','답안 (식·조건·단위 포함)');const area=el('textarea');area.value=answers[q.id]||'';area.setAttribute('aria-label','실기 답안');area.addEventListener('input',()=>{if(!finished){answers[q.id]=area.value;refreshProgress();}});label.append(area);box.append(label);}
+ root.append(box);const actions=el('div',undefined,'bar spread'),prev=btn('이전',()=>go(pos-1)),next=btn('다음',()=>go(pos+1),'primary');prev.disabled=pos===0;next.disabled=pos===list.length-1;add(actions,prev,next,btn('시험 제출',()=>finish(false)));root.append(actions);tick();
+}
+function refreshProgress(){const p=document.getElementById('mock-progress');if(p)p.textContent=list.filter(answered).length+' / '+list.length+' 응답';const b=document.getElementById('nav-'+pos);if(b){b.classList.toggle('done',answered(list[pos]));b.setAttribute('aria-label',(pos+1)+'번'+(answered(list[pos])?' 응답함':' 미응답'));}}
+function finish(auto){if(finished)return;if(!auto&&!confirm('미응답 '+list.filter(q=>!answered(q)).length+'문항. 제출하면 답안을 수정할 수 없습니다. 제출할까요?'))return;finished=true;stop();result();}
+function back(){if(confirm('현재 모의시험 결과와 답안을 버리고 돌아갈까요?'))home();}
+function result(){
+ root.replaceChildren();root.append(el('h2','시험 종료 · '+(mode==='theory'?'필기 채점':'실기 자기 채점')));
+ root.append(el('p','정규 학습 진도와 별개인 후보 시험의 결과입니다. 공식 채점·합격률 예측이 아닙니다.','notice'));
+ if(mode==='theory'){
+  const g=E.gradeTheory(answers);root.append(el('h2',g.score+' / 100점 · '+(g.pass?'이 시험지 점수 기준 충족':'이 시험지 점수 기준 미충족')));
+  for(const x of g.groups)root.append(el('p',x.subject+' '+x.score+'점 ('+x.correct+'/'+x.total+')',x.score<40?'wrong':''));
+  const bar=el('div',undefined,'bar');for(const [k,name] of [['all','전체'],['missed','오답·미응답']]){const b=btn(name,()=>{filter=k;result();});b.setAttribute('aria-pressed',String(filter===k));bar.append(b);}root.append(bar);
+  for(const [i,q] of T.entries()){const row=g.rows[i];if(filter==='missed'&&row.correct)continue;const d=el('details'),a=answers[q.id];add(d,el('summary',(i+1)+'번 · '+(row.correct?'정답':row.answered?'오답':'미응답')+' · '+q.subject,row.correct?'correct':'wrong'),el('p',q.q),el('p','내 답: '+(row.answered?q.options[a]:'미응답')),el('p','정답: '+q.options[q.correct]),el('p',q.explanation),el('p','보충학습 단원 ID '+q.unit,'muted'));root.append(d);}
+ }else{
+  const score=el('h2');score.id='mock-self-score';root.append(score);const update=()=>{let g=E.gradePractical(points);score.textContent=g.complete?'자체 채점 합계 '+g.score+' / 100점':'검토 '+g.reviewed+'/'+g.total+'개 기준 · 현재 합계 '+g.earned+'점 (미완료)';};update();
+  for(const [i,q] of P.entries()){const d=el('details');add(d,el('summary',(i+1)+'번 · '+q.points+'점'),el('p',q.q));if(q.diagram)d.append(el('pre',q.diagram));add(d,el('p','내 답안'),el('p',answers[q.id]||'미응답'),el('p',q.note,'muted'));for(const [j,[criterion,max]] of q.criteria.entries()){const label=el('label',criterion+' ('+max+'점) '),select=el('select');select.setAttribute('aria-label',(i+1)+'번 채점 기준 '+(j+1));const blank=el('option','미채점');blank.value='';select.append(blank);for(let k=0;k<=max;k++){const o=el('option',k+'점');o.value=String(k);select.append(o);}const key=q.id+':'+j;select.value=points[key]===undefined?'':String(points[key]);select.addEventListener('change',()=>{if(select.value==='')delete points[key];else points[key]=Number(select.value);update();});label.append(select);d.append(label);}d.append(el('p','보충학습 단원 '+q.units.join(', '),'muted'));root.append(d);}
+ }
+ root.append(btn('새 시험 선택',back));
+}
+if(!E||!T||!P){root.textContent='모의시험 자료를 불러오지 못했습니다.';return;}home();
+})();
+</script></body></html>

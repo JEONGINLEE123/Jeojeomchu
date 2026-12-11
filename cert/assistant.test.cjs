@@ -532,13 +532,24 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  console.log('PASS '+count+' assertions; expanded '+chars+' chars, '+sections+' sections, '+terms+' glossary entries, '+checks+' understanding checks');
 }
 
+
+// v5.51: historical content assertions still apply to the exact historical spans.
+ // Candidate-only assertions below check each appended span and runtime rendering separately.
+const V551_INQUIRY_SPANS={"9":[9,9,7,1,1],"11":[6,7,4,1,0],"12":[7,7,5,1,1],"13":[6,7,4,1,0],"14":[6,7,4,1,2],"15":[6,7,4,1,1],"16":[8,10,6,1,1],"17":[9,14,6,1,1],"18":[8,11,6,1,1],"19":[8,11,6,1,1],"29":[10,15,6,1,1],"30":[9,15,6,1,1],"31":[10,17,6,1,1],"32":[9,18,6,1,1],"35":[8,14,6,2,2],"37":[8,16,6,1,0],"38":[8,16,6,1,0],"42":[7,16,6,1,0],"46":[7,16,6,1,0],"50":[7,16,6,1,0]};
+function originalInquiry(d,id){
+ const m=V551_INQUIRY_SPANS[id];if(!m)return d;
+ const [ns,nt,nq,ds,dt]=m;
+ ck(d.sections.length===ns+ds&&d.terms.length===nt+dt&&d.thoughts.length===nq+ds+1,'exact expanded inquiry counts '+id);
+ const extra=d.thoughts.at(-1);ck(extra[0]==='추가 응용·검산','original v5.18 supplemental at end '+id);
+ return {...d,sections:d.sections.slice(0,ns),terms:d.terms.slice(0,nt),thoughts:[...d.thoughts.slice(0,nq),extra]};
+}
 // v5.13: deeper teaching and independent transfer exercises; no grade or progress mutation.
 {
  const r=boot(seed),iq=r.inquiryData;
  ck(Object.keys(iq).filter(id=>Number(id)<16).length===16&&Array.from({length:16},(_,id)=>id).every(id=>!!iq[id]),'16 complete circuit inquiry chapters');
  let chars=0,sections=0,terms=0,questions=0;
  for(let id=0;id<16;id++){
-  const d=iq[id],u=r.courseAt(id);
+  const d=originalInquiry(iq[id],id),u=r.courseAt(id);
   ck(d.title&&d.sections.length>=6&&d.terms.length>=4&&d.thoughts.length>=4,'substantial inquiry chapter '+id);
   ck(d.sections.every(([h,p])=>h&&p.length>=2&&p.every(s=>s.length>55)),'original explanatory paragraphs '+id);
   ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning answer and rubric '+id);
@@ -573,7 +584,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(Object.keys(iq).filter(id=>Number(id)<24).length===24&&Array.from({length:24},(_,id)=>id).every(id=>!!iq[id]),'24 complete inquiry chapters');
  let chars=0,sections=0,terms=0,questions=0;
  for(let id=16;id<=23;id++){
-  const d=iq[id],u=r.courseAt(id);
+  const d=originalInquiry(iq[id],id),u=r.courseAt(id);
   ck(d.title&&d.sections.length>=8&&d.terms.length>=10&&d.thoughts.length>=6,'substantial electromagnetism chapter '+id);
   ck(d.sections.every(([h,p])=>h&&p.length>=2&&p.every(s=>s.length>55)),'original explanatory paragraphs '+id);
   ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning and model answers '+id);
@@ -614,7 +625,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(Object.keys(iq).filter(id=>Number(id)<33).length===33&&Array.from({length:33},(_,id)=>id).every(id=>!!iq[id]),'33 complete inquiry chapters');
  let chars=0,sections=0,terms=0,questions=0;
  for(let id=24;id<=32;id++){
-  const d=iq[id],u=r.courseAt(id);
+  const d=originalInquiry(iq[id],id),u=r.courseAt(id);
   ck(d.title&&d.sections.length>=8&&d.terms.length>=13&&d.thoughts.length===7,'substantial machine chapter '+id);
   ck(d.sections.every(([h,p])=>h&&p.length>=3&&p.every(s=>s.length>110)),'original explanatory paragraphs '+id);
   ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning and model answers '+id);
@@ -655,7 +666,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(Object.keys(iq).filter(id=>Number(id)<42).length===42&&Array.from({length:42},(_,id)=>id).every(id=>!!iq[id]),'42 complete inquiry chapters');
  let chars=0,sections=0,terms=0,questions=0;
  for(let id=33;id<=41;id++){
-  const d=iq[id],u=r.courseAt(id);
+  const d=originalInquiry(iq[id],id),u=r.courseAt(id);
   ck(d.title&&d.sections.length===8&&d.terms.length>=14&&d.thoughts.length===7,'substantial power chapter '+id);
   ck(d.sections.every(([h,p])=>h&&p.length>=3&&p.every(s=>s.length>95)),'original explanatory paragraphs '+id);
   ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning and model answers '+id);
@@ -698,7 +709,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  ck(Object.keys(iq).length===51&&Array.from({length:51},(_,id)=>id).every(id=>!!iq[id]),'51 complete inquiry chapters');
  let chars=0,sections=0,terms=0,questions=0;
  for(let id=42;id<=50;id++){
-  const d=iq[id],u=r.courseAt(id);
+  const d=originalInquiry(iq[id],id),u=r.courseAt(id);
   ck(d.title&&d.sections.length===7&&d.terms.length>=15&&d.thoughts.length===7,'substantial standards chapter '+id);
   ck(d.sections.every(([h,p])=>h&&p.length>=3&&p.every(s=>s.length>90)),'original explanatory paragraphs '+id);
   ck(d.thoughts.every(([kind,q,a,rubric])=>kind&&q.length>8&&a.length>25&&rubric.length>10),'reasoning and model answers '+id);
@@ -739,7 +750,7 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
 // v5.18: read-only supplemental reasoning; all 105 units retain their existing identifiers.
 {
  const r=boot(seed),rows=Object.entries(r.inquiryData);
- ck(rows.length===51&&rows.reduce((n,[,d])=>n+d.thoughts.length,0)===336,'all 336 electric reasoning exercises');
+ ck(rows.length===51&&rows.reduce((n,[,d])=>n+d.thoughts.length,0)===357,'all 336 historical plus 21 candidate electric reasoning exercises');
  for(const [id,d] of rows){ck(d.thoughts.filter(x=>x[0]==='추가 응용·검산').length===1,'one supplemental exercise '+id);ck(r.unitCore(r.courseAt(Number(id)),{openWords:true}).includes('추가 응용·검산'),'supplemental exercise renders '+id);}
  const w2={}; for(const p of ['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'])new Function('window',read('cert/'+p))(w2);
  const groups=[w2.CERT_PRACTICAL_TEACHER,w2.CERT_SAFETY_TEACHER,w2.CERT_FIRE_TEACHER];
@@ -832,4 +843,26 @@ console.log('PASS '+count+' prior assertions; '+numericalSamples+' independent e
  for(const g of guide){const html=panel(g.id);ck((html.match(/혼자 풀기:/g)||[]).length===5&&(html.match(/풀이와 검산/g)||[]).length===5&&html.includes('진도·점수에 영향을 주지 않습니다.'),'visible read-only supplemental exercise '+g.id);}
  ck(panel('unknown')===''&&src.includes('+scopeV537Panel(g.id)')&&!/localStorage|saveState|state\./.test(render),'scope renderer isolated from progress');
  console.log('PASS '+count+' assertions; v5.37 full curriculum link audit and 20 supplementary exercises');
+}
+
+// v5.51 appended content is tested independently of original historical spans.
+{
+ const r=boot(seed),raw=JSON.stringify(r.api.state()),saved=r.ls.getItem('electric30-v1');
+ let added=0;
+ for(const [id,m] of Object.entries(V551_INQUIRY_SPANS)){
+  const d=r.inquiryData[id],[ns,nt,nq,ds,dt]=m,html=r.unitCore(r.courseAt(Number(id)),{openWords:true});
+  ck(d.sections.length===ns+ds&&d.terms.length===nt+dt&&d.thoughts.length===nq+ds+1,'candidate counts '+id);
+  for(const [h,p] of d.sections.slice(ns)){ck(h&&p.length>=2&&p.every(x=>x.length>45),'candidate explanation '+id);ck(html.includes(h),'candidate visible '+id);added++;}
+  for(const [kind,q,a,rubric] of d.thoughts.slice(nq,nq+ds))ck(kind&&q.length>8&&a.length>15&&rubric.length>10,'candidate reasoning '+id);
+ }
+ ck(added===21&&JSON.stringify(r.api.state())===raw&&r.ls.getItem('electric30-v1')===saved,'candidate reading remains read-only');
+ const w={};for(const p of ['teacher-practical-v58.js','teacher-safety-v58.js','teacher-fire-v58.js','textbook-view-v58.js'])new Function('window',read('cert/'+p))(w);
+ let n=0;
+ for(const [id,u] of Object.entries(w.CERT_PRACTICAL_TEACHER.units)){
+  const raw=JSON.stringify(u),html=w.CERT_PRACTICAL_VIEW.lesson({id},'reference');
+  for(const x of u.sections.filter(s=>s.title.startsWith('추가 실전 — '))){ck(x.paragraphs.length>=2&&html.includes(x.title),'practical candidate visible '+id);n++;}
+  ck(JSON.stringify(u)===raw,'practical candidate readonly '+id);
+ }
+ ck(n===13,'13 practical candidate sections');
+ console.log('PASS '+count+' assertions; candidate textbook rendering and preservation');
 }

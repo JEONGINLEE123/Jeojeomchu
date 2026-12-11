@@ -135,7 +135,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  // The new chapters must render with the HTTP origin unavailable, not just be listed in cache.
  await frame.evaluate(()=>CertElectric.open('reference',9));await frame.locator('.deep-textbook').waitFor();assert.equal(await frame.locator('.deep-textbook .deep-block').count(),8);assert.match(await frame.locator('.deep-textbook').innerText(),/절연층을 자유전하가/);assert.match(await frame.locator('.deep-textbook').innerText(),/전기장에 에너지를 저장한다는 말/);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
  // Exercise the offline interactive chapter without mutating the user's progress.
- await frame.locator('.inquiry-textbook').waitFor();assert.equal(await frame.locator('.inquiry-block').count(),9);assert.equal(await frame.locator('.inquiry-question').count(),8);
+ await frame.locator('.inquiry-textbook').waitFor();assert.equal(await frame.locator('.inquiry-block').count(),10);assert.equal(await frame.locator('.inquiry-question').count(),9);assert.match(await frame.locator('.inquiry-textbook').innerText(),/직렬 RLC 공진의 Q값과 대역폭/);
  assert.match(await frame.locator('.inquiry-question').last().innerText(),/추가 응용·검산/);
  const inquiryRaw=await frame.evaluate(()=>localStorage.getItem('electric30-v1'));
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
@@ -143,7 +143,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  assert.match(await frame.locator('#inq-result-9').innerText(),/0\.159 A.*0\.628 A/);
  assert.equal(await frame.evaluate(()=>localStorage.getItem('electric30-v1')),inquiryRaw);
  await frame.evaluate(()=>CertElectric.open('reference',19));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),8);
+ assert.equal(await frame.locator('.inquiry-block').count(),9);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-19').evaluate(el=>{el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-19').innerText(),/0\.1500 J.*0\.0167 J/);
@@ -159,13 +159,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  await frame.locator('#inq-range-27').evaluate(el=>{el.value='0.5';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-27').innerText(),/98\.425%/);
  await frame.evaluate(()=>CertElectric.open('reference',31));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),10);
+ assert.equal(await frame.locator('.inquiry-block').count(),11);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-31').evaluate(el=>{el.value='0.5';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-31').innerText(),/24\.00 V/);
  assert.equal(await frame.evaluate(()=>localStorage.getItem('electric30-v1')),inquiryRaw);
  await frame.evaluate(()=>CertElectric.open('reference',37));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),8);
+ assert.equal(await frame.locator('.inquiry-block').count(),9);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-37').evaluate(el=>{el.value='75';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-37').innerText(),/역률 1\.0000/);
@@ -178,13 +178,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  assert.match(await frame.locator('#inq-result-41').innerText(),/2\.752 V.*27\.52 W/);
  assert.equal(await frame.evaluate(()=>localStorage.getItem('electric30-v1')),inquiryRaw);
  await frame.evaluate(()=>CertElectric.open('reference',42));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),7);
+ assert.equal(await frame.locator('.inquiry-block').count(),8);
  assert.match(await frame.locator('.beginner-tip').first().innerText(),/규정 확인 상태/);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-42').evaluate(el=>{el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-42').innerText(),/고압/);
  await frame.evaluate(()=>CertElectric.open('reference',50));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),7);
+ assert.equal(await frame.locator('.inquiry-block').count(),8);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-50').evaluate(el=>{el.value='2';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-50').innerText(),/10\.00 kWh.*9\.00 kWh/);
