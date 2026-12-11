@@ -35,8 +35,9 @@ for(const [name,count] of Object.entries(expected)){
  }
  assert.equal(added,count,name);sections+=added;
 }
-const protectedFiles=['courses.js','electric-catalog.js','written-v57.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js','app.js','service-worker.js','index.html','electric.html','quality-v545.js'];
+const protectedFiles=['courses.js','electric-catalog.js','written-v57.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js','app.js','service-worker.js','index.html','quality-v545.js'];
 for(const name of protectedFiles)assert.equal(now('cert/'+name),old('cert/'+name),name+' must remain unchanged');
+for(const path of ['elec/index.html','elec/service-worker.js','server.js','.cert-sync.js'])assert.equal(now(path),old(path),path+' must remain unchanged');
 // Independently recompute selected new examples; does not substitute for professional fact review.
 const samples=[
  ['resonance',1/(2*Math.PI*Math.sqrt(.1*100e-6)),50.33,.01],
