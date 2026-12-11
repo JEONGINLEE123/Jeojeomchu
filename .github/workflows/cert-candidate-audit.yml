@@ -4,6 +4,7 @@ on:
     paths:
       - 'cert/**'
       - 'tests/cert-v551-candidate.cjs'
+      - 'tests/cert-mock-v555.cjs'
       - '.github/workflows/cert-candidate-audit.yml'
 permissions:
   contents: read
@@ -18,3 +19,4 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/cert-v551-candidate.cjs
+      - run: node tests/cert-mock-v555.cjs
