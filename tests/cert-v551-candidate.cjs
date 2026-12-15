@@ -35,8 +35,26 @@ for(const [name,count] of Object.entries(expected)){
  }
  assert.equal(added,count,name);sections+=added;
 }
-const protectedFiles=['courses.js','electric-catalog.js','written-v57.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js','app.js','service-worker.js','index.html','quality-v545.js'];
+const protectedFiles=['courses.js','electric-catalog.js','written-v57.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js','service-worker.js','index.html','quality-v545.js'];
 for(const name of protectedFiles)assert.equal(now('cert/'+name),old('cert/'+name),name+' must remain unchanged');
+// v5.56 permits only the candidate's display/navigation edits in app.js.
+const app=now('cert/app.js'),begin='/* v5.56 candidate: isolated mock navigation. No legacy state writes. */',end='function reviewsPage(){';
+const pos=app.indexOf(begin),endPos=app.indexOf(end,pos);
+assert(pos>=0&&endPos>pos);
+const mockNavigation=app.slice(pos,endPos);
+assert(!/\b(?:save|localStorage|sessionStorage|indexedDB|fetch|startUnit|openElectric)\s*\(/.test(mockNavigation),'mock navigation must stay read-only');
+let originalApp=app.slice(0,pos)+app.slice(endPos);
+const reverse=[
+ ["'knowledge-reference','mock-reference','practice-hub'","'knowledge-reference','practice-hub'"],
+ ["+(location.hash?.startsWith('#mock-reference-practical-')?mockReturnLink():'')",""],
+ ["+weaknessPanel()+mockCandidatePanel()+btn('오늘로 돌아가기'","+weaknessPanel()+btn('오늘로 돌아가기'"],
+ ["\n if(practiceHubKind==='mock'&&(!practiceCourse||practiceCourse==='elec-practical'))out+=mockCandidatePanel();",""],
+ ["view==='mock-reference'?mockTheoryReferencePage():",""],
+ ["else if(location.hash?.startsWith('#mock-reference-'))openMockReference(location.hash);",""]
+];
+for(const [before,after] of reverse){assert.equal(originalApp.split(before).length,2,'exact candidate edit '+before);originalApp=originalApp.replace(before,after)}
+assert.equal(originalApp,old('cert/app.js'),'all original app.js logic, including storage, unchanged');
+
 for(const path of ['elec/index.html','elec/service-worker.js','server.js','.cert-sync.js'])assert.equal(now(path),old(path),path+' must remain unchanged');
 // Independently recompute selected new examples; does not substitute for professional fact review.
 const samples=[
@@ -60,4 +78,4 @@ const samples=[
 ];
 for(const [n,x,y,tol] of samples)assert(Math.abs(x-y)<=tol,n);
 assert.equal(sections,34);assert.equal(units,28);
-console.log(JSON.stringify({sections,units,prefixChecks,protectedFiles:protectedFiles.length,selectedNumericalChecks:samples.length,pass:true}));
+console.log(JSON.stringify({sections,units,prefixChecks,protectedFiles:protectedFiles.length+1,selectedNumericalChecks:samples.length,pass:true}));

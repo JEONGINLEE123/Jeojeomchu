@@ -208,7 +208,7 @@ function openCourse(id,stage=null){const c=courseById.get(id);if(!c)return;activ
 function openCal(date){if(validDate(date)){calYear=Number(date.slice(0,4));calMonth=Number(date.slice(5,7));selectedDate=date}openView('calendar')}
 function setTheme(){let t=state.prefs.theme;state.prefs.theme=t==='auto'?'dark':t==='dark'?'light':'auto';save();applyTheme();electricTheme();render()}
 function applyTheme(){document.documentElement.dataset.theme=state.prefs.theme==='auto'?(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'):state.prefs.theme}
-function nav(){let current=['lesson','course','goal','add','electric','knowledge','knowledge-reference','practice-hub','practice','practice-result','practice-repair','practice-archive','library','reviews'].includes(view)?'study':view;return [['today','⌂','오늘'],['calendar','▦','달력'],['roadmap','≋','로드맵'],['study','▤','학습'],['records','◎','기록']].map(([id,i,n])=>'<button class="'+(id===current?'on':'')+'" onclick="openView(\''+id+'\')"><b>'+i+'</b>'+n+'</button>').join('')}
+function nav(){let current=['lesson','course','goal','add','electric','knowledge','knowledge-reference','mock-reference','practice-hub','practice','practice-result','practice-repair','practice-archive','library','reviews'].includes(view)?'study':view;return [['today','⌂','오늘'],['calendar','▦','달력'],['roadmap','≋','로드맵'],['study','▤','학습'],['records','◎','기록']].map(([id,i,n])=>'<button class="'+(id===current?'on':'')+'" onclick="openView(\''+id+'\')"><b>'+i+'</b>'+n+'</button>').join('')}
 function integratedElecCard(){
  let e=elecSummary();
  return '<section class="panel"><div class="row"><span class="goal-icon" style="--c:#2f806a">⚡</span><div class="grow"><h3>전기 30 · 필기</h3><small>통합 과정 · 기존 전기 기록 자동 연결</small></div></div>'+(e?'<div class="grid3 section">'+metric('완료',e.done+'/30')+metric('숙달',e.mastered+'/51')+metric('풀이',e.answers)+'</div>'+bar(pct(e.done,30))+'<p class="muted">DAY '+esc(e.day)+' · 기출 연습 '+e.past+'문항 채점</p>':'<p class="muted">저장된 전기 기록이 없는 경우 이곳에서 첫 수업을 시작할 수 있습니다. 이전 브라우저의 JSON 백업도 통합 복원할 수 있습니다.</p>')+btn('전기 필기 이어서 공부하기',"openElectric('resume')",'primary wide')+'<p class="footnote">개념·문제·장기기억·기출·오답을 이 앱 안에서 직접 학습합니다. 기존과 동일한 원본 기록을 사용합니다.</p></section>'
@@ -284,7 +284,7 @@ function knowledgePage(){
 }
 function knowledgeReferencePage(){
  let u=unitById.get(knowledgeCourseRef),c=u&&courseById.get(u.course);if(!u)return knowledgePage();
- return '<div class="eyebrow">READ-ONLY REFERENCE</div><h1>'+esc(u.title)+'</h1><p class="muted">'+esc(c.title)+' · 참고로 읽어도 진도·숙달 기록은 바뀌지 않습니다.</p><section class="panel"><h3>기본 용어</h3><p>'+mathText(u.terms||'')+'</p><h3 class="section">원리 이해</h3><p>'+mathText(u.concept||'')+'</p><h3 class="section">풀이 예제</h3><div class="example">'+mathText(u.example||'')+'</div>'+(PRACTICAL_VIEW?.lesson(u,'reference')||'')+((u.shared||[]).length?'<h3 class="section">관련 전기 필기 개념</h3>'+u.shared.map(id=>btn(ELECTRIC_UNITS.get(id)?.title||'전기 개념','openKnowledgeMap('+id+')','wide')).join(''):'')+'</section>'+btn('지식 지도와 검색으로 돌아가기','openKnowledgeMap()','wide');
+ return '<div class="eyebrow">READ-ONLY REFERENCE</div><h1>'+esc(u.title)+'</h1><p class="muted">'+esc(c.title)+' · 참고로 읽어도 진도·숙달 기록은 바뀌지 않습니다.</p><section class="panel"><h3>기본 용어</h3><p>'+mathText(u.terms||'')+'</p><h3 class="section">원리 이해</h3><p>'+mathText(u.concept||'')+'</p><h3 class="section">풀이 예제</h3><div class="example">'+mathText(u.example||'')+'</div>'+(PRACTICAL_VIEW?.lesson(u,'reference')||'')+((u.shared||[]).length?'<h3 class="section">관련 전기 필기 개념</h3>'+u.shared.map(id=>btn(ELECTRIC_UNITS.get(id)?.title||'전기 개념','openKnowledgeMap('+id+')','wide')).join(''):'')+'</section>'+btn('지식 지도와 검색으로 돌아가기','openKnowledgeMap()','wide')+(location.hash?.startsWith('#mock-reference-practical-')?mockReturnLink():'');
 }
 
 /* Detailed electrical textbook is independent of progress. */
@@ -1130,9 +1130,29 @@ function qualityPlanPanel(prio,date){
 function libraryPage(){
  return '<div class="eyebrow">REFERENCE LIBRARY</div><h1>교재와 개념 검색</h1><p class="muted">공식 유도·원리·단계별 예제를 다시 읽습니다. 정규 학습 기록은 바뀌지 않습니다.</p>' +sourceAuditPanel()+coveragePanel()+knowledgeSummary()+textbookPanel()+CS.map(c=>'<section class="panel dash-library-course"><h3>'+esc(c.title)+'</h3>'+(PRACTICAL_VIEW?.referenceList(c,btn)||btn('수업 목록 보기',"openCourse('"+c.id+"')",'wide'))+'</section>').join('')+btn('학습으로 돌아가기',"openView('study')",'wide')
 }
+/* v5.56 candidate: isolated mock navigation. No legacy state writes. */
+function mockCandidatePanel(){
+ return '<section class="panel"><h3>전기산업기사 실전 모의시험 후보</h3><p class="muted">필기 100문항 · 실기 12문항 · 자동 저장 및 별도 오답 보완 기록. 정규 진도와 별개입니다.</p><div class="row wrap"><a class="btn primary" href="/cert/mock-v555.html">모의시험 시작·재개</a><a class="btn" href="/cert/mock-v555.html#wrong">모의시험 오답 기록</a></div></section>'
+}
+function mockReturnLink(){return '<a class="btn wide" href="/cert/mock-v555.html#wrong">모의시험 오답 기록으로 돌아가기</a>'}
+let mockReferenceUnit=null;
+function openMockReference(hash){
+ const t=/^#mock-reference-theory-(0|[1-9][0-9]?)$/.exec(hash),p=/^#mock-reference-practical-(ep(?:0[1-9]|1[0-6]))$/.exec(hash);
+ if(t&&ELECTRIC_UNITS.has(Number(t[1]))){mockReferenceUnit=Number(t[1]);openView('mock-reference');return}
+ if(p&&unitById.has(p[1])){knowledgeCourseOpen(p[1]);return}
+}
+function mockTheoryReferencePage(){
+ const u=ELECTRIC_UNITS.get(mockReferenceUnit),x=readElec();
+ if(!u)return mockCandidatePanel();
+ // The legacy embedded openReference can mark an active answer as helped.
+ // Render the existing curriculum data in the shell instead, without booting that engine.
+ if(x?.session||x?.skillLab?.active)return '<section class="panel"><h2>진행 중인 필기 평가 보호</h2><p>현재 정규 답안의 도움 사용 기록을 변경하지 않도록, 진행 중인 평가를 마친 뒤 교재를 확인하세요.</p>'+mockReturnLink()+'</section>';
+ const d=INQUIRY[u.id];
+ return '<div class="eyebrow">MOCK REVIEW · READ ONLY</div><h1>'+esc(u.title)+'</h1><section class="panel"><p class="muted">모의시험 보완 자료 · 정규 학습 기록에는 반영되지 않습니다.</p><div class="concept-note">'+mathText(u.formula||'')+'</div><p>'+mathText(u.summary||'')+'</p>'+(d?d.sections.map(([h,ps])=>'<h3 class="section">'+esc(h)+'</h3>'+ps.map(p=>'<p>'+mathText(p)+'</p>').join('')).join(''):'')+btn('기존 지식 지도에서 관련 개념 보기','openKnowledgeMap('+u.id+')','wide')+'</section>'+mockReturnLink();
+}
 function reviewsPage(){
  const due=unifiedReviews(),all=unifiedReviews(nowDay(),true);
- return '<div class="eyebrow">MEMORY REVIEW</div><h1>기억 복습</h1><p class="muted">각 자격증의 실제 복습 대기 항목과 다음 일정을 확인합니다.</p><section class="panel dash-review-panel"><div class="section-head"><h3>지금 복습할 개념</h3><b>'+due.length+'개</b></div>'+(due.length?unifiedReviewRows(due):'<p>오늘 예정된 복습이 없습니다.</p>')+'</section>'+dashGroup('전체 기억 일정',all.length+'개 항목','calendar',all.length?unifiedReviewRows(all):'<p class="muted">아직 저장된 복습 일정이 없습니다.</p>','review')+adaptiveLearningPanel()+weaknessPanel()+btn('오늘로 돌아가기',"openView('today')",'wide')
+ return '<div class="eyebrow">MEMORY REVIEW</div><h1>기억 복습</h1><p class="muted">각 자격증의 실제 복습 대기 항목과 다음 일정을 확인합니다.</p><section class="panel dash-review-panel"><div class="section-head"><h3>지금 복습할 개념</h3><b>'+due.length+'개</b></div>'+(due.length?unifiedReviewRows(due):'<p>오늘 예정된 복습이 없습니다.</p>')+'</section>'+dashGroup('전체 기억 일정',all.length+'개 항목','calendar',all.length?unifiedReviewRows(all):'<p class="muted">아직 저장된 복습 일정이 없습니다.</p>','review')+adaptiveLearningPanel()+weaknessPanel()+mockCandidatePanel()+btn('오늘로 돌아가기',"openView('today')",'wide')
 }
 
 function todayPage(){
@@ -1970,6 +1990,7 @@ function practiceHubPage(){
  let out='<div class="eyebrow">APPLICATION · OFFLINE</div><h1>'+esc(practiceHubKind==='mock'?'모의시험':practiceHubKind==='drill'?'문제 풀이':'실전 적용 훈련')+'</h1><p class="muted">기존 정규 105단원과 별개인 보충 연습입니다. 모든 신규 문제는 자체 제작이며 공식 기출·공식 배점 또는 완전한 출제기준 대체가 아닙니다.</p><div class="course-tabs" aria-label="연습 종류">'+[['all','전체'],['drill','문제 풀이'],['mock','모의시험']].map(([k,label])=>'<button type="button" class="'+(practiceHubKind===k?'on':'')+'" aria-pressed="'+(practiceHubKind===k)+'" onclick="'+esc('openPracticeHub('+JSON.stringify(practiceCourse)+','+JSON.stringify(k)+')')+'">'+esc(label)+'</button>').join('')+'</div>';
  if(active)return retentionWarning(v)+'<div class="eyebrow">APPLICATION · OFFLINE</div><h1>진행 중인 연습</h1><section class="panel resume-practice"><h3>'+esc(courseById.get(active.course)?.title)+'</h3><p>'+esc(practiceModes[active.mode])+' · '+(active.cursor+1)+'/'+active.tasks.length+'</p><p class="muted">답안과 문제 순서를 그대로 유지합니다. 이 연습을 마치면 새 연습을 선택할 수 있습니다.</p>'+btn('이어가기','openPracticeActive()','primary wide')+'</section>'+btn('오늘의 학습',"openView('today')",'wide')+btn('이전 학습 기록',"openView('records')",'wide');
  out+=retentionWarning(v);
+ if(practiceHubKind==='mock'&&(!practiceCourse||practiceCourse==='elec-practical'))out+=mockCandidatePanel();
  if(avoid.length)out+='<p class="notice">정규 수업의 미제출 문제와 혼용하지 않도록 '+avoid.length+'개 진행 중·중단 단원은 새 보충 연습에서 제외합니다.</p>';
  if(practiceHubKind!=='mock')out+=rootReviewPanel(practiceCourse)+dashGroup('개인별 보완 제안','실제 답안과 선수 개념','target',coachPanel(practiceCourse),'review')+dashGroup('사고 패턴 분석','확신도 · 자기 점검 · 근거 답안','chart',metaPanel(practiceCourse,false),'plain');
  if(practiceCourse)out+=btn('전체 종목 보기','openPracticeHub(null,'+JSON.stringify(practiceHubKind)+')','wide');
@@ -2149,7 +2170,7 @@ function practiceRepairPage(){
 function render(){
  let electric=view==='electric';$('app').hidden=electric;$('electricWorkspace').hidden=!electric;
  if(electric){$('nav').innerHTML=nav();$('online').textContent=navigator.onLine===false?'오프라인 · 기기 저장':'통합 학습';let f=$('electricFrame'),a=electricAPI();if(a){$('electricLoad').hidden=true;f.style.display='block';electricTheme();fitElectric()}else{$('electricLoad').hidden=false;$('electricLoad').textContent=frameError||'기존 전기 학습을 불러오는 중입니다.'}return}
- let body=view==='today'?todayPage():view==='calendar'?calendarPage():view==='roadmap'?roadmapPage():view==='study'?studyPage():view==='goal'?goalPage():view==='course'?coursePage():view==='lesson'?lessonPage():view==='add'?addPage():view==='knowledge'?knowledgePage():view==='knowledge-reference'?knowledgeReferencePage():view==='library'?libraryPage():view==='reviews'?reviewsPage():view==='practice-hub'?practiceHubPage():view==='practice'?practicePage():view==='practice-result'?practiceResultPage():view==='practice-repair'?practiceRepairPage():view==='practice-archive'?archivePage():recordsPage();
+ let body=view==='today'?todayPage():view==='calendar'?calendarPage():view==='roadmap'?roadmapPage():view==='study'?studyPage():view==='goal'?goalPage():view==='course'?coursePage():view==='lesson'?lessonPage():view==='add'?addPage():view==='knowledge'?knowledgePage():view==='knowledge-reference'?knowledgeReferencePage():view==='mock-reference'?mockTheoryReferencePage():view==='library'?libraryPage():view==='reviews'?reviewsPage():view==='practice-hub'?practiceHubPage():view==='practice'?practicePage():view==='practice-result'?practiceResultPage():view==='practice-repair'?practiceRepairPage():view==='practice-archive'?archivePage():recordsPage();
  $('app').innerHTML=(notice?'<div class="notice '+(!storageOK?'warn':'')+'">'+esc(notice)+'</div>':'')+body;$('nav').innerHTML=nav();$('online').textContent=blocked?'복구 필요':!storageOK?'저장 실패':navigator.onLine===false?'오프라인 · 기기 저장':'기기 자동 저장';notice=''
 }
 // v5.8: batch nested saves into a single durable transition, before painting feedback.
@@ -2200,6 +2221,6 @@ function handleStorageChange(e){
 }
 window.addEventListener('online',()=>{refreshConnection();if(certSyncMeta?.auto)scheduleCertSync()});
 window.addEventListener('offline',refreshConnection);window.addEventListener('pageshow',refreshConnection);window.addEventListener('storage',handleStorageChange);
-applyTheme();render();if(location.hash==='#electric')openElectric();
+applyTheme();render();if(location.hash==='#electric')openElectric();else if(location.hash?.startsWith('#mock-reference-'))openMockReference(location.hash);
 if(practiceReady()&&typeof window.setInterval==='function')window.setInterval(practiceTick,1000);
 if(navigator.serviceWorker)navigator.serviceWorker.register('/cert/service-worker.js',{scope:'/cert/',updateViaCache:'none'}).then(reg=>{const status=()=>{const el=$('online');if(reg.waiting&&el){el.title='모든 학습 화면을 닫고 다시 여세요.';el.textContent='업데이트 준비 완료'}else if(!navigator.serviceWorker.controller&&el){el.title='온라인에서 다시 열어주세요.';el.textContent='오프라인 준비 · 다시 열기'}};status();reg.addEventListener('updatefound',()=>reg.installing?.addEventListener('statechange',status));navigator.serviceWorker.addEventListener('controllerchange',status)}).catch(()=>{const el=$('online');if(el)el.textContent='오프라인 준비 실패'});
