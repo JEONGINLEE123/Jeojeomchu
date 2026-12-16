@@ -111,7 +111,8 @@ html[data-theme=dark]{
 .dash-future-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--page-divider)}
 .dash-future-row>.goal-icon{width:35px;height:35px;border-radius:9px;font-size:16px}
 .dash-future-row .grow b{font-size:13px}
-.dash-calendar{margin:20px 0 8px;padding:5px 0}
+.dash-group-schedule{--group-color:var(--qual-safety);--group-soft:var(--qual-safety-soft)}
+.dash-group-schedule>summary small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dash-alerts{padding:10px 0}
 .panel.dash-review-panel{border-left:3px solid var(--qual-purple);background:var(--paper)}
 .dash-library-course{border:0;background:var(--paper)}

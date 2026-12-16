@@ -3,7 +3,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{spawn}=require('node:child_process'),net=require('node:net');
 const {chromium,webkit}=require('playwright');
 const ROOT=path.join(__dirname,'..'),OLD=process.env.CERT_OLD_ROOT||process.env.CERT_V57_ROOT,OLD_LABEL=process.env.CERT_OLD_LABEL||'v5.7',delay=ms=>new Promise(r=>setTimeout(r,ms));
-const EXPECTED_RELEASE='v545-20261208',EXPECTED_HEADER='v5.45',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
+const EXPECTED_RELEASE='v556-20261216',EXPECTED_HEADER='v5.56',EXPECTED_CACHE='cert-studio-'+EXPECTED_RELEASE;
 async function freePort(){let s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));let n=s.address().port;await new Promise(r=>s.close(r));return n}
 async function launch(root,port){const child=spawn(process.execPath,[path.join(root,'server.js')],{cwd:root,env:{...process.env,PORT:String(port),NODE_PATH:path.join(ROOT,'node_modules'),RAILWAY_VOLUME_MOUNT_PATH:'',ITALYGUKSI_DATA_DIR:''},stdio:'ignore'});const base='http://127.0.0.1:'+port;for(let i=0;i<100;i++){try{if((await fetch(base+'/cert/')).ok)return child}catch{}if(child.exitCode!==null)throw Error('test server exited');await delay(100)}child.kill();throw Error('server startup timeout')}
 async function stop(child){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),3000);child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM')})}
@@ -135,7 +135,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  // The new chapters must render with the HTTP origin unavailable, not just be listed in cache.
  await frame.evaluate(()=>CertElectric.open('reference',9));await frame.locator('.deep-textbook').waitFor();assert.equal(await frame.locator('.deep-textbook .deep-block').count(),8);assert.match(await frame.locator('.deep-textbook').innerText(),/절연층을 자유전하가/);assert.match(await frame.locator('.deep-textbook').innerText(),/전기장에 에너지를 저장한다는 말/);assert.deepEqual(await frame.evaluate(()=>CertElectric.state().done),[1,2]);
  // Exercise the offline interactive chapter without mutating the user's progress.
- await frame.locator('.inquiry-textbook').waitFor();assert.equal(await frame.locator('.inquiry-block').count(),9);assert.equal(await frame.locator('.inquiry-question').count(),8);
+ await frame.locator('.inquiry-textbook').waitFor();assert.equal(await frame.locator('.inquiry-block').count(),10);assert.equal(await frame.locator('.inquiry-question').count(),9);assert.match(await frame.locator('.inquiry-textbook').innerText(),/직렬 RLC 공진의 Q값과 대역폭/);
  assert.match(await frame.locator('.inquiry-question').last().innerText(),/추가 응용·검산/);
  const inquiryRaw=await frame.evaluate(()=>localStorage.getItem('electric30-v1'));
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
@@ -143,7 +143,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  assert.match(await frame.locator('#inq-result-9').innerText(),/0\.159 A.*0\.628 A/);
  assert.equal(await frame.evaluate(()=>localStorage.getItem('electric30-v1')),inquiryRaw);
  await frame.evaluate(()=>CertElectric.open('reference',19));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),8);
+ assert.equal(await frame.locator('.inquiry-block').count(),9);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-19').evaluate(el=>{el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-19').innerText(),/0\.1500 J.*0\.0167 J/);
@@ -159,13 +159,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  await frame.locator('#inq-range-27').evaluate(el=>{el.value='0.5';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-27').innerText(),/98\.425%/);
  await frame.evaluate(()=>CertElectric.open('reference',31));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),10);
+ assert.equal(await frame.locator('.inquiry-block').count(),11);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-31').evaluate(el=>{el.value='0.5';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-31').innerText(),/24\.00 V/);
  assert.equal(await frame.evaluate(()=>localStorage.getItem('electric30-v1')),inquiryRaw);
  await frame.evaluate(()=>CertElectric.open('reference',37));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),8);
+ assert.equal(await frame.locator('.inquiry-block').count(),9);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-37').evaluate(el=>{el.value='75';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-37').innerText(),/역률 1\.0000/);
@@ -178,13 +178,13 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
  assert.match(await frame.locator('#inq-result-41').innerText(),/2\.752 V.*27\.52 W/);
  assert.equal(await frame.evaluate(()=>localStorage.getItem('electric30-v1')),inquiryRaw);
  await frame.evaluate(()=>CertElectric.open('reference',42));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),7);
+ assert.equal(await frame.locator('.inquiry-block').count(),8);
  assert.match(await frame.locator('.beginner-tip').first().innerText(),/규정 확인 상태/);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-42').evaluate(el=>{el.value='3';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-42').innerText(),/고압/);
  await frame.evaluate(()=>CertElectric.open('reference',50));await frame.locator('.inquiry-textbook').waitFor();
- assert.equal(await frame.locator('.inquiry-block').count(),7);
+ assert.equal(await frame.locator('.inquiry-block').count(),8);
  await frame.locator('details.inquiry-experiment').evaluate(el=>{el.open=true});
  await frame.locator('#inq-range-50').evaluate(el=>{el.value='2';el.dispatchEvent(new Event('input',{bubbles:true}))});
  assert.match(await frame.locator('#inq-result-50').innerText(),/10\.00 kWh.*9\.00 kWh/);
@@ -245,6 +245,39 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await home();await page.locator('.dash-tool-book').click();assert.equal(await page.locator('#app h1').innerText(),'교재와 개념 검색');
   await home();await page.locator('.dash-tool-repeat').click();assert.equal(await page.locator('#app h1').innerText(),'기억 복습');
   await home();await page.setViewportSize({width:320,height:720});z=await layout();assert.ok(z.width<=z.viewport+1,'320px no horizontal overflow '+JSON.stringify(z));
+  // Freeze only the displayed fixtures so CI covers both empty and busy calendars in any year.
+  const schedule=page.locator('.dash-group-book + .dash-group-schedule');
+  assert.equal(await schedule.count(),1);
+  assert.equal(await page.locator('.dash-group-schedule + .dash-group-exam').count(),1);
+  assert.equal(await schedule.evaluate(el=>el.open),false);
+  const showSchedule=async busy=>page.evaluate(busy=>{
+   const originalEvents=nextEvents,originalWarnings=conflicts;
+   const start=datePlus(nowDay(),35),end=datePlus(start,3);
+   try{
+    nextEvents=()=>busy?[{start,end,title:'전기 필기 접수',goal:'elec'}, {start:end,end,title:'개인 응시일',status:'personal',goal:'elec'}]:[];
+    conflicts=()=>busy?['동일일. 시간 확인 필요.']:[];
+    document.querySelector('#app').innerHTML=todayPage();
+    return {start,range:rangeLabel(start,end)};
+   }finally{nextEvents=originalEvents;conflicts=originalWarnings}
+  },busy);
+  await showSchedule(false);
+  assert.match(await schedule.locator('summary').innerText(),/예정된 일정이 없습니다/);
+  await schedule.locator('summary').click();
+  assert.ok(await schedule.getByRole('button',{name:'달력에서 보기'}).isVisible());
+  const fixture=await showSchedule(true);
+  const summary=schedule.locator('summary'),details=schedule.locator('.dash-group-body');
+  assert.equal(await summary.locator('small').textContent(),'일정 충돌 1건 · '+fixture.range+' · 전기 필기 접수');
+  assert.ok(!await details.isVisible());
+  assert.ok(await summary.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await summary.click();
+  assert.equal(await details.locator('.list-row').count(),2);
+  assert.match(await details.innerText(),/동일일/);
+  assert.match(await details.innerText(),/개인 일정/);
+  z=await layout();assert.ok(z.width<=z.viewport+1,'open schedule fits 320px');
+  await details.getByRole('button',{name:'달력에서 보기'}).click();
+  await page.locator('.calendar-toolbar').waitFor();
+  assert.equal(await page.evaluate(()=>selectedDate),fixture.start);
+  await home();
   const after=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));
   assert.deepEqual(after,snapshot,'navigation must not write either progress store');
   // Mobile input must survive a connectivity repaint without replacing the focused DOM node.
@@ -304,7 +337,9 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
   await page.evaluate(()=>openPracticeHub('fire-core','drill'));await page.getByRole('button',{name:'복합 상황 1문제',exact:true}).last().click();
   await page.locator('.exam-diagram').waitFor();await page.locator('#practiceText').fill('오프라인에서 이어 쓸 답안');const initial=await page.evaluate(()=>JSON.stringify(practiceData().active.tasks));
-  assert.equal(await page.getByText('모형 답안:',{exact:false}).count(),0);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  assert.equal(await page.getByText('모형 답안:',{exact:false}).count(),0);if(name==='Chromium')await context.setOffline(true);
+  await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+  await page.reload();await page.evaluate(()=>openPracticeActive());
   assert.equal(await page.locator('#practiceText').inputValue(),'오프라인에서 이어 쓸 답안');assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),initial);
   await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();await page.locator('.exam-diagram').waitFor();
   await page.evaluate(()=>practiceExamStart('fire-core','실기','calc'));const x=await page.evaluate(()=>{const {q}=practiceCurrent();return {id:q.id,key:q.fields[0].key,value:q.fields[0].value,unit:q.fields[0].unit}});
@@ -320,7 +355,9 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.locator('.root-review').waitFor();assert.match(await page.locator('.root-review').innerText(),/단위 누락/);
   const before=await page.evaluate(()=>JSON.stringify(state.units));await page.locator('.root-review').getByRole('button',{name:/새 수치·관련 계산/}).click();
   const x=await page.evaluate(()=>{const {q,s}=practiceCurrent();return {key:q.fields[0].key,value:q.fields[0].value.toFixed(2)+' '+q.fields[0].unit,tasks:JSON.stringify(s.tasks)}});
-  await page.locator('#pr-'+x.key).fill(x.value);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  await page.locator('#pr-'+x.key).fill(x.value);if(name==='Chromium')await context.setOffline(true);
+  await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+  await page.reload();await page.evaluate(()=>openPracticeActive());
   assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value);assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),x.tasks);assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),before);
  }finally{await context?.close();await browser?.close();await stop(server)}
 });

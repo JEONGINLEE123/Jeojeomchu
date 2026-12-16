@@ -71,6 +71,12 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm install --no-save --package-lock=false playwright@1.65.2
       - run: npx playwright install --with-deps chromium webkit
+      - name: Mock exam resume, offline grading and legacy record browser tests
+        run: node --test tests/cert-mock-v556-browser.cjs
+      - name: Get deployed v5.45
+        run: git worktree add --detach "$RUNNER_TEMP/cert-v545" 89b86dd200ce8a7621a3e136e0d243752db3cd6a
+      - name: Upgrade from deployed v5.45
+        run: CERT_OLD_ROOT="$RUNNER_TEMP/cert-v545" CERT_OLD_LABEL=v5.45 node --test --test-name-pattern="real browser" cert/browser-regression.test.cjs
       - name: Get baseline release
         run: git worktree add --detach "$RUNNER_TEMP/cert-v57" c2ba0db74342606963486fd8c5571dd228d27e94
       - name: Real browser upgrade and offline tests
