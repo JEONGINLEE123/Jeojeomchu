@@ -1,22 +1,37 @@
-/* Real browser + real service workers, with an isolated static HTTP harness.
- * The harness maps the real /cert/electric.html route and release headers but is not Express.
+/* Real browsers, service workers and the repository Express server on a temporary port.
+ * No production data volume, network service keys or existing browser profiles are used.
  * Default both engines on CI; local override MOCK_BROWSER=chromium and MOCK_CHROMIUM_EXECUTABLE.
  */
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),{chromium,webkit}=require('playwright');
-const ROOT=path.resolve(__dirname,'..'),RELEASE='v545-20261208',PREFIX='jeojeomchu-mock-v555-attempt:';
-const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css','.json':'application/json','.svg':'image/svg+xml'};
+const ROOT=path.resolve(__dirname,'..'),RELEASE='v556-20261216',PREFIX='jeojeomchu-mock-v555-attempt:';
+const {spawn}=require('node:child_process'),os=require('node:os');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function startServer(){return new Promise(resolve=>{
- const server=http.createServer((req,res)=>{
-  const url=new URL(req.url,'http://127.0.0.1'),p=url.pathname;if(url.searchParams.has('release')&&url.searchParams.get('release')!==RELEASE){res.writeHead(409);res.end();return}
-  let rel=p==='/cert/'?'cert/index.html':p==='/cert/electric.html'?'elec/index.html':p.slice(1),file=path.resolve(ROOT,rel);
-  if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}
-  res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','X-Study-Release':RELEASE,'Cache-Control':'no-cache'});fs.createReadStream(file).pipe(res);
+async function stop(child){
+ if(!child||child.exitCode!==null||child.signalCode)return;
+ await new Promise(resolve=>{
+  const timer=setTimeout(()=>child.kill('SIGKILL'),5000);
+  child.once('exit',()=>{clearTimeout(timer);resolve()});child.kill('SIGTERM');
  });
- server.listen(0,'127.0.0.1',()=>resolve({server,base:'http://127.0.0.1:'+server.address().port}));
- })}
-const stop=server=>new Promise(r=>{server.close(r);server.closeAllConnections?.()});
+}
+async function startServer(){
+ const probe=http.createServer();
+ await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));
+ const port=probe.address().port,base='http://127.0.0.1:'+port;
+ await new Promise(resolve=>probe.close(resolve));
+ const server=spawn(process.execPath,[path.join(ROOT,'server.js')],{
+  cwd:ROOT,env:{PORT:String(port),PATH:process.env.PATH},stdio:'ignore'
+ });
+ try{
+  for(let i=0;i<100;i++){
+   if(server.exitCode!==null)throw Error('Express failed to start');
+   const r=await fetch(base+'/cert/').catch(()=>null);
+   if(r?.ok){assert.equal(r.headers.get('x-study-release'),RELEASE);await r.text();return {server,base}}
+   await sleep(100);
+  }
+  throw Error('Express startup timeout');
+ }catch(e){await stop(server);throw e}
+}
 const record=page=>page.evaluate(prefix=>{const id=location.hash.slice('#attempt-'.length);return JSON.parse(localStorage.getItem(prefix+id))},PREFIX);
 const timeText=async page=>{let [m,s]=(await page.locator('#mock-timer').innerText()).split(':').map(Number);return m*60+s};
 const oldRaw=page=>page.evaluate(()=>Object.fromEntries(['cert-studio-v1','electric30-v1','electric30-recovery-before','cert-studio-v1-restore-journal'].map(k=>[k,localStorage.getItem(k)])));
@@ -27,8 +42,15 @@ for(const name of engineNames)test(name+' real mock offline close/reopen, scores
  const browser=await engine.launch(opts);let {server,base}=await startServer();const context=await browser.newContext();let page=await context.newPage(),keep=await context.newPage();
  const errors=[];const diagnose=p=>p.on('pageerror',e=>errors.push(e.message));diagnose(page);
  try{
-  await page.goto(base+'/cert/');await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.active?.state==='activated');
-  await page.reload();await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/cert/service-worker.js'));
+  // The app's worker deliberately does not claim running study clients.
+  await page.goto(base+'/cert/');
+  const until=Date.now()+30000;
+  while(!await page.evaluate(async()=> (await navigator.serviceWorker.getRegistration())?.active?.state==='activated')){
+   assert(Date.now()<until,'study worker activation timed out');await sleep(100);
+  }
+  await page.close();page=keep;diagnose(page);await page.goto(base+'/cert/');
+  await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/cert/service-worker.js'));
+  keep=await context.newPage();
   // Seed a valid legacy cert state and a legacy electric fixture with actual day-2 completion.
   await page.evaluate(()=>{const d=nowDay();state.units.ep01={mastered:true,attempts:1,reviews:[],firstDate:d,lastDate:d,due:d,correct:2};state.study[d]=38;if(!save())throw Error('cert fixture failed');openElectric('resume')});
   const frame=page.frameLocator('#electricFrame');await frame.locator('body').waitFor();let f;for(let i=0;i<100;i++){f=page.frames().find(x=>x.url().includes('/cert/electric.html'));if(f)break;await sleep(100)}assert(f);await f.waitForFunction(()=>!!window.CertElectric);
@@ -39,7 +61,8 @@ for(const name of engineNames)test(name+' real mock offline close/reopen, scores
   await page.getByRole('button',{name:'필기 시작',exact:true}).click();
   await page.locator('.choices button').nth(0).click();await page.getByRole('button',{name:'다음',exact:true}).click();await page.locator('.choices button').nth(0).click();await page.getByRole('button',{name:'다음',exact:true}).click();
   const theory=await record(page),examUrl=page.url(),seconds=await timeText(page);assert.equal(theory.pos,2);assert.equal(theory.answers['m555-f1-01'],0);
-  await page.close();await stop(server);server=null;await context.setOffline(true);await sleep(1200);
+  // WebKit automation can block service worker navigation with setOffline. Kill the HTTP origin for both.
+  await page.close();await stop(server);server=null;await assert.rejects(fetch(base+'/cert/mock-v555.html'));if(name==='chromium')await context.setOffline(true);await sleep(1200);
   page=await context.newPage();diagnose(page);await page.goto(examUrl);await page.getByRole('heading',{name:/가우스/}).waitFor();
   assert.equal((await record(page)).start,theory.start);assert((await timeText(page))<seconds);
   await page.getByRole('button',{name:'이전',exact:true}).click();assert.equal(await page.locator('.choices button').nth(0).getAttribute('aria-pressed'),'true');
@@ -61,7 +84,7 @@ for(const name of engineNames)test(name+' real mock offline close/reopen, scores
   await page.reload();assert.match(await page.locator('#mock-self-score').innerText(),/검토 2\/37개 기준 · 현재 합계 2점/);
   await page.locator('#review-m555-p01 summary').click();assert.equal(await page.getByLabel('1번 채점 기준 1',{exact:true}).inputValue(),'0');
   await page.locator('#review-m555-p01').getByRole('link',{name:'실기 단원 ep01 교재 읽기'}).click();
-  await page.getByRole('heading',{name:'필답형 답안과 전력 단위'}).waitFor();assert.deepEqual(await oldRaw(page),before);
+  await page.getByRole('heading',{name:'필답형 답안과 전력 단위',exact:true}).waitFor();assert.deepEqual(await oldRaw(page),before);
   await page.getByRole('link',{name:'모의시험 오답 기록으로 돌아가기'}).click();await page.getByRole('heading',{name:'제출 시험의 오답·보완 기록'}).waitFor();
   await page.getByRole('button',{name:'시험 선택',exact:true}).click();await page.getByRole('button',{name:'필기 시작',exact:true}).click();
   const another=await record(page);assert.notEqual(another.id,theory.id);
@@ -90,6 +113,48 @@ for(const name of engineNames)test(name+' storage fault, stale tab, corrupt atte
   await first.goto(base+'/cert/');await first.evaluate(()=>{const x={v:1,day:2,done:[1,2],history:[],records:{},session:{exam:true}};localStorage.setItem('electric30-v1',JSON.stringify(x));startUnit('ep01')});
   const before=await oldRaw(first);await first.goto(base+'/cert/mock-v555.html');await first.goto(base+'/cert/#mock-reference-theory-16');await first.getByRole('heading',{name:'진행 중인 필기 평가 보호'}).waitFor();assert.deepEqual(await oldRaw(first),before);
   // A hash-only navigation does not load a new document; navigate via the actual mock page.
-  await first.goto(base+'/cert/mock-v555.html');await first.goto(base+'/cert/#mock-reference-practical-ep01');await first.getByText(/진행 중이거나 중단된 해당 수업/).waitFor();assert.deepEqual(await oldRaw(first),before);
+  await first.goto(base+'/cert/mock-v555.html');await first.goto(base+'/cert/#mock-reference-practical-ep01');await first.getByRole('heading',{name:'진행 중인 실기 평가 보호'}).waitFor();await first.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await first.getByText(/진행 중이거나 중단된 해당 수업/).waitFor();assert.deepEqual(await oldRaw(first),before);
  }finally{await context.close();await browser.close();await stop(server)}
+});
+
+for(const name of engineNames)test(name+' mobile profile restarts offline with a practical draft and all rubric scores',{timeout:120000},async()=>{
+ const engine={chromium,webkit}[name],profile=fs.mkdtempSync(path.join(os.tmpdir(),'mock-v556-'));
+ const opts={headless:true,isMobile:true,hasTouch:true,viewport:{width:390,height:844},deviceScaleFactor:2};
+ if(name==='chromium'&&process.env.MOCK_CHROMIUM_EXECUTABLE)opts.executablePath=process.env.MOCK_CHROMIUM_EXECUTABLE;
+ let {server,base}=await startServer(),context;
+ try{
+  const restart=async url=>{
+   await context?.close();context=await engine.launchPersistentContext(profile,opts);
+   const page=context.pages()[0]||await context.newPage();await page.goto(url);return page;
+  };
+  let page=await restart(base+'/cert/mock-v555.html');
+  await page.getByText('오프라인 시험 자료 준비 완료',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'실기 시작',exact:true}).click();
+  for(let i=0;i<12;i++){
+   await page.getByRole('textbox',{name:'실기 답안'}).fill('계산식과 단위 검토 '+(i+1));
+   if(i!==11)await page.getByRole('button',{name:'다음',exact:true}).click();
+  }
+  const saved=await record(page),url=page.url();assert.equal(saved.pos,11);
+  await context.close();context=null;await stop(server);server=null;
+  await assert.rejects(fetch(base+'/cert/mock-v555.html'));
+  page=await restart(base+'/cert/mock-v555.html');
+  await page.getByRole('button',{name:'시험 이어하기',exact:true}).click();
+  assert.equal(page.url(),url);assert.equal((await record(page)).start,saved.start);
+  assert.equal(await page.getByRole('textbox',{name:'실기 답안'}).inputValue(),'계산식과 단위 검토 12');
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'시험 제출',exact:true}).click();
+  await page.locator('#mock-self-score').waitFor();
+  const count=await page.locator('select').count();assert.equal(count,37);
+  for(let i=0;i<count;i++){
+   await page.locator('select').nth(i).evaluate(select=>{
+    select.closest('details').open=true;
+    select.selectedIndex=select.options.length-1;select.dispatchEvent(new Event('change',{bubbles:true}));
+   });
+   if(i===35)assert.match(await page.locator('#mock-self-score').innerText(),/36\/37.*미완료/);
+  }
+  assert.match(await page.locator('#mock-self-score').innerText(),/합계 100 \/ 100점/);
+  page=await restart(url);
+  assert.match(await page.locator('#mock-self-score').innerText(),/합계 100 \/ 100점/);
+  assert.deepEqual((await record(page)).answers,saved.answers);
+  assert.equal(await page.locator('textarea').count(),0);
+ }finally{await context?.close();await stop(server);fs.rmSync(profile,{recursive:true,force:true})}
 });

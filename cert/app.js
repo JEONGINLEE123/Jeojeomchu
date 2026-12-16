@@ -1139,9 +1139,13 @@ let mockReferenceUnit=null;
 function openMockReference(hash){
  const t=/^#mock-reference-theory-(0|[1-9][0-9]?)$/.exec(hash),p=/^#mock-reference-practical-(ep(?:0[1-9]|1[0-6]))$/.exec(hash);
  if(t&&ELECTRIC_UNITS.has(Number(t[1]))){mockReferenceUnit=Number(t[1]);openView('mock-reference');return}
- if(p&&unitById.has(p[1])){knowledgeCourseOpen(p[1]);return}
+ if(p&&unitById.has(p[1])){
+  if(state.session||state.pausedSessions?.[p[1]]){mockReferenceUnit=p[1];openView('mock-reference');return}
+  knowledgeCourseOpen(p[1]);return
+ }
 }
-function mockTheoryReferencePage(){
+function mockReferencePage(){
+ if(typeof mockReferenceUnit==='string')return '<section class="panel"><h2>진행 중인 실기 평가 보호</h2><p>진행 중이거나 중단된 해당 수업의 확인시험을 먼저 마무리한 후 참고 자료를 여세요.</p>'+mockReturnLink()+'</section>';
  const u=ELECTRIC_UNITS.get(mockReferenceUnit),x=readElec();
  if(!u)return mockCandidatePanel();
  // The legacy embedded openReference can mark an active answer as helped.
@@ -1815,7 +1819,7 @@ function ensureElectric(){
   const failed=()=>done(null,'전기 학습 모듈을 불러올 수 없습니다.');
   f.addEventListener('load',loaded);f.addEventListener('error',failed);
   timer=setTimeout(()=>done(null,'학습 모듈을 불러오지 못했습니다. 다시 시도하세요.'),15000);
-  f.src='/cert/electric.html?release=v545-20261208';
+  f.src='/cert/electric.html?release=v556-20261216';
  });
  return electricLoading
 }
@@ -2170,7 +2174,7 @@ function practiceRepairPage(){
 function render(){
  let electric=view==='electric';$('app').hidden=electric;$('electricWorkspace').hidden=!electric;
  if(electric){$('nav').innerHTML=nav();$('online').textContent=navigator.onLine===false?'오프라인 · 기기 저장':'통합 학습';let f=$('electricFrame'),a=electricAPI();if(a){$('electricLoad').hidden=true;f.style.display='block';electricTheme();fitElectric()}else{$('electricLoad').hidden=false;$('electricLoad').textContent=frameError||'기존 전기 학습을 불러오는 중입니다.'}return}
- let body=view==='today'?todayPage():view==='calendar'?calendarPage():view==='roadmap'?roadmapPage():view==='study'?studyPage():view==='goal'?goalPage():view==='course'?coursePage():view==='lesson'?lessonPage():view==='add'?addPage():view==='knowledge'?knowledgePage():view==='knowledge-reference'?knowledgeReferencePage():view==='mock-reference'?mockTheoryReferencePage():view==='library'?libraryPage():view==='reviews'?reviewsPage():view==='practice-hub'?practiceHubPage():view==='practice'?practicePage():view==='practice-result'?practiceResultPage():view==='practice-repair'?practiceRepairPage():view==='practice-archive'?archivePage():recordsPage();
+ let body=view==='today'?todayPage():view==='calendar'?calendarPage():view==='roadmap'?roadmapPage():view==='study'?studyPage():view==='goal'?goalPage():view==='course'?coursePage():view==='lesson'?lessonPage():view==='add'?addPage():view==='knowledge'?knowledgePage():view==='knowledge-reference'?knowledgeReferencePage():view==='mock-reference'?mockReferencePage():view==='library'?libraryPage():view==='reviews'?reviewsPage():view==='practice-hub'?practiceHubPage():view==='practice'?practicePage():view==='practice-result'?practiceResultPage():view==='practice-repair'?practiceRepairPage():view==='practice-archive'?archivePage():recordsPage();
  $('app').innerHTML=(notice?'<div class="notice '+(!storageOK?'warn':'')+'">'+esc(notice)+'</div>':'')+body;$('nav').innerHTML=nav();$('online').textContent=blocked?'복구 필요':!storageOK?'저장 실패':navigator.onLine===false?'오프라인 · 기기 저장':'기기 자동 저장';notice=''
 }
 // v5.8: batch nested saves into a single durable transition, before painting feedback.

@@ -36,7 +36,17 @@ for(const [name,count] of Object.entries(expected)){
  assert.equal(added,count,name);sections+=added;
 }
 const protectedFiles=['courses.js','electric-catalog.js','written-v57.js','practice-bank-v59.js','practice-calc-v59.js','practice-engine-v59.js','service-worker.js','index.html','quality-v545.js'];
-for(const name of protectedFiles)assert.equal(now('cert/'+name),old('cert/'+name),name+' must remain unchanged');
+// Preserve exact baseline checks while allowing only the reviewed candidate release pins.
+function pinnedBase(path){
+ let text=old(path);
+ if(['cert/service-worker.js','elec/service-worker.js','cert/index.html','elec/index.html','server.js','cert/app.js'].includes(path)){
+  assert(text.includes('v545-20261208'),path);
+  text=text.replaceAll('v545-20261208','v556-20261216').replaceAll('v540-20261207','v545-20261208');
+  if(path==='cert/index.html')text=text.replace('PERSONAL STUDY ASSISTANT · v5.45','PERSONAL STUDY ASSISTANT · v5.56 후보');
+ }
+ return text;
+}
+for(const name of protectedFiles)assert.equal(now('cert/'+name),pinnedBase('cert/'+name),name+' must remain unchanged apart from release markers');
 // v5.56 permits only the candidate's display/navigation edits in app.js.
 const app=now('cert/app.js'),begin='/* v5.56 candidate: isolated mock navigation. No legacy state writes. */',end='function reviewsPage(){';
 const pos=app.indexOf(begin),endPos=app.indexOf(end,pos);
@@ -49,13 +59,13 @@ const reverse=[
  ["+(location.hash?.startsWith('#mock-reference-practical-')?mockReturnLink():'')",""],
  ["+weaknessPanel()+mockCandidatePanel()+btn('오늘로 돌아가기'","+weaknessPanel()+btn('오늘로 돌아가기'"],
  ["\n if(practiceHubKind==='mock'&&(!practiceCourse||practiceCourse==='elec-practical'))out+=mockCandidatePanel();",""],
- ["view==='mock-reference'?mockTheoryReferencePage():",""],
+ ["view==='mock-reference'?mockReferencePage():",""],
  ["else if(location.hash?.startsWith('#mock-reference-'))openMockReference(location.hash);",""]
 ];
 for(const [before,after] of reverse){assert.equal(originalApp.split(before).length,2,'exact candidate edit '+before);originalApp=originalApp.replace(before,after)}
-assert.equal(originalApp,old('cert/app.js'),'all original app.js logic, including storage, unchanged');
+assert.equal(originalApp,pinnedBase('cert/app.js'),'all original app.js logic, including storage, unchanged');
 
-for(const path of ['elec/index.html','elec/service-worker.js','server.js','.cert-sync.js'])assert.equal(now(path),old(path),path+' must remain unchanged');
+for(const path of ['elec/index.html','elec/service-worker.js','server.js','.cert-sync.js'])assert.equal(now(path),pinnedBase(path),path+' must remain unchanged apart from release markers');
 // Independently recompute selected new examples; does not substitute for professional fact review.
 const samples=[
  ['resonance',1/(2*Math.PI*Math.sqrt(.1*100e-6)),50.33,.01],
