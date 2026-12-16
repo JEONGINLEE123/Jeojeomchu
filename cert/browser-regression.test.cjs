@@ -304,7 +304,9 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   server=await launch(ROOT,port);browser=await engine.launch({headless:true});context=await browser.newContext();let page=await context.newPage();page=await controlled(page,base);
   await page.evaluate(()=>openPracticeHub('fire-core','drill'));await page.getByRole('button',{name:'복합 상황 1문제',exact:true}).last().click();
   await page.locator('.exam-diagram').waitFor();await page.locator('#practiceText').fill('오프라인에서 이어 쓸 답안');const initial=await page.evaluate(()=>JSON.stringify(practiceData().active.tasks));
-  assert.equal(await page.getByText('모형 답안:',{exact:false}).count(),0);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  assert.equal(await page.getByText('모형 답안:',{exact:false}).count(),0);if(name==='Chromium')await context.setOffline(true);
+  await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+  await page.reload();await page.evaluate(()=>openPracticeActive());
   assert.equal(await page.locator('#practiceText').inputValue(),'오프라인에서 이어 쓸 답안');assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),initial);
   await page.getByRole('button',{name:'답안 제출 · 해설 보기',exact:true}).click();await page.getByRole('button',{name:'완료 · 결과 보기',exact:true}).click();await page.locator('.exam-diagram').waitFor();
   await page.evaluate(()=>practiceExamStart('fire-core','실기','calc'));const x=await page.evaluate(()=>{const {q}=practiceCurrent();return {id:q.id,key:q.fields[0].key,value:q.fields[0].value,unit:q.fields[0].unit}});
@@ -320,7 +322,9 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await page.locator('.root-review').waitFor();assert.match(await page.locator('.root-review').innerText(),/단위 누락/);
   const before=await page.evaluate(()=>JSON.stringify(state.units));await page.locator('.root-review').getByRole('button',{name:/새 수치·관련 계산/}).click();
   const x=await page.evaluate(()=>{const {q,s}=practiceCurrent();return {key:q.fields[0].key,value:q.fields[0].value.toFixed(2)+' '+q.fields[0].unit,tasks:JSON.stringify(s.tasks)}});
-  await page.locator('#pr-'+x.key).fill(x.value);await context.setOffline(true);await page.reload();await page.evaluate(()=>openPracticeActive());
+  await page.locator('#pr-'+x.key).fill(x.value);if(name==='Chromium')await context.setOffline(true);
+  await stop(server);server=null;await assert.rejects(fetch(base+'/cert/'));
+  await page.reload();await page.evaluate(()=>openPracticeActive());
   assert.equal(await page.locator('#pr-'+x.key).inputValue(),x.value);assert.equal(await page.evaluate(()=>JSON.stringify(practiceData().active.tasks)),x.tasks);assert.equal(await page.evaluate(()=>JSON.stringify(state.units)),before);
  }finally{await context?.close();await browser?.close();await stop(server)}
 });
