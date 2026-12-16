@@ -42,7 +42,7 @@ function pinnedBase(path){
  if(['cert/service-worker.js','elec/service-worker.js','cert/index.html','elec/index.html','server.js','cert/app.js'].includes(path)){
   assert(text.includes('v545-20261208'),path);
   text=text.replaceAll('v545-20261208','v556-20261216').replaceAll('v540-20261207','v545-20261208');
-  if(path==='cert/index.html')text=text.replace('PERSONAL STUDY ASSISTANT · v5.45','PERSONAL STUDY ASSISTANT · v5.56 후보');
+  if(path==='cert/index.html')text=text.replace('PERSONAL STUDY ASSISTANT · v5.45','PERSONAL STUDY ASSISTANT · v5.56');
  }
  return text;
 }
@@ -55,6 +55,19 @@ const mockNavigation=app.slice(pos,endPos);
 assert(!/\b(?:save|localStorage|sessionStorage|indexedDB|fetch|startUnit|openElectric)\s*\(/.test(mockNavigation),'mock navigation must stay read-only');
 let originalApp=app.slice(0,pos)+app.slice(endPos);
 const reverse=[
+ // Allow exactly the dashboard layout change. Keep comparing all other logic to v5.45.
+ [` const upcoming=nextEvents(date).slice(0,3),warn=conflicts(),next=upcoming[0];
+ const preview=next?rangeLabel(next.start,next.end)+' · '+next.title:'예정된 일정이 없습니다';
+ const alerts=warn.length?'<section class="dash-alerts"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>':'';
+ const focusDate=next&&next.start>date?next.start:date;
+ out+=dashGroup('다가오는 시험 일정', (warn.length?'일정 충돌 '+warn.length+'건 · ':'')+preview,'calendar',
+  alerts+eventRows(upcoming)+btn('달력에서 보기',"openCal('"+focusDate+"')",'wide'),'schedule');
+ out+=dashGroup('시험 준비 점검','남은 기초 숙달·응시자격·학습 속도','exam',adminPanel(date)+assistantPlan(prio,date,ev)+qualityPlanPanel(prio,date),'exam');
+`,` const upcoming=nextEvents(date).slice(0,3),warn=conflicts();
+ out+='<section class="dash-calendar"><div class="dash-section-heading"><div><h2>다가오는 시험 일정</h2><p>접수·시험·개인 일정</p></div>'+btn('달력','openCal(nowDay())','mini')+'</div>'+eventRows(upcoming)+'</section>';
+ if(warn.length)out+='<section class="dash-alerts"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>';
+ out+=dashGroup('시험 준비 점검','남은 기초 숙달·응시자격·학습 속도','calendar',adminPanel(date)+assistantPlan(prio,date,ev)+qualityPlanPanel(prio,date),'exam');
+`],
  ["'knowledge-reference','mock-reference','practice-hub'","'knowledge-reference','practice-hub'"],
  ["+(location.hash?.startsWith('#mock-reference-practical-')?mockReturnLink():'')",""],
  ["+weaknessPanel()+mockCandidatePanel()+btn('오늘로 돌아가기'","+weaknessPanel()+btn('오늘로 돌아가기'"],

@@ -245,6 +245,39 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
   await home();await page.locator('.dash-tool-book').click();assert.equal(await page.locator('#app h1').innerText(),'교재와 개념 검색');
   await home();await page.locator('.dash-tool-repeat').click();assert.equal(await page.locator('#app h1').innerText(),'기억 복습');
   await home();await page.setViewportSize({width:320,height:720});z=await layout();assert.ok(z.width<=z.viewport+1,'320px no horizontal overflow '+JSON.stringify(z));
+  // Freeze only the displayed fixtures so CI covers both empty and busy calendars in any year.
+  const schedule=page.locator('.dash-group-book + .dash-group-schedule');
+  assert.equal(await schedule.count(),1);
+  assert.equal(await page.locator('.dash-group-schedule + .dash-group-exam').count(),1);
+  assert.equal(await schedule.evaluate(el=>el.open),false);
+  const showSchedule=async busy=>page.evaluate(busy=>{
+   const originalEvents=nextEvents,originalWarnings=conflicts;
+   const start=datePlus(nowDay(),35),end=datePlus(start,3);
+   try{
+    nextEvents=()=>busy?[{start,end,title:'전기 필기 접수',goal:'elec'}, {start:end,end,title:'개인 응시일',status:'personal',goal:'elec'}]:[];
+    conflicts=()=>busy?['동일일. 시간 확인 필요.']:[];
+    document.querySelector('#app').innerHTML=todayPage();
+    return {start,range:rangeLabel(start,end)};
+   }finally{nextEvents=originalEvents;conflicts=originalWarnings}
+  },busy);
+  await showSchedule(false);
+  assert.match(await schedule.locator('summary').innerText(),/예정된 일정이 없습니다/);
+  await schedule.locator('summary').click();
+  assert.ok(await schedule.getByRole('button',{name:'달력에서 보기'}).isVisible());
+  const fixture=await showSchedule(true);
+  const summary=schedule.locator('summary'),details=schedule.locator('.dash-group-body');
+  assert.equal(await summary.locator('small').textContent(),'일정 충돌 1건 · '+fixture.range+' · 전기 필기 접수');
+  assert.ok(!await details.isVisible());
+  assert.ok(await summary.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await summary.click();
+  assert.equal(await details.locator('.list-row').count(),2);
+  assert.match(await details.innerText(),/동일일/);
+  assert.match(await details.innerText(),/개인 일정/);
+  z=await layout();assert.ok(z.width<=z.viewport+1,'open schedule fits 320px');
+  await details.getByRole('button',{name:'달력에서 보기'}).click();
+  await page.locator('.calendar-toolbar').waitFor();
+  assert.equal(await page.evaluate(()=>selectedDate),fixture.start);
+  await home();
   const after=await page.evaluate(()=>({cert:localStorage.getItem('cert-studio-v1'),electric:localStorage.getItem('electric30-v1')}));
   assert.deepEqual(after,snapshot,'navigation must not write either progress store');
   // Mobile input must survive a connectivity repaint without replacing the focused DOM node.

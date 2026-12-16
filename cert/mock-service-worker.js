@@ -2,7 +2,7 @@
 'use strict';
 const CACHE='jeojeomchu-mock-v556-1';
 const DIGESTS=Object.freeze({
- "/cert/mock-v555.html": "bbb009846020f71269c653d17bcad1d19a339c466919bed17fbbfc94cb028c57",
+ "/cert/mock-v555.html": "64a01ec2bee69abfd00aaad1344cbb77a05daf19367910032305f5d8ee569055",
  "/cert/mock-theory-v555.js": "37bb6d7b8a44794acf223d68956bb1e235fbac69215c594c1526b955e01c931e",
  "/cert/mock-practical-v555.js": "68c4a8803abab6ab46662bdcc1278daa423669da18f26a854fb7766afeb76b49",
  "/cert/mock-engine-v555.js": "023806b783a1f8fc0b2b8535bf969d7b1bfba195c93d064d6be07c376453679c",

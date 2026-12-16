@@ -1132,7 +1132,7 @@ function libraryPage(){
 }
 /* v5.56 candidate: isolated mock navigation. No legacy state writes. */
 function mockCandidatePanel(){
- return '<section class="panel"><h3>전기산업기사 실전 모의시험 후보</h3><p class="muted">필기 100문항 · 실기 12문항 · 자동 저장 및 별도 오답 보완 기록. 정규 진도와 별개입니다.</p><div class="row wrap"><a class="btn primary" href="/cert/mock-v555.html">모의시험 시작·재개</a><a class="btn" href="/cert/mock-v555.html#wrong">모의시험 오답 기록</a></div></section>'
+ return '<section class="panel"><h3>전기산업기사 실전 모의시험</h3><p class="muted">필기 100문항 · 실기 12문항 · 자동 저장 및 별도 오답 보완 기록. 정규 진도와 별개입니다.</p><div class="row wrap"><a class="btn primary" href="/cert/mock-v555.html">모의시험 시작·재개</a><a class="btn" href="/cert/mock-v555.html#wrong">모의시험 오답 기록</a></div></section>'
 }
 function mockReturnLink(){return '<a class="btn wide" href="/cert/mock-v555.html#wrong">모의시험 오답 기록으로 돌아가기</a>'}
 let mockReferenceUnit=null;
@@ -1174,10 +1174,13 @@ function todayPage(){
  out+=dashGroup('사고 패턴 · 자기 이해','확신도 · 반복 신호 · 판단 변화','chart',metaPanel(null,true)+qualityEvidencePanel(),'plain');
  out+=dashGroup('복습과 취약 개념',reviews.length?'복습 '+reviews.length+'개 대기':'기억 관리 및 보완 근거','repeat',reviewContent,'review');
  out+=dashGroup('교재·실전 훈련 상세','개념 검색 · 연습 기록 · 자체 시험','book',practicePanel()+textbookPanel(x)+knowledgeSummary(x)+internalEvidencePanel(),'book');
- const upcoming=nextEvents(date).slice(0,3),warn=conflicts();
- out+='<section class="dash-calendar"><div class="dash-section-heading"><div><h2>다가오는 시험 일정</h2><p>접수·시험·개인 일정</p></div>'+btn('달력','openCal(nowDay())','mini')+'</div>'+eventRows(upcoming)+'</section>';
- if(warn.length)out+='<section class="dash-alerts"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>';
- out+=dashGroup('시험 준비 점검','남은 기초 숙달·응시자격·학습 속도','calendar',adminPanel(date)+assistantPlan(prio,date,ev)+qualityPlanPanel(prio,date),'exam');
+ const upcoming=nextEvents(date).slice(0,3),warn=conflicts(),next=upcoming[0];
+ const preview=next?rangeLabel(next.start,next.end)+' · '+next.title:'예정된 일정이 없습니다';
+ const alerts=warn.length?'<section class="dash-alerts"><h3>일정 충돌 확인</h3>'+warn.map(w=>'<div class="conflict">'+esc(w)+'</div>').join('')+'</section>':'';
+ const focusDate=next&&next.start>date?next.start:date;
+ out+=dashGroup('다가오는 시험 일정', (warn.length?'일정 충돌 '+warn.length+'건 · ':'')+preview,'calendar',
+  alerts+eventRows(upcoming)+btn('달력에서 보기',"openCal('"+focusDate+"')",'wide'),'schedule');
+ out+=dashGroup('시험 준비 점검','남은 기초 숙달·응시자격·학습 속도','exam',adminPanel(date)+assistantPlan(prio,date,ev)+qualityPlanPanel(prio,date),'exam');
  let paused=Object.keys(state.pausedSessions||{});
  if(paused.length)out+=dashGroup('중단 수업',paused.length+'개 이어하기','book',paused.map(id=>'<div class="list-row"><div class="grow">'+esc(unitById.get(id)?.title||id)+'</div>'+btn('이어하기',"startUnit('"+id+"')",'mini')+'</div>').join(''),'book');
  out+=futureGoalsPanel()+dashGroup('일정 조정','공부하기 어려운 날 반영','calendar','<p class="muted">공부할 수 없는 날만 알려주세요. 쉬는 날에도 원하면 공부할 수 있습니다.</p>'+btn(availableOn(date)?'오늘은 공부하기 어려워요':'오늘 학습 가능으로 변경',"toggleUnavailable('"+date+"')",'wide')+btn('다른 날짜 조정','openCal(nowDay())','wide'),'plain');
