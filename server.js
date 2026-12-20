@@ -232,6 +232,12 @@ app.get('/cert/electric.html', (_req,res) => {
   res.sendFile(path.join(__dirname,'elec','index.html'));
 });
 
+// Keep private saves and API credentials behind the game's original sign-in.
+app.get('/game', (_req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.redirect(302, 'https://summer-postcard-7days.windy-poppy-7135.chatgpt.site/');
+});
+
 // Static files
 app.use(express.static(__dirname, {
   dotfiles: 'ignore',
